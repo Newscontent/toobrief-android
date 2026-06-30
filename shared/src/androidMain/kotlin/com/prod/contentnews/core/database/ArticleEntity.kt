@@ -1,0 +1,81 @@
+package com.prod.contentnews.core.database
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.Publisher
+import com.prod.contentnews.core.model.TrustSignal
+
+@Entity(tableName = "articles")
+data class ArticleEntity(
+    @PrimaryKey val id: String,
+    val headline: String,
+    val summary: String,
+    val originalUrl: String,
+    val publisherId: String,
+    val publisherName: String,
+    val publisherHomeUrl: String,
+    val publishedAtEpochMillis: Long,
+    val category: NewsCategory,
+    val readingTimeMinutes: Int,
+    val imageUrl: String?,
+    val isSaved: Boolean,
+    val isRead: Boolean,
+    val trustSignals: String,
+)
+
+fun ArticleEntity.asExternalModel(): Article =
+    Article(
+        id = id,
+        headline = headline,
+        summary = summary,
+        originalUrl = originalUrl,
+        publisher = Publisher(
+            id = publisherId,
+            name = publisherName,
+            homeUrl = publisherHomeUrl,
+        ),
+        publishedAtEpochMillis = publishedAtEpochMillis,
+        category = category,
+        readingTimeMinutes = readingTimeMinutes,
+        imageUrl = imageUrl,
+        isSaved = isSaved,
+        isRead = isRead,
+        trustSignals = trustSignals.toTrustSignals(),
+    )
+
+fun Article.asEntity(existing: ArticleEntity? = null): ArticleEntity =
+    ArticleEntity(
+        id = id,
+        headline = headline,
+        summary = summary,
+        originalUrl = originalUrl,
+        publisherId = publisher.id,
+        publisherName = publisher.name,
+        publisherHomeUrl = publisher.homeUrl,
+        publishedAtEpochMillis = publishedAtEpochMillis,
+        category = category,
+        readingTimeMinutes = readingTimeMinutes,
+        imageUrl = imageUrl,
+        isSaved = existing?.isSaved ?: isSaved,
+        isRead = existing?.isRead ?: isRead,
+        trustSignals = trustSignals.toStorageString(),
+    )
+
+private fun List<TrustSignal>.toStorageString(): String =
+    joinToString(separator = "\n") { signal ->
+        "${signal.label.trim()}|${signal.detail.trim()}"
+    }
+
+private fun String.toTrustSignals(): List<TrustSignal> =
+    lineSequence()
+        .filter { it.isNotBlank() }
+        .map { stored ->
+            val parts = stored.split("|", limit = 2)
+            TrustSignal(
+                label = parts.getOrElse(0) { "" },
+                detail = parts.getOrElse(1) { "" },
+            )
+        }
+        .toList()

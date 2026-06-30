@@ -1,0 +1,38 @@
+package com.prod.contentnews
+
+import com.prod.contentnews.core.data.InMemoryArticleRepository
+import com.prod.contentnews.core.data.InMemoryUserPreferencesRepository
+import com.prod.contentnews.core.domain.MarkArticleReadUseCase
+import com.prod.contentnews.core.domain.ObserveArticleUseCase
+import com.prod.contentnews.core.domain.ObserveSavedArticlesUseCase
+import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
+import com.prod.contentnews.core.domain.RefreshNewsUseCase
+import com.prod.contentnews.core.domain.SaveArticleUseCase
+import com.prod.contentnews.core.domain.SearchArticlesUseCase
+import kotlinx.coroutines.runBlocking
+
+fun createIosAppDependencies(): AppDependencies {
+    val articleRepository = InMemoryArticleRepository()
+    val preferencesRepository = InMemoryUserPreferencesRepository()
+
+    runBlocking {
+        articleRepository.refresh()
+    }
+
+    return AppDependencies(
+        observeTrustedFeed = ObserveTrustedFeedUseCase(
+            articleRepository = articleRepository,
+            preferencesRepository = preferencesRepository,
+        ),
+        observeSavedArticles = ObserveSavedArticlesUseCase(articleRepository),
+        observeArticle = ObserveArticleUseCase(articleRepository),
+        searchArticles = SearchArticlesUseCase(
+            articleRepository = articleRepository,
+            preferencesRepository = preferencesRepository,
+        ),
+        saveArticle = SaveArticleUseCase(articleRepository),
+        markArticleRead = MarkArticleReadUseCase(articleRepository),
+        refreshNews = RefreshNewsUseCase(articleRepository),
+        preferencesRepository = preferencesRepository,
+    )
+}

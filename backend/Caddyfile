@@ -1,0 +1,20 @@
+{
+	email {$CADDY_EMAIL:admin@cubicalrants.cloud}
+}
+
+api.cubicalrants.cloud {
+	encode gzip
+	reverse_proxy api:8000
+}
+
+# Optional: health on root subdomain path during setup
+cubicalrants.cloud {
+	encode gzip
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy api:8000
+	}
+	handle {
+		respond "CubicalRants" 200
+	}
+}

@@ -1,0 +1,83 @@
+package com.prod.contentnews.core.domain
+
+import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.UserNewsPreferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+
+class ObserveTrustedFeedUseCase(
+    private val articleRepository: ArticleRepository,
+    private val preferencesRepository: UserPreferencesRepository,
+) {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    operator fun invoke(): Flow<List<Article>> =
+        preferencesRepository.preferences
+            .flatMapLatest { preferences ->
+                articleRepository.feed(preferences)
+                    .map { articles ->
+                        articles.filter { article -> article.matchesUserControls(preferences) }
+                    }
+            }
+}
+
+class ObserveSavedArticlesUseCase(
+    private val articleRepository: ArticleRepository,
+) {
+    operator fun invoke(): Flow<List<Article>> = articleRepository.savedArticles()
+}
+
+class SearchArticlesUseCase(
+    private val articleRepository: ArticleRepository,
+    private val preferencesRepository: UserPreferencesRepository,
+) {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    operator fun invoke(query: String): Flow<List<Article>> =
+        preferencesRepository.preferences
+            .flatMapLatest { preferences ->
+                articleRepository.search(query, preferences)
+                    .map { articles ->
+                        articles.filter { article -> article.matchesUserControls(preferences) }
+                    }
+            }
+}
+
+class ObserveArticleUseCase(
+    private val articleRepository: ArticleRepository,
+) {
+    operator fun invoke(articleId: String): Flow<Article?> = articleRepository.article(articleId)
+}
+
+class SaveArticleUseCase(
+    private val articleRepository: ArticleRepository,
+) {
+    suspend operator fun invoke(articleId: String, saved: Boolean) {
+        articleRepository.setSaved(articleId, saved)
+    }
+}
+
+class MarkArticleReadUseCase(
+    private val articleRepository: ArticleRepository,
+) {
+    suspend operator fun invoke(articleId: String) {
+        articleRepository.markRead(articleId)
+    }
+}
+
+class RefreshNewsUseCase(
+    private val articleRepository: ArticleRepository,
+) {
+    suspend operator fun invoke() {
+        articleRepository.refresh()
+    }
+}
+
+private fun Article.matchesUserControls(preferences: UserNewsPreferences): Boolean {
+    if (category in preferences.hiddenCategories) return false
+    if (publisher.id in preferences.blockedPublisherIds) return false
+    if (preferences.blockedKeywords.isEmpty()) return true
+    val searchableText = "$headline $summary".lowercase()
+    return preferences.blockedKeywords.none { keyword ->
+        searchableText.contains(keyword.lowercase())
+    }
+}

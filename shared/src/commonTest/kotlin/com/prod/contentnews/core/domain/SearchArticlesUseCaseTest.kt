@@ -1,0 +1,86 @@
+package com.prod.contentnews.core.domain
+
+import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.Publisher
+import com.prod.contentnews.core.model.UserNewsPreferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class SearchArticlesUseCaseTest {
+    @Test
+    fun blockedKeywordsAreExcludedFromResults() = runBlocking {
+        val preferencesRepository = FakePreferencesRepository(
+            UserNewsPreferences(blockedKeywords = setOf("rumor")),
+        )
+        val useCase = SearchArticlesUseCase(
+            articleRepository = FakeArticleRepository(
+                articles = listOf(
+                    article(id = "trusted", headline = "Android releases stable tooling"),
+                    article(id = "blocked", headline = "Unverified rumor spreads online"),
+                ),
+            ),
+            preferencesRepository = preferencesRepository,
+        )
+
+        val results = useCase("android").first()
+
+        assertEquals(listOf("trusted"), results.map { it.id })
+    }
+}
+
+private class FakeArticleRepository(
+    private val articles: List<Article>,
+) : ArticleRepository {
+    override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> = flowOf(articles)
+
+    override fun savedArticles(): Flow<List<Article>> = flowOf(emptyList())
+
+    override fun search(query: String, preferences: UserNewsPreferences): Flow<List<Article>> =
+        flowOf(articles)
+
+    override fun article(id: String): Flow<Article?> = flowOf(articles.firstOrNull { it.id == id })
+
+    override suspend fun refresh() = Unit
+
+    override suspend fun setSaved(articleId: String, saved: Boolean) = Unit
+
+    override suspend fun markRead(articleId: String) = Unit
+}
+
+private class FakePreferencesRepository(
+    initialPreferences: UserNewsPreferences,
+) : UserPreferencesRepository {
+    private val mutablePreferences = MutableStateFlow(initialPreferences)
+    override val preferences: Flow<UserNewsPreferences> = mutablePreferences
+
+    override suspend fun setCategoryHidden(category: NewsCategory, hidden: Boolean) = Unit
+    override suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean) = Unit
+    override suspend fun setKeywordBlocked(keyword: String, blocked: Boolean) = Unit
+    override suspend fun setFavoriteTopic(topic: String, favorite: Boolean) = Unit
+    override suspend fun setDailyDigestEnabled(enabled: Boolean) = Unit
+}
+
+private fun article(
+    id: String,
+    headline: String,
+): Article =
+    Article(
+        id = id,
+        headline = headline,
+        summary = "A concise factual summary for a trustworthy product test.",
+        originalUrl = "https://example.com/$id",
+        publisher = Publisher(
+            id = "example",
+            name = "Example News",
+            homeUrl = "https://example.com",
+        ),
+        publishedAtEpochMillis = 1_798_480_000_000,
+        category = NewsCategory.Android,
+        readingTimeMinutes = 1,
+    )

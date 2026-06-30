@@ -1,0 +1,55 @@
+package com.prod.contentnews.core.database
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ArticleDao {
+    @Query("SELECT * FROM articles ORDER BY publishedAtEpochMillis DESC")
+    fun feedArticles(): Flow<List<ArticleEntity>>
+
+    @Query("SELECT * FROM articles WHERE isSaved = 1 ORDER BY publishedAtEpochMillis DESC")
+    fun savedArticles(): Flow<List<ArticleEntity>>
+
+    @Query(
+        """
+        SELECT * FROM articles
+        WHERE headline LIKE :query OR summary LIKE :query OR publisherName LIKE :query
+        ORDER BY publishedAtEpochMillis DESC
+        """
+    )
+    fun search(query: String): Flow<List<ArticleEntity>>
+
+    @Query("SELECT * FROM articles WHERE id = :id")
+    fun article(id: String): Flow<ArticleEntity?>
+
+    @Query("SELECT * FROM articles WHERE id IN (:ids)")
+    suspend fun articlesById(ids: List<String>): List<ArticleEntity>
+
+    @Upsert
+    suspend fun upsertArticles(articles: List<ArticleEntity>)
+
+    @Query("UPDATE articles SET isSaved = :saved WHERE id = :articleId")
+    suspend fun setSaved(articleId: String, saved: Boolean)
+
+    @Query("UPDATE articles SET isRead = 1 WHERE id = :articleId")
+    suspend fun markRead(articleId: String)
+
+    @Transaction
+    suspend fun mergeRemoteArticles(remoteArticles: List<ArticleEntity>) {
+        val existingById = articlesById(remoteArticles.map { it.id }).associateBy { it.id }
+        upsertArticles(
+            remoteArticles.map { article ->
+                val existing = existingById[article.id]
+                if (existing == null) {
+                    article
+                } else {
+                    article.copy(isSaved = existing.isSaved, isRead = existing.isRead)
+                }
+            },
+        )
+    }
+}

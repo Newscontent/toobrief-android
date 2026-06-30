@@ -1,0 +1,90 @@
+package com.prod.contentnews
+
+import android.content.Context
+import androidx.room.Room
+import com.prod.contentnews.core.database.ContentDatabase
+import com.prod.contentnews.core.database.RoomArticleRepository
+import com.prod.contentnews.core.datastore.DataStoreUserPreferencesRepository
+import com.prod.contentnews.core.domain.MarkArticleReadUseCase
+import com.prod.contentnews.core.domain.ObserveArticleUseCase
+import com.prod.contentnews.core.domain.ObserveSavedArticlesUseCase
+import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
+import com.prod.contentnews.core.domain.RefreshNewsUseCase
+import com.prod.contentnews.core.domain.SaveArticleUseCase
+import com.prod.contentnews.core.domain.SearchArticlesUseCase
+import com.prod.contentnews.core.network.FakeNewsRemoteDataSource
+import com.prod.contentnews.core.network.KtorNewsRemoteDataSource
+import com.prod.contentnews.core.network.NewsRemoteDataSource
+
+object AndroidDependencyGraph {
+    @Volatile
+    private var dependencies: AppDependencies? = null
+
+    @Volatile
+    private var database: ContentDatabase? = null
+
+    fun getDependencies(
+        context: Context,
+        apiBaseUrl: String,
+        useFakeRemote: Boolean,
+    ): AppDependencies {
+        val appContext = context.applicationContext
+        return dependencies ?: synchronized(this) {
+            dependencies ?: buildDependencies(appContext, apiBaseUrl, useFakeRemote).also {
+                dependencies = it
+            }
+        }
+    }
+
+    fun getDatabase(context: Context): ContentDatabase {
+        val appContext = context.applicationContext
+        return database ?: synchronized(this) {
+            database ?: Room.databaseBuilder(
+                appContext,
+                ContentDatabase::class.java,
+                "trusted-news.db",
+            ).build().also { database = it }
+        }
+    }
+
+    private fun buildDependencies(
+        appContext: Context,
+        apiBaseUrl: String,
+        useFakeRemote: Boolean,
+    ): AppDependencies {
+        val remoteDataSource: NewsRemoteDataSource = if (useFakeRemote) {
+            FakeNewsRemoteDataSource()
+        } else {
+            KtorNewsRemoteDataSource(baseUrl = apiBaseUrl)
+        }
+        val db = getDatabase(appContext)
+        val preferencesRepository = DataStoreUserPreferencesRepository(appContext)
+        val articleRepository = RoomArticleRepository(
+            articleDao = db.articleDao(),
+            remoteArticles = remoteDataSource::latestArticles,
+        )
+
+        return AppDependencies(
+            observeTrustedFeed = ObserveTrustedFeedUseCase(
+                articleRepository = articleRepository,
+                preferencesRepository = preferencesRepository,
+            ),
+            observeSavedArticles = ObserveSavedArticlesUseCase(articleRepository),
+            observeArticle = ObserveArticleUseCase(articleRepository),
+            searchArticles = SearchArticlesUseCase(
+                articleRepository = articleRepository,
+                preferencesRepository = preferencesRepository,
+            ),
+            saveArticle = SaveArticleUseCase(articleRepository),
+            markArticleRead = MarkArticleReadUseCase(articleRepository),
+            refreshNews = RefreshNewsUseCase(articleRepository),
+            preferencesRepository = preferencesRepository,
+        )
+    }
+}
+
+fun createAndroidAppDependencies(
+    context: Context,
+    apiBaseUrl: String,
+    useFakeRemote: Boolean,
+): AppDependencies = AndroidDependencyGraph.getDependencies(context, apiBaseUrl, useFakeRemote)

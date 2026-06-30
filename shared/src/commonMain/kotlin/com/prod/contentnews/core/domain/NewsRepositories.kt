@@ -1,0 +1,26 @@
+package com.prod.contentnews.core.domain
+
+import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.UserNewsPreferences
+import kotlinx.coroutines.flow.Flow
+
+interface ArticleRepository {
+    fun feed(preferences: UserNewsPreferences): Flow<List<Article>>
+    fun savedArticles(): Flow<List<Article>>
+    fun search(query: String, preferences: UserNewsPreferences): Flow<List<Article>>
+    fun article(id: String): Flow<Article?>
+    suspend fun refresh()
+    suspend fun setSaved(articleId: String, saved: Boolean)
+    suspend fun markRead(articleId: String)
+}
+
+interface UserPreferencesRepository {
+    val preferences: Flow<UserNewsPreferences>
+
+    suspend fun setCategoryHidden(category: NewsCategory, hidden: Boolean)
+    suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean)
+    suspend fun setKeywordBlocked(keyword: String, blocked: Boolean)
+    suspend fun setFavoriteTopic(topic: String, favorite: Boolean)
+    suspend fun setDailyDigestEnabled(enabled: Boolean)
+}
