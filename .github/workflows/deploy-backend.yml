@@ -30,7 +30,8 @@ jobs:
               REPO_DIR="/opt/trusted-news"
             fi
             cd "$REPO_DIR"
-            git pull origin main
+            git fetch origin main
+            git reset --hard origin/main
             cd backend
             if [ ! -f .env ]; then
               cp .env.example .env
@@ -39,6 +40,16 @@ jobs:
             docker compose pull
             docker compose build api
             docker compose up -d postgres api
-            sleep 8
+            echo "Waiting for API health..."
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
+                curl -fsS http://127.0.0.1:8000/health
+                echo
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "API did not become healthy in time."
             docker compose ps
-            curl -fsS http://127.0.0.1:8000/health
+            docker compose logs api --tail 30
+            exit 1
