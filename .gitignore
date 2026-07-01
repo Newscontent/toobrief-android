@@ -19,4 +19,5 @@ captures
 node_modules/
 keystore.properties
 release.keystore
+androidApp/google-services.json
 backend/.env

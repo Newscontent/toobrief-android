@@ -25,11 +25,19 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             set -e
-            cd /opt/trusted-news
+            REPO_DIR="/opt/trusted-news/trusted-news"
+            if [ ! -d "$REPO_DIR/.git" ] && [ -d /opt/trusted-news/.git ]; then
+              REPO_DIR="/opt/trusted-news"
+            fi
+            cd "$REPO_DIR"
             git pull origin main
             cd backend
-            cp -n .env.example .env || true
+            if [ ! -f .env ]; then
+              cp .env.example .env
+              echo "WARNING: Created .env from example — set POSTGRES_PASSWORD on the VPS."
+            fi
             docker compose pull
             docker compose build api
-            docker compose up -d
+            docker compose up -d postgres api
             docker compose ps
+            curl -fsS http://127.0.0.1:8000/health

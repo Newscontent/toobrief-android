@@ -1,6 +1,9 @@
 package com.prod.contentnews
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -24,7 +27,10 @@ fun App(
     modifier: Modifier = Modifier,
 ) {
     ContentTheme {
-        ContentApp(dependencies = dependencies, modifier = modifier)
+        ContentApp(
+            dependencies = dependencies,
+            modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+        )
     }
 }
 

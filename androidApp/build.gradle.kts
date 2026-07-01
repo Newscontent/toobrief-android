@@ -19,6 +19,7 @@ val keystoreProperties = Properties().apply {
         keystorePropertiesFile.inputStream().use { load(it) }
     }
 }
+val hasGoogleServices = file("google-services.json").exists()
 
 dependencies {
     implementation(projects.shared)
@@ -30,6 +31,9 @@ dependencies {
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
 
     testImplementation(libs.junit)
 }
@@ -47,6 +51,7 @@ android {
 
         buildConfigField("String", "NEWS_API_BASE_URL", "\"https://api.cubicalrants.cloud\"")
         buildConfigField("boolean", "USE_FAKE_NEWS", "false")
+        buildConfigField("boolean", "ENABLE_CRASHLYTICS", hasGoogleServices.toString())
     }
 
     buildFeatures {
@@ -91,4 +96,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+}
+
+if (hasGoogleServices) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }
