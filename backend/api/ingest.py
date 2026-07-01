@@ -132,6 +132,22 @@ FEED_SOURCES: list[FeedSource] = [
         category="OpenAI",
         license="MetadataOnly",
     ),
+    # Anthropic has no official RSS — community mirror of anthropic.com/news (link-out only).
+    FeedSource(
+        url="https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml",
+        publisher_id="anthropic-news",
+        publisher_name="Anthropic News",
+        publisher_home_url="https://www.anthropic.com/news",
+        category="Anthropic",
+        license="MetadataOnly",
+    ),
+    FeedSource(
+        url="https://www.technologyreview.com/topic/artificial-intelligence/feed/",
+        publisher_id="mit-tech-review-ai",
+        publisher_name="MIT Technology Review",
+        publisher_home_url="https://www.technologyreview.com/topic/artificial-intelligence/",
+        category="ArtificialIntelligence",
+    ),
 ]
 
 
@@ -249,6 +265,13 @@ def ingest_all_feeds(session: Session) -> int:
                 existing.license = article.license
 
         session.commit()
+        _prune_stale_articles(session)
     finally:
         client.close()
     return inserted
+
+
+def _prune_stale_articles(session: Session, days: int = 45) -> None:
+    cutoff_ms = int((time.time() - days * 24 * 60 * 60) * 1000)
+    session.query(ArticleRow).filter(ArticleRow.published_at_epoch_millis < cutoff_ms).delete()
+    session.commit()

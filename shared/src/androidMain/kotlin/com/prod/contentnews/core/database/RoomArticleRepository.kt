@@ -30,7 +30,15 @@ class RoomArticleRepository(
 
     override suspend fun refresh() {
         val remote = remoteArticles()
-        articleDao.mergeRemoteArticles(remote.map { article -> article.asEntity() })
+        val staleCutoff = kotlin.time.Clock.System.now().toEpochMilliseconds() - STALE_ARTICLE_MILLIS
+        articleDao.syncFeedFromRemote(
+            remoteArticles = remote.map { article -> article.asEntity() },
+            staleCutoffMillis = staleCutoff,
+        )
+    }
+
+    private companion object {
+        const val STALE_ARTICLE_MILLIS = 30L * 24L * 60L * 60L * 1_000L
     }
 
     override suspend fun setSaved(articleId: String, saved: Boolean) {

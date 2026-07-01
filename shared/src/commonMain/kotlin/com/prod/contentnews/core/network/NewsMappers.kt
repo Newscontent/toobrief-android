@@ -1,12 +1,14 @@
 package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.Article
-import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.TrustSignal
+import kotlinx.datetime.Clock
 
-fun BackendArticleDto.asExternalModel(): Article =
-    Article(
+fun BackendArticleDto.asExternalModel(): Article {
+    val nowMillis = Clock.System.now().toEpochMilliseconds()
+    val safePublishedAt = publishedAtEpochMillis.coerceIn(0L, nowMillis)
+    return Article(
         id = id,
         headline = headline,
         summary = summary,
@@ -16,7 +18,7 @@ fun BackendArticleDto.asExternalModel(): Article =
             name = publisherName,
             homeUrl = publisherHomeUrl,
         ),
-        publishedAtEpochMillis = publishedAtEpochMillis,
+        publishedAtEpochMillis = safePublishedAt,
         category = category,
         readingTimeMinutes = readingTimeMinutes,
         imageUrl = imageUrl,
@@ -31,3 +33,4 @@ fun BackendArticleDto.asExternalModel(): Article =
             ),
         ),
     )
+}

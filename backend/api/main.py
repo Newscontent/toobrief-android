@@ -144,7 +144,12 @@ def get_feed(
     blocked_keywords = {value for value in blockedKeywords.split(",") if value}
 
     with SessionLocal() as session:
-        query = session.query(ArticleRow).order_by(desc(ArticleRow.published_at_epoch_millis))
+        cutoff_ms = int((time.time() - 30 * 24 * 60 * 60) * 1000)
+        query = (
+            session.query(ArticleRow)
+            .filter(ArticleRow.published_at_epoch_millis >= cutoff_ms)
+            .order_by(desc(ArticleRow.published_at_epoch_millis))
+        )
         rows = _apply_filters(query, hidden, blocked_publishers, blocked_keywords)
 
         start_index = 0

@@ -21,3 +21,4 @@ keystore.properties
 release.keystore
 androidApp/google-services.json
 backend/.env
+androidApp/release/

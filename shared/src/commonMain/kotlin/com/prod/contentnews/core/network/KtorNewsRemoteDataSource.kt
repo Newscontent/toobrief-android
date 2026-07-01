@@ -19,7 +19,7 @@ class KtorNewsRemoteDataSource(
         }
         return runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
-                parameter("pageSize", 50)
+                parameter("pageSize", 100)
             }
             if (!response.status.isSuccess()) {
                 error("Feed request failed: ${response.status}")

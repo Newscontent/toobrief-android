@@ -96,7 +96,7 @@ fun FeedRoute(
             else -> {
                 val pagerState = rememberPagerState(pageCount = { articles.size })
 
-                LaunchedEffect(scrollToTopSignal) {
+                LaunchedEffect(scrollToTopSignal, articles.firstOrNull()?.id) {
                     if (articles.isNotEmpty()) {
                         pagerState.scrollToPage(0)
                     }
@@ -139,6 +139,7 @@ fun InshortsArticleCard(
                 imageUrl = article.imageUrl,
                 headline = article.headline,
                 categoryLabel = article.category.displayName,
+                publishedTimeLabel = article.relativePublishedTime(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(0.42f),
@@ -192,30 +193,44 @@ private fun ArticleHeroImage(
     imageUrl: String?,
     headline: String,
     categoryLabel: String,
+    publishedTimeLabel: String,
     modifier: Modifier = Modifier,
 ) {
-    if (imageUrl.isNullOrBlank()) {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = categoryLabel,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
+    Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
+        if (imageUrl.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = categoryLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
+            }
+        } else {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = headline,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
             )
         }
-    } else {
-        AsyncImage(
-            model = imageUrl,
-            contentDescription = headline,
-            modifier = modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-            contentScale = ContentScale.Crop,
+        Text(
+            text = publishedTimeLabel,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(12.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            ),
         )
     }
 }

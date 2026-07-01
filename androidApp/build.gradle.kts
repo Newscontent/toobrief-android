@@ -80,7 +80,7 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("boolean", "USE_FAKE_NEWS", "true")
+            buildConfigField("boolean", "USE_FAKE_NEWS", "false")
         }
         getByName("release") {
             buildConfigField("boolean", "USE_FAKE_NEWS", "false")
