@@ -19,7 +19,7 @@ class WorkManagerNewsSyncScheduler(
 
     override fun schedulePeriodicSync() {
         val request = PeriodicWorkRequestBuilder<RefreshNewsWorker>(
-            repeatInterval = 6,
+            repeatInterval = 2,
             repeatIntervalTimeUnit = TimeUnit.HOURS,
         )
             .setConstraints(

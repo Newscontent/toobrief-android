@@ -98,7 +98,7 @@ trusted-news/
 ### RSS sources
 
 Edit **`backend/api/ingest.py`** → `FEED_SOURCES` list.  
-After deploy, ingest runs automatically every `INGEST_INTERVAL_MINUTES` (default 30).
+After deploy, ingest runs automatically every `INGEST_INTERVAL_MINUTES` (default **10**).
 
 Also update **`shared/.../core/model/LaunchCatalog.kt`** if you add new categories.
 

@@ -36,7 +36,7 @@ flowchart LR
 
 ## Content pipeline
 
-1. **Ingest** (`backend/api/ingest.py`) — every 30 min (configurable):
+1. **Ingest** (`backend/api/ingest.py`) — every **10 min** (configurable):
    - Fetches ~24 RSS feeds
    - Deduplicates by headline
    - Trims summaries to **60 words**
@@ -112,7 +112,7 @@ No Hilt/Koin — manual graph for KMP simplicity.
 
 | Component | File | Behavior |
 |-----------|------|----------|
-| WorkManager | `androidApp/.../sync/RefreshNewsWorker.kt` | Periodic refresh (~6 h) |
+| WorkManager | `androidApp/.../sync/RefreshNewsWorker.kt` | Periodic refresh (**2 h**) |
 | Scheduler | `androidApp/.../sync/NewsSyncScheduler.kt` | Enqueues worker |
 | Startup | `AppContainer.initialize()` | Schedules sync + initial refresh |
 

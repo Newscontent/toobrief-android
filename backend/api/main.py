@@ -120,7 +120,7 @@ def startup() -> None:
     scheduler.add_job(
         lambda: _scheduled_ingest(),
         "interval",
-        minutes=int(os.getenv("INGEST_INTERVAL_MINUTES", "30")),
+        minutes=int(os.getenv("INGEST_INTERVAL_MINUTES", "10")),
         id="rss_ingest",
         replace_existing=True,
     )

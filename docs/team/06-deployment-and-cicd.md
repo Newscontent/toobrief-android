@@ -131,7 +131,7 @@ CI builds the AAB; **upload is manual** (or add Fastlane later).
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `POSTGRES_PASSWORD` | `news` | DB password — **change in production** |
-| `INGEST_INTERVAL_MINUTES` | `30` | RSS poll interval |
+| `INGEST_INTERVAL_MINUTES` | `10` | RSS poll interval |
 | `DATABASE_URL` | set in compose | Postgres connection |
 | `CADDY_EMAIL` | — | Let’s Encrypt (if using Caddy) |
 

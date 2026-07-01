@@ -38,6 +38,7 @@ Complete these in order:
 | [07-compliance-and-legal.md](07-compliance-and-legal.md) | Everyone | RSS licensing, legal pages, Play Store, takedowns |
 | [08-adding-features.md](08-adding-features.md) | Android / backend devs | Step-by-step: new screen, RSS source, API field |
 | [09-roles-and-responsibilities.md](09-roles-and-responsibilities.md) | 4-person team | Suggested roles, RACI, escalation |
+| [10-data-and-scheduling.md](10-data-and-scheduling.md) | Everyone | Cron/ingest timing, PostgreSQL + Room storage, push V2 plan |
 | [CHEATSHEET.md](CHEATSHEET.md) | Everyone | Copy-paste commands |
 
 **Related docs (repo root):**
@@ -52,7 +53,7 @@ Complete these in order:
 
 ## Product in one paragraph
 
-Trusted News is an **English-only Android news reader** (Kotlin Multiplatform) that aggregates **licensed RSS headlines + 60-word briefs** from ~24 trusted tech publishers, caches them offline in Room, and links out to original articles. A **self-hosted FastAPI backend** on a VPS ingests RSS, enriches summaries/images, and serves `/v1/feed`. GitHub Actions builds the Android app and auto-deploys backend changes on push to `main`.
+Trusted News is an **English-only Android news reader** (Kotlin Multiplatform) that aggregates **licensed RSS headlines + 60-word briefs** from ~24 trusted tech publishers, caches them offline in Room, and links out to original articles. A **self-hosted FastAPI backend** on a VPS ingests RSS **every 10 minutes**, enriches summaries/images, and serves `/v1/feed`. GitHub Actions builds the Android app and auto-deploys backend changes on push to `main`.
 
 ---
 
