@@ -16,7 +16,9 @@ class ObserveTrustedFeedUseCase(
             .flatMapLatest { preferences ->
                 articleRepository.feed(preferences)
                     .map { articles ->
-                        articles.filter { article -> article.matchesUserControls(preferences) }
+                        articles
+                            .filter { article -> article.matchesUserControls(preferences) }
+                            .sortedByLatestFirst()
                     }
             }
 }
@@ -37,7 +39,9 @@ class SearchArticlesUseCase(
             .flatMapLatest { preferences ->
                 articleRepository.search(query, preferences)
                     .map { articles ->
-                        articles.filter { article -> article.matchesUserControls(preferences) }
+                        articles
+                            .filter { article -> article.matchesUserControls(preferences) }
+                            .sortedByLatestFirst()
                     }
             }
 }
@@ -81,3 +85,9 @@ private fun Article.matchesUserControls(preferences: UserNewsPreferences): Boole
         searchableText.contains(keyword.lowercase())
     }
 }
+
+internal fun List<Article>.sortedByLatestFirst(): List<Article> =
+    sortedWith(
+        compareByDescending<Article> { it.publishedAtEpochMillis }
+            .thenByDescending { it.id },
+    )

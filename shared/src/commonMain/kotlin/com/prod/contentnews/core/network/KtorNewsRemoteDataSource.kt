@@ -8,13 +8,14 @@ import io.ktor.http.isSuccess
 
 class KtorNewsRemoteDataSource(
     private val baseUrl: String,
+    private val allowFakeFallback: Boolean = false,
     private val httpClient: io.ktor.client.HttpClient = createNewsHttpClient(),
     private val fallback: NewsRemoteDataSource = FakeNewsRemoteDataSource(),
 ) : NewsRemoteDataSource {
     override suspend fun latestArticles(): List<Article> {
         val normalizedBase = baseUrl.trimEnd('/')
         if (normalizedBase.isBlank()) {
-            return fallback.latestArticles()
+            return if (allowFakeFallback) fallback.latestArticles() else emptyList()
         }
         return runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
@@ -23,9 +24,15 @@ class KtorNewsRemoteDataSource(
             if (!response.status.isSuccess()) {
                 error("Feed request failed: ${response.status}")
             }
-            response.body<FeedResponseDto>().articles.map { dto -> dto.asExternalModel() }
-        }.getOrElse {
-            fallback.latestArticles()
+            response.body<FeedResponseDto>().articles
+                .map { dto -> dto.asExternalModel() }
+                .sortedByDescending { article -> article.publishedAtEpochMillis }
+        }.getOrElse { error ->
+            if (allowFakeFallback) {
+                fallback.latestArticles()
+            } else {
+                throw error
+            }
         }
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,12 @@ fun FeedRoute(
     val articles by viewModel.feed.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val scrollToTopSignal by viewModel.scrollToTopSignal.collectAsState()
+    val loadError by viewModel.loadError.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshIfStale()
+    }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -76,7 +83,11 @@ fun FeedRoute(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "No stories match your controls. Pull down to refresh.",
+                        text = if (loadError) {
+                            "Can't reach the news server. Check your connection and pull down to retry."
+                        } else {
+                            "No stories match your controls. Pull down to refresh."
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(24.dp),
                     )
@@ -84,6 +95,13 @@ fun FeedRoute(
             }
             else -> {
                 val pagerState = rememberPagerState(pageCount = { articles.size })
+
+                LaunchedEffect(scrollToTopSignal) {
+                    if (articles.isNotEmpty()) {
+                        pagerState.scrollToPage(0)
+                    }
+                }
+
                 VerticalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),

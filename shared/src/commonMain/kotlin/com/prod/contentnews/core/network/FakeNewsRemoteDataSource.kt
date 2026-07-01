@@ -4,9 +4,18 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.NewsCategory
 
 class FakeNewsRemoteDataSource : NewsRemoteDataSource {
-    override suspend fun latestArticles(): List<Article> =
-        sampleArticles.map { dto -> dto.asExternalModel() }
+    override suspend fun latestArticles(): List<Article> {
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        return sampleArticles
+            .mapIndexed { index, dto ->
+                dto.copy(publishedAtEpochMillis = now - index * ONE_HOUR_MILLIS)
+                    .asExternalModel()
+            }
+            .sortedByDescending { article -> article.publishedAtEpochMillis }
+    }
 }
+
+private const val ONE_HOUR_MILLIS = 60L * 60L * 1_000L
 
 private val sampleArticles = listOf(
     BackendArticleDto(

@@ -1,0 +1,33 @@
+# API + database only (no Caddy). Use when port 80/443 is already taken on the VPS.
+# Exposes API on port 8000. Put nginx/Caddy in front for HTTPS on api.cubicalrants.cloud.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: news
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-news}
+      POSTGRES_DB: trusted_news
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U news -d trusted_news"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
+      INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-30}
+    ports:
+      - "8000:8000"
+
+volumes:
+  postgres_data:

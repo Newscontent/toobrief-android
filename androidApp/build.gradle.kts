@@ -52,6 +52,9 @@ android {
         buildConfigField("String", "NEWS_API_BASE_URL", "\"https://api.cubicalrants.cloud\"")
         buildConfigField("boolean", "USE_FAKE_NEWS", "false")
         buildConfigField("boolean", "ENABLE_CRASHLYTICS", hasGoogleServices.toString())
+
+        // V1: English only — strips translated resources from dependencies.
+        resourceConfigurations += listOf("en")
     }
 
     buildFeatures {
@@ -77,9 +80,10 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("boolean", "USE_FAKE_NEWS", "false")
+            buildConfigField("boolean", "USE_FAKE_NEWS", "true")
         }
         getByName("release") {
+            buildConfigField("boolean", "USE_FAKE_NEWS", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

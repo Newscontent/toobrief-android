@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -14,11 +16,19 @@ class FeedViewModel(
     private val refreshNews: RefreshNewsUseCase,
     private val saveArticle: SaveArticleUseCase,
 ) : ViewModel() {
-    private val _isLoading = kotlinx.coroutines.flow.MutableStateFlow(true)
-    val isLoading = _isLoading
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading = _isLoading.asStateFlow()
 
-    private val _isRefreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val isRefreshing = _isRefreshing
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing = _isRefreshing.asStateFlow()
+
+    private val _scrollToTopSignal = MutableStateFlow(0)
+    val scrollToTopSignal = _scrollToTopSignal.asStateFlow()
+
+    private val _loadError = MutableStateFlow(false)
+    val loadError = _loadError.asStateFlow()
+
+    private var lastRefreshEpochMillis = 0L
 
     val feed = observeTrustedFeed().stateIn(
         scope = viewModelScope,
@@ -30,6 +40,13 @@ class FeedViewModel(
         refresh()
     }
 
+    fun refreshIfStale(maxAgeMillis: Long = STALE_FEED_MILLIS) {
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        if (now - lastRefreshEpochMillis >= maxAgeMillis) {
+            refresh()
+        }
+    }
+
     fun refresh() {
         viewModelScope.launch {
             val showInitialLoader = feed.value.isEmpty()
@@ -38,7 +55,12 @@ class FeedViewModel(
             } else {
                 _isRefreshing.value = true
             }
-            refreshNews()
+            val refreshResult = runCatching { refreshNews() }
+            lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            _loadError.value = refreshResult.isFailure && feed.value.isEmpty()
+            if (refreshResult.isSuccess) {
+                _scrollToTopSignal.value += 1
+            }
             _isLoading.value = false
             _isRefreshing.value = false
         }
@@ -48,5 +70,9 @@ class FeedViewModel(
         viewModelScope.launch {
             saveArticle(articleId, saved)
         }
+    }
+
+    private companion object {
+        const val STALE_FEED_MILLIS = 5L * 60L * 1_000L
     }
 }

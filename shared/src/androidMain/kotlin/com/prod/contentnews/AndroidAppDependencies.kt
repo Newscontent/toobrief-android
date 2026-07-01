@@ -55,7 +55,10 @@ object AndroidDependencyGraph {
         val remoteDataSource: NewsRemoteDataSource = if (useFakeRemote) {
             FakeNewsRemoteDataSource()
         } else {
-            KtorNewsRemoteDataSource(baseUrl = apiBaseUrl)
+            KtorNewsRemoteDataSource(
+                baseUrl = apiBaseUrl,
+                allowFakeFallback = false,
+            )
         }
         val db = getDatabase(appContext)
         val preferencesRepository = DataStoreUserPreferencesRepository(appContext)
