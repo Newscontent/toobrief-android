@@ -35,6 +35,12 @@ See **[docs/SETUP.md](docs/SETUP.md)** for:
 - VPS + DNS + Docker deployment
 - Play Store release checklist
 
+## Team onboarding (4-person team)
+
+**Start here:** **[docs/team/README.md](docs/team/README.md)**
+
+Complete guides for architecture, development, testing, deployment, compliance, and adding features.
+
 ## Architecture
 
 ```
