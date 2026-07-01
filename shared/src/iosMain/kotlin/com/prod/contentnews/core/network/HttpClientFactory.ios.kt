@@ -10,3 +10,5 @@ actual fun createNewsHttpClient(): HttpClient =
             setTimeoutInterval(30.0)
         }
     }
+
+actual fun createImageHttpClient(): HttpClient = createNewsHttpClient()

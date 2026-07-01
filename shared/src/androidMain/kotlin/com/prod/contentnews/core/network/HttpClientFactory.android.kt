@@ -2,6 +2,9 @@ package com.prod.contentnews.core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.header
+import io.ktor.http.HttpHeaders
 
 actual fun createNewsHttpClient(): HttpClient =
     HttpClient(Android) {
@@ -9,5 +12,17 @@ actual fun createNewsHttpClient(): HttpClient =
         engine {
             connectTimeout = 30_000
             socketTimeout = 30_000
+        }
+    }
+
+actual fun createImageHttpClient(): HttpClient =
+    HttpClient(Android) {
+        engine {
+            connectTimeout = 30_000
+            socketTimeout = 30_000
+        }
+        defaultRequest {
+            header(HttpHeaders.UserAgent, "TrustedNews/1.0 (Android)")
+            header(HttpHeaders.Accept, "image/*,*/*;q=0.8")
         }
     }

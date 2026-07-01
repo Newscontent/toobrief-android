@@ -17,6 +17,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -28,16 +30,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.ui.components.ArticleTrustPanel
+import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
 import com.prod.contentnews.util.toSixtyWordSummary
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,9 +63,17 @@ fun FeedRoute(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val scrollToTopSignal by viewModel.scrollToTopSignal.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
+    val refreshMessage by viewModel.refreshMessage.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.refreshIfStale()
+    }
+
+    LaunchedEffect(refreshMessage) {
+        if (refreshMessage != null) {
+            delay(3_500)
+            viewModel.clearRefreshMessage()
+        }
     }
 
     PullToRefreshBox(
@@ -68,53 +81,117 @@ fun FeedRoute(
         onRefresh = viewModel::refresh,
         modifier = modifier.fillMaxSize(),
     ) {
-        when {
-            isLoading && articles.isEmpty() -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-            articles.isEmpty() -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+        Column(modifier = Modifier.fillMaxSize()) {
+            refreshMessage?.let { message ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        text = if (loadError) {
-                            "Can't reach the news server. Check your connection and pull down to retry."
-                        } else {
-                            "No stories match your controls. Pull down to refresh."
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(24.dp),
+                        text = message,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
             }
-            else -> {
-                val pagerState = rememberPagerState(pageCount = { articles.size })
 
-                LaunchedEffect(scrollToTopSignal, articles.firstOrNull()?.id) {
-                    if (articles.isNotEmpty()) {
-                        pagerState.scrollToPage(0)
+            when {
+                isLoading && articles.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
                     }
                 }
-
-                VerticalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                    val article = articles[page]
-                    InshortsArticleCard(
-                        article = article,
-                        onOpen = { onOpenArticle(article.id) },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
+                articles.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (loadError) {
+                                "Can't reach the news server. Check your connection and pull down to retry."
+                            } else {
+                                "No stories match your controls. Pull down to refresh."
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(24.dp),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
+                else -> {
+                    val pagerState = rememberPagerState(pageCount = { articles.size + 1 })
+
+                    LaunchedEffect(scrollToTopSignal, articles.firstOrNull()?.id) {
+                        if (articles.isNotEmpty()) {
+                            pagerState.scrollToPage(0)
+                        }
+                    }
+
+                    VerticalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { page ->
+                        if (page == articles.size) {
+                            AllCaughtUpCard(
+                                onRefresh = viewModel::refresh,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        } else {
+                            val article = articles[page]
+                            InshortsArticleCard(
+                                article = article,
+                                imageModel = article.heroImageModel(dependencies.apiBaseUrl),
+                                onOpen = { onOpenArticle(article.id) },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AllCaughtUpCard(
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        ) {
+            Text(
+                text = "You're all caught up",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "You have read all the latest updates. Pull down or tap below when you want fresh stories.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            OutlinedButton(onClick = onRefresh) {
+                Text("Refresh feed")
             }
         }
     }
@@ -123,6 +200,7 @@ fun FeedRoute(
 @Composable
 fun InshortsArticleCard(
     article: Article,
+    imageModel: String?,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -136,9 +214,10 @@ fun InshortsArticleCard(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             ArticleHeroImage(
-                imageUrl = article.imageUrl,
+                imageModel = imageModel,
                 headline = article.headline,
                 categoryLabel = article.category.displayName,
+                publisherLabel = article.publisher.name,
                 publishedTimeLabel = article.relativePublishedTime(),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -190,33 +269,41 @@ fun InshortsArticleCard(
 
 @Composable
 private fun ArticleHeroImage(
-    imageUrl: String?,
+    imageModel: String?,
     headline: String,
     categoryLabel: String,
+    publisherLabel: String,
     publishedTimeLabel: String,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
-        if (imageUrl.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = categoryLabel,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                )
-            }
+        if (imageModel.isNullOrBlank()) {
+            CategoryImagePlaceholder(
+                categoryLabel = categoryLabel,
+                publisherLabel = publisherLabel,
+            )
         } else {
-            AsyncImage(
-                model = imageUrl,
+            SubcomposeAsyncImage(
+                model = imageModel,
                 contentDescription = headline,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                loading = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                },
+                error = {
+                    CategoryImagePlaceholder(
+                        categoryLabel = categoryLabel,
+                        publisherLabel = publisherLabel,
+                    )
+                },
             )
         }
         Text(
@@ -232,6 +319,41 @@ private fun ArticleHeroImage(
                 color = MaterialTheme.colorScheme.onSurface,
             ),
         )
+    }
+}
+
+@Composable
+private fun CategoryImagePlaceholder(
+    categoryLabel: String,
+    publisherLabel: String,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(24.dp),
+        ) {
+            Text(
+                text = publisherLabel,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Bold,
+                ),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = categoryLabel,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                ),
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

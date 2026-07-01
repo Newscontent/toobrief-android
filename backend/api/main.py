@@ -2,14 +2,21 @@ import os
 import time
 from typing import Optional
 
+import httpx
 from apscheduler.schedulers.background import BackgroundScheduler
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session
 
-from ingest import ingest_all_feeds
+from ingest import (
+    OG_USER_AGENT,
+    backfill_missing_images,
+    ingest_all_feeds,
+    resolve_article_image_url,
+)
 from models import ArticleRow, create_session_factory
 
 DATABASE_URL = os.getenv(
@@ -210,6 +217,39 @@ def search(
             nextCursor=next_cursor,
             generatedAtEpochMillis=int(time.time() * 1000),
         )
+
+
+@app.get("/v1/articles/{article_id}/image")
+def article_image(article_id: str):
+    with SessionLocal() as session:
+        row = session.get(ArticleRow, article_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Article not found")
+
+        with httpx.Client(timeout=20.0, follow_redirects=True) as client:
+            image_url = resolve_article_image_url(session, client, row)
+            if not image_url:
+                raise HTTPException(status_code=404, detail="No image available")
+
+            try:
+                image_response = client.get(
+                    image_url,
+                    headers={
+                        "User-Agent": OG_USER_AGENT,
+                        "Accept": "image/*,*/*;q=0.8",
+                        "Referer": row.original_url,
+                    },
+                    timeout=15.0,
+                )
+                image_response.raise_for_status()
+                content_type = image_response.headers.get("content-type", "image/jpeg")
+                return Response(
+                    content=image_response.content,
+                    media_type=content_type,
+                    headers={"Cache-Control": "public, max-age=86400"},
+                )
+            except Exception:
+                return RedirectResponse(url=image_url, status_code=302)
 
 
 @app.post("/v1/sync", response_model=UserStateSyncResponse)

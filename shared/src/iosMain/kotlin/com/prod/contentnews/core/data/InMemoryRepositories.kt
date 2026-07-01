@@ -1,6 +1,7 @@
 package com.prod.contentnews.core.data
 
 import com.prod.contentnews.core.domain.ArticleRepository
+import com.prod.contentnews.core.domain.FeedRefreshResult
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.NewsCategory
@@ -47,8 +48,9 @@ class InMemoryArticleRepository(
     override fun article(id: String): Flow<Article?> =
         articles.map { list -> list.firstOrNull { it.id == id } }
 
-    override suspend fun refresh() {
+    override suspend fun refresh(): FeedRefreshResult {
         mutex.withLock {
+            val existingIds = articles.value.map { it.id }.toSet()
             val remote = remoteDataSource.latestArticles()
             val existingById = articles.value.associateBy { it.id }
             articles.value = remote.map { article ->
@@ -58,6 +60,10 @@ class InMemoryArticleRepository(
                     isRead = existing?.isRead ?: false,
                 )
             }
+            return FeedRefreshResult(
+                newArticleCount = remote.count { article -> article.id !in existingIds },
+                totalSynced = remote.size,
+            )
         }
     }
 

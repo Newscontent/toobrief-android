@@ -10,6 +10,7 @@ import com.prod.contentnews.core.domain.SearchArticlesUseCase
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 
 data class AppDependencies(
+    val apiBaseUrl: String,
     val observeTrustedFeed: ObserveTrustedFeedUseCase,
     val observeSavedArticles: ObserveSavedArticlesUseCase,
     val observeArticle: ObserveArticleUseCase,

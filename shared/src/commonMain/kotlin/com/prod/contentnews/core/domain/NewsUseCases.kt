@@ -71,9 +71,7 @@ class MarkArticleReadUseCase(
 class RefreshNewsUseCase(
     private val articleRepository: ArticleRepository,
 ) {
-    suspend operator fun invoke() {
-        articleRepository.refresh()
-    }
+    suspend operator fun invoke(): FeedRefreshResult = articleRepository.refresh()
 }
 
 private fun Article.matchesUserControls(preferences: UserNewsPreferences): Boolean {

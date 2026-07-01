@@ -20,5 +20,7 @@ object LaunchCatalog {
         NewsCategory.Startups,
         NewsCategory.OpenAI,
         NewsCategory.Anthropic,
+        NewsCategory.Meta,
+        NewsCategory.Google,
     )
 }

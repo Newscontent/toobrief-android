@@ -68,6 +68,7 @@ object AndroidDependencyGraph {
         )
 
         return AppDependencies(
+            apiBaseUrl = apiBaseUrl,
             observeTrustedFeed = ObserveTrustedFeedUseCase(
                 articleRepository = articleRepository,
                 preferencesRepository = preferencesRepository,

@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.ui.components.ArticleTrustPanel
+import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
 import com.prod.contentnews.util.toSixtyWordSummary
 
@@ -67,15 +68,18 @@ fun ArticleRoute(
             )
             return@Column
         }
-        AsyncImage(
-            model = currentArticle.imageUrl,
-            contentDescription = currentArticle.headline,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(240.dp)
-                .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)),
-            contentScale = ContentScale.Crop,
-        )
+        val heroImage = currentArticle.heroImageModel(dependencies.apiBaseUrl)
+        if (!heroImage.isNullOrBlank()) {
+            AsyncImage(
+                model = heroImage,
+                contentDescription = currentArticle.headline,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)),
+                contentScale = ContentScale.Crop,
+            )
+        }
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             ArticleTrustPanel(article = currentArticle)
             Spacer(modifier = Modifier.height(12.dp))

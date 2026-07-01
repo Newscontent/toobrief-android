@@ -38,6 +38,9 @@ interface ArticleDao {
     @Query("UPDATE articles SET isRead = 1 WHERE id = :articleId")
     suspend fun markRead(articleId: String)
 
+    @Query("SELECT id FROM articles")
+    suspend fun getAllArticleIds(): List<String>
+
     @Query("DELETE FROM articles WHERE isSaved = 0")
     suspend fun deleteAllUnsavedArticles()
 

@@ -28,6 +28,9 @@ class FeedViewModel(
     private val _loadError = MutableStateFlow(false)
     val loadError = _loadError.asStateFlow()
 
+    private val _refreshMessage = MutableStateFlow<String?>(null)
+    val refreshMessage = _refreshMessage.asStateFlow()
+
     private var lastRefreshEpochMillis = 0L
 
     val feed = observeTrustedFeed().stateIn(
@@ -47,6 +50,10 @@ class FeedViewModel(
         }
     }
 
+    fun clearRefreshMessage() {
+        _refreshMessage.value = null
+    }
+
     fun refresh() {
         viewModelScope.launch {
             val showInitialLoader = feed.value.isEmpty()
@@ -59,6 +66,14 @@ class FeedViewModel(
             lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
             _loadError.value = refreshResult.isFailure && feed.value.isEmpty()
             if (refreshResult.isSuccess) {
+                val result = refreshResult.getOrThrow()
+                _refreshMessage.value = when {
+                    result.newArticleCount > 0 -> {
+                        val label = if (result.newArticleCount == 1) "story" else "stories"
+                        "${result.newArticleCount} new $label added"
+                    }
+                    else -> "You're up to date"
+                }
                 _scrollToTopSignal.value += 1
             }
             _isLoading.value = false

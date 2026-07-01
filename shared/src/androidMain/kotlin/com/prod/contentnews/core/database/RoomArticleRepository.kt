@@ -1,6 +1,7 @@
 package com.prod.contentnews.core.database
 
 import com.prod.contentnews.core.domain.ArticleRepository
+import com.prod.contentnews.core.domain.FeedRefreshResult
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.coroutines.flow.Flow
@@ -28,12 +29,18 @@ class RoomArticleRepository(
     override fun article(id: String): Flow<Article?> =
         articleDao.article(id).map { entity -> entity?.asExternalModel() }
 
-    override suspend fun refresh() {
+    override suspend fun refresh(): FeedRefreshResult {
+        val existingIds = articleDao.getAllArticleIds().toSet()
         val remote = remoteArticles()
         val staleCutoff = kotlin.time.Clock.System.now().toEpochMilliseconds() - STALE_ARTICLE_MILLIS
+        val newArticleCount = remote.count { article -> article.id !in existingIds }
         articleDao.syncFeedFromRemote(
             remoteArticles = remote.map { article -> article.asEntity() },
             staleCutoffMillis = staleCutoff,
+        )
+        return FeedRefreshResult(
+            newArticleCount = newArticleCount,
+            totalSynced = remote.size,
         )
     }
 

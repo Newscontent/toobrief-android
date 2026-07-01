@@ -3,14 +3,30 @@ import re
 import time
 from dataclasses import dataclass
 from typing import Optional
+from urllib.parse import urljoin
 
 import feedparser
 import httpx
+from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from models import ArticleRow
 
 WORD_RE = re.compile(r"\w+")
+OG_FETCH_BUDGET = 60
+OG_BACKFILL_LIMIT = 120
+OG_USER_AGENT = "TrustedNewsBot/1.0 (+https://cubicalrants.cloud)"
+IMG_SRC_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.IGNORECASE)
+OG_IMAGE_RE = re.compile(
+    r'<meta[^>]+(?:property=["\']og:image(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']'
+    r'|content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url)?["\'])',
+    re.IGNORECASE,
+)
+TWITTER_IMAGE_RE = re.compile(
+    r'<meta[^>]+(?:name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)["\']'
+    r'|content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image["\'])',
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -148,6 +164,55 @@ FEED_SOURCES: list[FeedSource] = [
         publisher_home_url="https://www.technologyreview.com/topic/artificial-intelligence/",
         category="ArtificialIntelligence",
     ),
+    FeedSource(
+        url="https://www.theverge.com/rss/index.xml",
+        publisher_id="the-verge",
+        publisher_name="The Verge",
+        publisher_home_url="https://www.theverge.com/",
+        category="Technology",
+    ),
+    FeedSource(
+        url="https://www.wired.com/feed/rss",
+        publisher_id="wired",
+        publisher_name="Wired",
+        publisher_home_url="https://www.wired.com/",
+        category="Technology",
+    ),
+    FeedSource(
+        url="https://feeds.bbci.co.uk/news/technology/rss.xml",
+        publisher_id="bbc-technology",
+        publisher_name="BBC Technology",
+        publisher_home_url="https://www.bbc.com/news/technology",
+        category="Technology",
+    ),
+    FeedSource(
+        url="https://www.engadget.com/rss.xml",
+        publisher_id="engadget",
+        publisher_name="Engadget",
+        publisher_home_url="https://www.engadget.com/",
+        category="Technology",
+    ),
+    FeedSource(
+        url="https://9to5google.com/feed/",
+        publisher_id="9to5google",
+        publisher_name="9to5Google",
+        publisher_home_url="https://9to5google.com/",
+        category="Google",
+    ),
+    FeedSource(
+        url="https://9to5mac.com/feed/",
+        publisher_id="9to5mac",
+        publisher_name="9to5Mac",
+        publisher_home_url="https://9to5mac.com/",
+        category="Apple",
+    ),
+    FeedSource(
+        url="https://ai.meta.com/blog/rss/",
+        publisher_id="meta-ai-blog",
+        publisher_name="Meta AI Blog",
+        publisher_home_url="https://ai.meta.com/blog/",
+        category="Meta",
+    ),
 ]
 
 
@@ -181,17 +246,147 @@ def _published_ms(entry) -> int:
     return int(time.time() * 1000)
 
 
+def _normalize_image_url(url: str, base_url: Optional[str] = None) -> Optional[str]:
+    if not url or url.startswith("data:"):
+        return None
+    cleaned = url.strip()
+    if base_url and cleaned.startswith("/"):
+        cleaned = urljoin(base_url, cleaned)
+    if cleaned.startswith("http://"):
+        cleaned = "https://" + cleaned[7:]
+    if not cleaned.startswith("https://"):
+        return None
+    return cleaned
+
+
+def _first_img_in_html(html: str, base_url: Optional[str]) -> Optional[str]:
+    match = IMG_SRC_RE.search(html or "")
+    if not match:
+        return None
+    return _normalize_image_url(match.group(1), base_url)
+
+
 def _image_url(entry) -> Optional[str]:
-    if getattr(entry, "media_content", None):
-        for media in entry.media_content:
-            url = media.get("url")
+    base_url = getattr(entry, "link", None)
+    if getattr(entry, "media_thumbnail", None):
+        for thumb in entry.media_thumbnail:
+            url = _normalize_image_url(thumb.get("url", ""), base_url)
             if url:
                 return url
+    if getattr(entry, "media_content", None):
+        for media in entry.media_content:
+            url = _normalize_image_url(media.get("url", ""), base_url)
+            if url and media.get("medium") != "audio":
+                return url
+    if getattr(entry, "enclosures", None):
+        for enclosure in entry.enclosures:
+            enc_type = enclosure.get("type", "")
+            if enc_type.startswith("image"):
+                url = _normalize_image_url(enclosure.get("href", ""), base_url)
+                if url:
+                    return url
     if getattr(entry, "links", None):
         for link in entry.links:
-            if link.get("type", "").startswith("image"):
-                return link.get("href")
+            link_type = link.get("type", "")
+            if link_type.startswith("image"):
+                url = _normalize_image_url(link.get("href", ""), base_url)
+                if url:
+                    return url
+    html_parts: list[str] = []
+    if getattr(entry, "content", None):
+        for part in entry.content:
+            html_parts.append(part.get("value", ""))
+    html_parts.extend(
+        [
+            getattr(entry, "summary", None) or "",
+            getattr(entry, "description", None) or "",
+        ]
+    )
+    for html in html_parts:
+        url = _first_img_in_html(html, base_url)
+        if url:
+            return url
     return None
+
+
+def _fetch_og_image(client: httpx.Client, page_url: str) -> Optional[str]:
+    try:
+        response = client.get(
+            page_url,
+            headers={"User-Agent": OG_USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+            timeout=12.0,
+        )
+        response.raise_for_status()
+        html = response.text[:200_000]
+    except Exception:
+        return None
+
+    for pattern in (OG_IMAGE_RE, TWITTER_IMAGE_RE):
+        match = pattern.search(html)
+        if match:
+            raw = next(group for group in match.groups() if group)
+            url = _normalize_image_url(raw, page_url)
+            if url:
+                return url
+
+    # WordPress / JSON-LD fallbacks
+    for pattern in (
+        re.compile(r'"og:image"\s*:\s*"([^"]+)"', re.IGNORECASE),
+        re.compile(r'"image"\s*:\s*"([^"]+)"', re.IGNORECASE),
+        re.compile(r'"url"\s*:\s*"(https://[^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"', re.IGNORECASE),
+    ):
+        match = pattern.search(html)
+        if match:
+            url = _normalize_image_url(match.group(1), page_url)
+            if url:
+                return url
+    return None
+
+
+def resolve_article_image_url(
+    session: Session,
+    client: httpx.Client,
+    article: ArticleRow,
+) -> Optional[str]:
+    if article.image_url:
+        return article.image_url
+    if article.license == "MetadataOnly":
+        return None
+    og_url = _fetch_og_image(client, article.original_url)
+    if og_url:
+        article.image_url = og_url
+        session.commit()
+    return og_url
+
+
+def backfill_missing_images(
+    session: Session,
+    client: Optional[httpx.Client] = None,
+    limit: int = OG_BACKFILL_LIMIT,
+) -> int:
+    own_client = client is None
+    http = client or httpx.Client(timeout=30.0, follow_redirects=True)
+    updated = 0
+    try:
+        rows = (
+            session.query(ArticleRow)
+            .filter(ArticleRow.image_url.is_(None))
+            .filter(ArticleRow.license == "LicensedSummary")
+            .order_by(desc(ArticleRow.published_at_epoch_millis))
+            .limit(limit)
+            .all()
+        )
+        for row in rows:
+            og_url = _fetch_og_image(http, row.original_url)
+            if og_url:
+                row.image_url = og_url
+                updated += 1
+        if updated:
+            session.commit()
+    finally:
+        if own_client:
+            http.close()
+    return updated
 
 
 def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
@@ -233,6 +428,7 @@ def ingest_all_feeds(session: Session) -> int:
     client = httpx.Client(timeout=30.0, follow_redirects=True)
     inserted = 0
     deduped: dict[str, ArticleRow] = {}
+    og_fetches_remaining = OG_FETCH_BUDGET
     try:
         for source in FEED_SOURCES:
             try:
@@ -246,6 +442,15 @@ def ingest_all_feeds(session: Session) -> int:
                 article = _entry_to_article(source, entry)
                 if article is None:
                     continue
+                if (
+                    not article.image_url
+                    and source.license == "LicensedSummary"
+                    and og_fetches_remaining > 0
+                ):
+                    og_url = _fetch_og_image(client, article.original_url)
+                    og_fetches_remaining -= 1
+                    if og_url:
+                        article.image_url = og_url
                 headline_key = _normalize_headline(article.headline)
                 existing = deduped.get(headline_key)
                 if existing is None or article.published_at_epoch_millis > existing.published_at_epoch_millis:
@@ -260,11 +465,22 @@ def ingest_all_feeds(session: Session) -> int:
                 existing.headline = article.headline
                 existing.summary = article.summary
                 existing.published_at_epoch_millis = article.published_at_epoch_millis
-                existing.image_url = article.image_url
+                if article.image_url:
+                    existing.image_url = article.image_url
+                elif (
+                    existing.image_url is None
+                    and article.license == "LicensedSummary"
+                    and og_fetches_remaining > 0
+                ):
+                    og_url = _fetch_og_image(client, article.original_url)
+                    og_fetches_remaining -= 1
+                    if og_url:
+                        existing.image_url = og_url
                 existing.category = article.category
                 existing.license = article.license
 
         session.commit()
+        backfill_missing_images(session, client)
         _prune_stale_articles(session)
     finally:
         client.close()

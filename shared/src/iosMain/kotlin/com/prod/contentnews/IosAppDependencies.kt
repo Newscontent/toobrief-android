@@ -20,6 +20,7 @@ fun createIosAppDependencies(): AppDependencies {
     }
 
     return AppDependencies(
+        apiBaseUrl = "",
         observeTrustedFeed = ObserveTrustedFeedUseCase(
             articleRepository = articleRepository,
             preferencesRepository = preferencesRepository,

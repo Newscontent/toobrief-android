@@ -46,7 +46,7 @@ private class FakeArticleRepository(
 
     override fun article(id: String): Flow<Article?> = flowOf(articles.firstOrNull { it.id == id })
 
-    override suspend fun refresh() = Unit
+    override suspend fun refresh(): FeedRefreshResult = FeedRefreshResult(0, 0)
 
     override suspend fun setSaved(articleId: String, saved: Boolean) = Unit
 
