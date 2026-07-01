@@ -39,5 +39,6 @@ jobs:
             docker compose pull
             docker compose build api
             docker compose up -d postgres api
+            sleep 8
             docker compose ps
             curl -fsS http://127.0.0.1:8000/health

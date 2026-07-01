@@ -23,10 +23,11 @@ services:
     environment:
       DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
       INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-30}
-    expose:
-      - "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
 
   caddy:
+    profiles: ["with-caddy"]
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
