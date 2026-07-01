@@ -50,8 +50,8 @@ fun ArticleTrustPanel(
             licenseLabel.contains("link only", ignoreCase = true)
         ) {
             Text(
-                text = "Summary only — read the full story at the original publisher.",
-                style = MaterialTheme.typography.bodySmall,
+                text = "Headline and link only — tap below to read the full story at the publisher.",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

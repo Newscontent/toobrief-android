@@ -11,10 +11,13 @@ from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from models import ArticleRow
+from summarize import enrich_licensed_summary, is_weak_summary, to_sixty_words
 
 WORD_RE = re.compile(r"\w+")
 OG_FETCH_BUDGET = 60
 OG_BACKFILL_LIMIT = 120
+SUMMARY_ENRICH_BUDGET = 40
+SUMMARY_BACKFILL_LIMIT = 60
 OG_USER_AGENT = "TrustedNewsBot/1.0 (+https://cubicalrants.cloud)"
 IMG_SRC_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.IGNORECASE)
 OG_IMAGE_RE = re.compile(
@@ -230,10 +233,7 @@ def _reading_time_minutes(text: str) -> int:
 
 
 def _to_sixty_words(text: str) -> str:
-    words = text.split()
-    if len(words) <= 60:
-        return text.strip()
-    return " ".join(words[:60]).strip() + "…"
+    return to_sixty_words(text)
 
 
 def _strip_html(value: str) -> str:
@@ -402,11 +402,7 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
     )
     summary = _to_sixty_words(_strip_html(raw_summary))
     if source.license == "MetadataOnly":
-        summary = (
-            summary
-            if summary
-            else "Headline and link only. Read the full story at the original publisher."
-        )
+        summary = ""
 
     return ArticleRow(
         id=_article_id(link),
@@ -424,11 +420,51 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
     )
 
 
+def backfill_weak_summaries(
+    session: Session,
+    client: Optional[httpx.Client] = None,
+    limit: int = SUMMARY_BACKFILL_LIMIT,
+) -> int:
+    own_client = client is None
+    http = client or httpx.Client(timeout=30.0, follow_redirects=True)
+    updated = 0
+    try:
+        rows = (
+            session.query(ArticleRow)
+            .filter(ArticleRow.license == "LicensedSummary")
+            .order_by(desc(ArticleRow.published_at_epoch_millis))
+            .limit(limit * 3)
+            .all()
+        )
+        for row in rows:
+            if updated >= limit:
+                break
+            if not is_weak_summary(row.summary, row.license):
+                continue
+            enriched = enrich_licensed_summary(
+                http,
+                row.headline,
+                row.original_url,
+                row.summary,
+            )
+            if enriched and enriched != row.summary:
+                row.summary = enriched
+                row.reading_time_minutes = _reading_time_minutes(enriched or row.headline)
+                updated += 1
+        if updated:
+            session.commit()
+    finally:
+        if own_client:
+            http.close()
+    return updated
+
+
 def ingest_all_feeds(session: Session) -> int:
     client = httpx.Client(timeout=30.0, follow_redirects=True)
     inserted = 0
     deduped: dict[str, ArticleRow] = {}
     og_fetches_remaining = OG_FETCH_BUDGET
+    summary_enrich_remaining = SUMMARY_ENRICH_BUDGET
     try:
         for source in FEED_SOURCES:
             try:
@@ -451,6 +487,23 @@ def ingest_all_feeds(session: Session) -> int:
                     og_fetches_remaining -= 1
                     if og_url:
                         article.image_url = og_url
+                if (
+                    source.license == "LicensedSummary"
+                    and summary_enrich_remaining > 0
+                    and is_weak_summary(article.summary, article.license)
+                ):
+                    enriched_summary = enrich_licensed_summary(
+                        client,
+                        article.headline,
+                        article.original_url,
+                        article.summary,
+                    )
+                    summary_enrich_remaining -= 1
+                    if enriched_summary:
+                        article.summary = enriched_summary
+                        article.reading_time_minutes = _reading_time_minutes(
+                            enriched_summary or article.headline
+                        )
                 headline_key = _normalize_headline(article.headline)
                 existing = deduped.get(headline_key)
                 if existing is None or article.published_at_epoch_millis > existing.published_at_epoch_millis:
@@ -463,7 +516,10 @@ def ingest_all_feeds(session: Session) -> int:
                 inserted += 1
             else:
                 existing.headline = article.headline
-                existing.summary = article.summary
+                if article.license == "MetadataOnly":
+                    existing.summary = ""
+                else:
+                    existing.summary = article.summary
                 existing.published_at_epoch_millis = article.published_at_epoch_millis
                 if article.image_url:
                     existing.image_url = article.image_url
@@ -481,6 +537,7 @@ def ingest_all_feeds(session: Session) -> int:
 
         session.commit()
         backfill_missing_images(session, client)
+        backfill_weak_summaries(session, client)
         _prune_stale_articles(session)
     finally:
         client.close()

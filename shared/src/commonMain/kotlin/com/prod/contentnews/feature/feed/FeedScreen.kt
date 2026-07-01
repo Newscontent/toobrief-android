@@ -39,9 +39,9 @@ import coil3.compose.SubcomposeAsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.ui.components.ArticleTrustPanel
+import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
-import com.prod.contentnews.util.toSixtyWordSummary
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -243,14 +243,17 @@ fun InshortsArticleCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = article.summary.toSixtyWordSummary(),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 16.sp,
-                        lineHeight = 24.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                )
+                article.feedSummaryText()?.let { summaryText ->
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 16.sp,
+                            lineHeight = 24.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = "swipe up for more at ${article.publisher.name} / ${article.relativePublishedTime()}",

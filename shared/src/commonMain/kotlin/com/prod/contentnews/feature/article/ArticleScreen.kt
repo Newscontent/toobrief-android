@@ -26,9 +26,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.ui.components.ArticleTrustPanel
+import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
-import com.prod.contentnews.util.toSixtyWordSummary
 
 @Composable
 fun ArticleRoute(
@@ -91,14 +91,16 @@ fun ArticleRoute(
                 ),
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = currentArticle.summary.toSixtyWordSummary(),
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 24.sp,
-                ),
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            currentArticle.feedSummaryText()?.let { summaryText ->
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 24.sp,
+                    ),
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
             Text(
                 text = "${currentArticle.publisher.name} / ${currentArticle.relativePublishedTime()}",
                 style = MaterialTheme.typography.bodySmall.copy(
