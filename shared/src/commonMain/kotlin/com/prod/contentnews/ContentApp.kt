@@ -117,7 +117,7 @@ fun ContentApp(
                     val feedNav = selectedTab == TopLevelRoute.Feed
                     NavigationBar(
                         containerColor = if (feedNav) FeedCanvas else NavigationBarDefaults.containerColor,
-                        contentColor = if (feedNav) Color.White else NavigationBarDefaults.contentColor,
+                        contentColor = if (feedNav) Color.White else MaterialTheme.colorScheme.onSurface,
                     ) {
                         TopLevelRoute.entries.forEach { route ->
                             val selected = selectedTab == route
