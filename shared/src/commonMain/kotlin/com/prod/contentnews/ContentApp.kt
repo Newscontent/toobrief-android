@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -26,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.core.localization.AppStrings
@@ -38,6 +42,9 @@ import com.prod.contentnews.feature.saved.SavedRoute
 import com.prod.contentnews.feature.search.SearchRoute
 import com.prod.contentnews.feature.settings.SettingsRoute
 import com.prod.contentnews.ui.theme.ContentTheme
+import com.prod.contentnews.ui.theme.FeedAccent
+import com.prod.contentnews.ui.theme.FeedCanvas
+import com.prod.contentnews.ui.theme.FeedTopicMuted
 
 @Composable
 fun App(
@@ -105,14 +112,36 @@ fun ContentApp(
         } else {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
+                containerColor = if (selectedTab == TopLevelRoute.Feed) FeedCanvas else MaterialTheme.colorScheme.background,
                 bottomBar = {
-                    NavigationBar {
+                    val feedNav = selectedTab == TopLevelRoute.Feed
+                    NavigationBar(
+                        containerColor = if (feedNav) FeedCanvas else NavigationBarDefaults.containerColor,
+                        contentColor = if (feedNav) Color.White else NavigationBarDefaults.contentColor,
+                    ) {
                         TopLevelRoute.entries.forEach { route ->
+                            val selected = selectedTab == route
                             NavigationBarItem(
-                                selected = selectedTab == route,
+                                selected = selected,
                                 onClick = { selectedTab = route },
-                                label = { Text(route.label(appStrings)) },
+                                label = {
+                                    Text(
+                                        route.label(appStrings),
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
                                 icon = { RouteGlyph(route.glyph) },
+                                colors = if (feedNav) {
+                                    NavigationBarItemDefaults.colors(
+                                        selectedIconColor = FeedAccent,
+                                        selectedTextColor = FeedAccent,
+                                        unselectedIconColor = FeedTopicMuted,
+                                        unselectedTextColor = FeedTopicMuted,
+                                        indicatorColor = Color.Transparent,
+                                    )
+                                } else {
+                                    NavigationBarItemDefaults.colors()
+                                },
                             )
                         }
                     }
