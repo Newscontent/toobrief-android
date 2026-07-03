@@ -35,6 +35,7 @@ chmod 600 "$CREDENTIALS_FILE"
 chmod +x "$HELPER"
 
 cd "$REPO_DIR"
+git config pull.rebase false
 git remote set-url origin "https://github.com/Newscontent/trusted-news.git"
 git config credential.helper "$HELPER"
 git config credential.useHttpPath true
