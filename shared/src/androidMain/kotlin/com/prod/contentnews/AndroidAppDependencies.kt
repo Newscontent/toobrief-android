@@ -43,7 +43,10 @@ object AndroidDependencyGraph {
                 appContext,
                 ContentDatabase::class.java,
                 "trusted-news.db",
-            ).build().also { database = it }
+            )
+                .fallbackToDestructiveMigration(true)
+                .build()
+                .also { database = it }
         }
     }
 
@@ -64,7 +67,7 @@ object AndroidDependencyGraph {
         val preferencesRepository = DataStoreUserPreferencesRepository(appContext)
         val articleRepository = RoomArticleRepository(
             articleDao = db.articleDao(),
-            remoteArticles = remoteDataSource::latestArticles,
+            remoteArticles = { preferences -> remoteDataSource.latestArticles(preferences) },
         )
 
         return AppDependencies(
@@ -81,7 +84,7 @@ object AndroidDependencyGraph {
             ),
             saveArticle = SaveArticleUseCase(articleRepository),
             markArticleRead = MarkArticleReadUseCase(articleRepository),
-            refreshNews = RefreshNewsUseCase(articleRepository),
+            refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
             preferencesRepository = preferencesRepository,
         )
     }

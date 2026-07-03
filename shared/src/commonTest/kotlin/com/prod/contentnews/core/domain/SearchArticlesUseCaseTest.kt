@@ -1,8 +1,11 @@
 package com.prod.contentnews.core.domain
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.AppLanguage
+import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
+import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +49,7 @@ private class FakeArticleRepository(
 
     override fun article(id: String): Flow<Article?> = flowOf(articles.firstOrNull { it.id == id })
 
-    override suspend fun refresh(): FeedRefreshResult = FeedRefreshResult(0, 0)
+    override suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult = FeedRefreshResult(0, 0)
 
     override suspend fun setSaved(articleId: String, saved: Boolean) = Unit
 
@@ -63,7 +66,9 @@ private class FakePreferencesRepository(
     override suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean) = Unit
     override suspend fun setKeywordBlocked(keyword: String, blocked: Boolean) = Unit
     override suspend fun setFavoriteTopic(topic: String, favorite: Boolean) = Unit
-    override suspend fun setDailyDigestEnabled(enabled: Boolean) = Unit
+    override suspend fun setLanguage(language: AppLanguage) = Unit
+    override suspend fun setThemeMode(themeMode: AppThemeMode) = Unit
+    override suspend fun setTextSize(textSize: TextSizePreference) = Unit
 }
 
 private fun article(

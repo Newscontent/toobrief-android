@@ -4,7 +4,10 @@ import com.prod.contentnews.core.domain.ArticleRepository
 import com.prod.contentnews.core.domain.FeedRefreshResult
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.AppLanguage
+import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.FakeNewsRemoteDataSource
 import kotlinx.coroutines.flow.Flow
@@ -48,10 +51,10 @@ class InMemoryArticleRepository(
     override fun article(id: String): Flow<Article?> =
         articles.map { list -> list.firstOrNull { it.id == id } }
 
-    override suspend fun refresh(): FeedRefreshResult {
+    override suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult {
         mutex.withLock {
             val existingIds = articles.value.map { it.id }.toSet()
-            val remote = remoteDataSource.latestArticles()
+            val remote = remoteDataSource.latestArticles(preferences)
             val existingById = articles.value.associateBy { it.id }
             articles.value = remote.map { article ->
                 val existing = existingById[article.id]
@@ -132,7 +135,15 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
         )
     }
 
-    override suspend fun setDailyDigestEnabled(enabled: Boolean) {
-        mutablePreferences.value = mutablePreferences.value.copy(dailyDigestEnabled = enabled)
+    override suspend fun setLanguage(language: AppLanguage) {
+        mutablePreferences.value = mutablePreferences.value.copy(language = language)
+    }
+
+    override suspend fun setThemeMode(themeMode: AppThemeMode) {
+        mutablePreferences.value = mutablePreferences.value.copy(themeMode = themeMode)
+    }
+
+    override suspend fun setTextSize(textSize: TextSizePreference) {
+        mutablePreferences.value = mutablePreferences.value.copy(textSize = textSize)
     }
 }
