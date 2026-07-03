@@ -17,6 +17,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Copy backend to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "backend/"
+          target: "/opt/trusted-news/trusted-news/"
+          strip_components: 0
+          overwrite: true
+
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -25,14 +36,7 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             set -e
-            REPO_DIR="/opt/trusted-news/trusted-news"
-            if [ ! -d "$REPO_DIR/.git" ] && [ -d /opt/trusted-news/.git ]; then
-              REPO_DIR="/opt/trusted-news"
-            fi
-            cd "$REPO_DIR"
-            git fetch origin main
-            git reset --hard origin/main
-            cd backend
+            cd /opt/trusted-news/trusted-news/backend
             if [ ! -f .env ]; then
               cp .env.example .env
               echo "WARNING: Created .env from example — set POSTGRES_PASSWORD on the VPS."
