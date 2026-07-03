@@ -1,11 +1,12 @@
 package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.Article
-import com.prod.contentnews.core.model.NewsCategory
 import kotlinx.serialization.Serializable
 
+import com.prod.contentnews.core.model.UserNewsPreferences
+
 interface NewsRemoteDataSource {
-    suspend fun latestArticles(): List<Article>
+    suspend fun latestArticles(preferences: UserNewsPreferences = UserNewsPreferences()): List<Article>
 }
 
 @Serializable
@@ -18,10 +19,12 @@ data class BackendArticleDto(
     val publisherName: String,
     val publisherHomeUrl: String,
     val publishedAtEpochMillis: Long,
-    val category: NewsCategory,
+    val category: String,
     val readingTimeMinutes: Int,
     val imageUrl: String? = null,
     val license: ContentLicense = ContentLicense.LicensedSummary,
+    val language: String = "en",
+    val region: String = "global",
 )
 
 @Serializable

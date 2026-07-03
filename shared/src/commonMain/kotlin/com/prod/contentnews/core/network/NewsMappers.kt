@@ -1,6 +1,7 @@
 package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.TrustSignal
 import kotlinx.datetime.Clock
@@ -19,7 +20,7 @@ fun BackendArticleDto.asExternalModel(): Article {
             homeUrl = publisherHomeUrl,
         ),
         publishedAtEpochMillis = safePublishedAt,
-        category = category,
+        category = category.toNewsCategoryOrFallback(),
         readingTimeMinutes = readingTimeMinutes,
         imageUrl = imageUrl,
         trustSignals = listOf(
@@ -31,6 +32,26 @@ fun BackendArticleDto.asExternalModel(): Article {
                 label = "Rights",
                 detail = license.name,
             ),
+            TrustSignal(
+                label = "Locale",
+                detail = "$language / $region",
+            ),
         ),
     )
 }
+
+private fun String.toNewsCategoryOrFallback(): NewsCategory =
+    runCatching { NewsCategory.valueOf(this) }.getOrElse {
+        when (trim().lowercase()) {
+            "ai", "artificial intelligence" -> NewsCategory.ArtificialIntelligence
+            "ml", "machine learning" -> NewsCategory.MachineLearning
+            "tech" -> NewsCategory.Technology
+            "movies", "hollywood" -> NewsCategory.Entertainment
+            "bollywood" -> NewsCategory.Bollywood
+            "sports", "cricket" -> NewsCategory.Sports
+            "schemes", "government" -> NewsCategory.GovernmentSchemes
+            "jobs" -> NewsCategory.Jobs
+            "local jobs" -> NewsCategory.LocalJobs
+            else -> NewsCategory.Technology
+        }
+    }

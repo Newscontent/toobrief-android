@@ -9,6 +9,7 @@ import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.SearchArticlesUseCase
+import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.coroutines.runBlocking
 
 fun createIosAppDependencies(): AppDependencies {
@@ -16,7 +17,7 @@ fun createIosAppDependencies(): AppDependencies {
     val preferencesRepository = InMemoryUserPreferencesRepository()
 
     runBlocking {
-        articleRepository.refresh()
+        articleRepository.refresh(UserNewsPreferences())
     }
 
     return AppDependencies(
@@ -33,7 +34,7 @@ fun createIosAppDependencies(): AppDependencies {
         ),
         saveArticle = SaveArticleUseCase(articleRepository),
         markArticleRead = MarkArticleReadUseCase(articleRepository),
-        refreshNews = RefreshNewsUseCase(articleRepository),
+        refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
         preferencesRepository = preferencesRepository,
     )
 }

@@ -3,14 +3,20 @@ package com.prod.contentnews.core.datastore
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.prod.contentnews.core.domain.UserPreferencesRepository
+import com.prod.contentnews.core.model.AppLanguage
+import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private val Context.newsPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -23,7 +29,15 @@ class DataStoreUserPreferencesRepository(
     private val dataStore = context.newsPreferencesDataStore
 
     override val preferences: Flow<UserNewsPreferences> =
-        dataStore.data.map { preferences ->
+        dataStore.data
+            .catch { throwable ->
+                if (throwable is IOException) {
+                    emit(emptyPreferences())
+                } else {
+                    throw throwable
+                }
+            }
+            .map { preferences ->
             UserNewsPreferences(
                 hiddenCategories = preferences[PreferenceKeys.hiddenCategories]
                     .orEmpty()
@@ -32,7 +46,9 @@ class DataStoreUserPreferencesRepository(
                 blockedPublisherIds = preferences[PreferenceKeys.blockedPublisherIds].orEmpty(),
                 blockedKeywords = preferences[PreferenceKeys.blockedKeywords].orEmpty(),
                 favoriteTopics = preferences[PreferenceKeys.favoriteTopics].orEmpty(),
-                dailyDigestEnabled = preferences[PreferenceKeys.dailyDigestEnabled] ?: false,
+                language = preferences[PreferenceKeys.language].toEnumOrDefault(AppLanguage.English),
+                themeMode = preferences[PreferenceKeys.themeMode].toEnumOrDefault(AppThemeMode.System),
+                textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
             )
         }
 
@@ -58,9 +74,21 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
-    override suspend fun setDailyDigestEnabled(enabled: Boolean) {
+    override suspend fun setLanguage(language: AppLanguage) {
         dataStore.edit { preferences ->
-            preferences[PreferenceKeys.dailyDigestEnabled] = enabled
+            preferences[PreferenceKeys.language] = language.name
+        }
+    }
+
+    override suspend fun setThemeMode(themeMode: AppThemeMode) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.themeMode] = themeMode.name
+        }
+    }
+
+    override suspend fun setTextSize(textSize: TextSizePreference) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.textSize] = textSize.name
         }
     }
 
@@ -77,8 +105,13 @@ private object PreferenceKeys {
     val blockedPublisherIds = stringSetPreferencesKey("blocked_publisher_ids")
     val blockedKeywords = stringSetPreferencesKey("blocked_keywords")
     val favoriteTopics = stringSetPreferencesKey("favorite_topics")
-    val dailyDigestEnabled = booleanPreferencesKey("daily_digest_enabled")
+    val language = stringPreferencesKey("language")
+    val themeMode = stringPreferencesKey("theme_mode")
+    val textSize = stringPreferencesKey("text_size")
 }
 
 private fun String.toCategoryOrNull(): NewsCategory? =
     runCatching { NewsCategory.valueOf(this) }.getOrNull()
+
+private inline fun <reified T : Enum<T>> String?.toEnumOrDefault(default: T): T =
+    this?.let { stored -> runCatching { enumValueOf<T>(stored) }.getOrNull() } ?: default
