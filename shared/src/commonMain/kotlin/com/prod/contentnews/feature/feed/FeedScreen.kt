@@ -17,17 +17,21 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +52,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.SubcomposeAsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
-import com.prod.contentnews.ui.components.ArticleTrustPanel
+import com.prod.contentnews.ui.theme.FeedAccent
+import com.prod.contentnews.ui.theme.FeedCanvas
+import com.prod.contentnews.ui.theme.FeedCardInk
+import com.prod.contentnews.ui.theme.FeedCardMuted
+import com.prod.contentnews.ui.theme.FeedCardSurface
+import com.prod.contentnews.ui.theme.FeedTapBar
+import com.prod.contentnews.ui.theme.FeedTopicMuted
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
@@ -87,103 +98,109 @@ fun FeedRoute(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = viewModel::refresh,
-        modifier = modifier.fillMaxSize(),
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(FeedCanvas),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            refreshMessage?.let { message ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = message,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-
-            FeedTopicStrip(
-                topics = feedTopicLabels,
-                selectedTopic = selectedTopic,
-                onTopicSelected = viewModel::selectTopic,
-            )
-
-            when {
-                isLoading && articles.isEmpty() -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-                articles.isEmpty() -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                refreshMessage?.let { message ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = FeedTapBar,
                     ) {
                         Text(
-                            text = when {
-                                loadError -> {
-                                    "Can't reach the news server. Check your connection and pull down to retry."
-                                }
-                                selectedTopic != "My Feed" -> {
-                                    "No stories in $selectedTopic right now. Try another topic or pull down to refresh."
-                                }
-                                else -> {
-                                    "No stories match your controls. Pull down to refresh."
-                                }
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(24.dp),
-                            textAlign = TextAlign.Center,
+                            text = message,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
                         )
                     }
                 }
-                else -> {
-                    val pagerState = rememberPagerState(pageCount = { articles.size + 1 })
-                    val lastPage = articles.size
 
-                    LaunchedEffect(scrollToTopSignal, articles.firstOrNull()?.id, articles.size, selectedTopic) {
-                        when {
-                            articles.isEmpty() -> Unit
-                            pagerState.currentPage > lastPage -> pagerState.scrollToPage(lastPage)
-                            scrollToTopSignal > 0 -> {
-                                pagerState.scrollToPage(0)
-                            }
+                FeedTopicStrip(
+                    topics = feedTopicLabels,
+                    selectedTopic = selectedTopic,
+                    onTopicSelected = viewModel::selectTopic,
+                )
+
+                when {
+                    isLoading && articles.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(color = FeedAccent)
                         }
                     }
+                    articles.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = when {
+                                    loadError -> {
+                                        "Can't reach the news server. Check your connection and pull down to retry."
+                                    }
+                                    selectedTopic != "My Feed" -> {
+                                        "No stories in $selectedTopic right now. Try another topic or pull down to refresh."
+                                    }
+                                    else -> {
+                                        "No stories match your controls. Pull down to refresh."
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodyLarge.copy(color = FeedTopicMuted),
+                                modifier = Modifier.padding(24.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    else -> {
+                        val pagerState = rememberPagerState(pageCount = { articles.size + 1 })
+                        val lastPage = articles.size
 
-                    VerticalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) { page ->
-                        when {
-                            page == lastPage -> {
-                                AllCaughtUpCard(
-                                    onRefresh = viewModel::refresh,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                        LaunchedEffect(scrollToTopSignal, articles.firstOrNull()?.id, articles.size, selectedTopic) {
+                            when {
+                                articles.isEmpty() -> Unit
+                                pagerState.currentPage > lastPage -> pagerState.scrollToPage(lastPage)
+                                scrollToTopSignal > 0 -> {
+                                    pagerState.scrollToPage(0)
+                                }
                             }
-                            else -> {
-                                val article = articles.getOrNull(page) ?: articles.last()
-                                InshortsArticleCard(
-                                    article = article,
-                                    imageModel = article.heroImageModel(dependencies.apiBaseUrl),
-                                    onOpen = { onOpenArticle(article.id) },
-                                    onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
-                                    onShare = { uriHandler.openUri(article.originalUrl) },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                        }
+
+                        VerticalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            when {
+                                page == lastPage -> {
+                                    AllCaughtUpCard(
+                                        onRefresh = viewModel::refresh,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                                    )
+                                }
+                                else -> {
+                                    val article = articles.getOrNull(page) ?: articles.last()
+                                    InshortsArticleCard(
+                                        article = article,
+                                        imageModel = article.heroImageModel(dependencies.apiBaseUrl),
+                                        onOpen = { onOpenArticle(article.id) },
+                                        onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
+                                        onShare = { uriHandler.openUri(article.originalUrl) },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -203,20 +220,22 @@ private fun FeedTopicStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(FeedCanvas)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         topics.forEach { topic ->
             val selected = topic == selectedTopic
-            AssistChip(
-                onClick = { onTopicSelected(topic) },
-                label = {
-                    Text(
-                        text = topic,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    )
-                },
+            Text(
+                text = topic,
+                modifier = Modifier.clickable { onTopicSelected(topic) },
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) FeedAccent else FeedTopicMuted,
+                    fontSize = if (selected) 15.sp else 14.sp,
+                ),
+                maxLines = 1,
             )
         }
     }
@@ -230,25 +249,28 @@ private fun AllCaughtUpCard(
     Card(
         modifier = modifier.fillMaxSize(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = FeedCardSurface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = "You're all caught up",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = FeedCardInk,
+                ),
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "You have read all the latest updates. Pull down or tap below when you want fresh stories.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge.copy(color = FeedCardMuted),
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(24.dp))
@@ -273,8 +295,8 @@ fun InshortsArticleCard(
             .fillMaxSize()
             .clickable(onClick = onOpen),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = FeedCardSurface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             ArticleHeroImage(
@@ -282,113 +304,59 @@ fun InshortsArticleCard(
                 headline = article.headline,
                 categoryLabel = article.category.displayName,
                 publisherLabel = article.publisher.name,
-                publishedTimeLabel = article.relativePublishedTime(),
+                isSaved = article.isSaved,
+                onSavedChange = onSavedChange,
+                onShare = onShare,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.42f),
+                    .weight(0.5f),
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Text(
-                            text = article.category.displayName,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = article.publisher.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                ArticleTrustPanel(article = article)
-                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = article.headline,
-                    style = MaterialTheme.typography.headlineSmall.copy(
+                    style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        lineHeight = 28.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        color = FeedCardInk,
                     ),
-                    maxLines = 3,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 article.feedSummaryText()?.let { summaryText ->
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 16.sp,
-                            lineHeight = 24.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            color = FeedCardMuted,
                         ),
+                        maxLines = 8,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = "${article.relativePublishedTime()} / ${article.readingTimeMinutes} min read",
+                    text = buildString {
+                        append(article.relativePublishedTime())
+                        append("  |  ")
+                        append(article.publisher.name)
+                    },
                     style = MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.outline,
-                        fontSize = 13.sp,
+                        color = FeedCardMuted,
+                        fontSize = 12.sp,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                ArticleActionRow(
-                    isSaved = article.isSaved,
-                    onSavedChange = onSavedChange,
-                    onShare = onShare,
-                )
             }
             TapToReadBar(onClick = onOpen)
-        }
-    }
-}
-
-@Composable
-private fun ArticleActionRow(
-    isSaved: Boolean,
-    onSavedChange: (Boolean) -> Unit,
-    onShare: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilledTonalButton(
-            onClick = { onSavedChange(!isSaved) },
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(if (isSaved) "Saved" else "Save")
-        }
-        OutlinedButton(
-            onClick = onShare,
-            modifier = Modifier.weight(1f),
-        ) {
-            Text("Share")
         }
     }
 }
@@ -399,7 +367,9 @@ private fun ArticleHeroImage(
     headline: String,
     categoryLabel: String,
     publisherLabel: String,
-    publishedTimeLabel: String,
+    isSaved: Boolean,
+    onSavedChange: (Boolean) -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
@@ -432,19 +402,46 @@ private fun ArticleHeroImage(
                 },
             )
         }
-        Text(
-            text = publishedTimeLabel,
+        Row(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(12.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            ),
-        )
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(FeedCardSurface)
+                .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "News",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    color = FeedCardInk,
+                    letterSpacing = (-0.5).sp,
+                ),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { onSavedChange(!isSaved) },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = if (isSaved) "Saved" else "Save",
+                        tint = FeedCardInk,
+                    )
+                }
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = "Share",
+                        tint = FeedCardInk,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -456,7 +453,7 @@ private fun CategoryImagePlaceholder(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .background(Color(0xFFE8EDF2)),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -466,7 +463,7 @@ private fun CategoryImagePlaceholder(
             Text(
                 text = publisherLabel,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = FeedCardMuted,
                     fontWeight = FontWeight.Bold,
                 ),
                 textAlign = TextAlign.Center,
@@ -475,7 +472,7 @@ private fun CategoryImagePlaceholder(
             Text(
                 text = categoryLabel,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    color = FeedCardMuted.copy(alpha = 0.85f),
                 ),
                 textAlign = TextAlign.Center,
             )
@@ -488,22 +485,17 @@ private fun TapToReadBar(onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.inverseSurface)
+            .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
+            .background(FeedTapBar)
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "Read full story",
+            text = "Tap to read more",
             style = MaterialTheme.typography.titleMedium.copy(
-                color = MaterialTheme.colorScheme.inverseOnSurface,
+                color = Color.White,
                 fontWeight = FontWeight.SemiBold,
-            ),
-        )
-        Text(
-            text = "Open trusted source and context",
-            style = MaterialTheme.typography.bodySmall.copy(
-                color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.8f),
             ),
         )
     }
