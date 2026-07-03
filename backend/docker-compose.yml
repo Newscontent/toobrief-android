@@ -23,6 +23,10 @@ services:
     environment:
       DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
       INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      API_KEY: ${API_KEY:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ports:
       - "127.0.0.1:8000:8000"
 

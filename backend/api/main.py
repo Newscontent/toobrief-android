@@ -18,6 +18,14 @@ from ingest import (
     resolve_article_image_url,
 )
 from models import ArticleRow, create_session_factory
+from security import (
+    ApiKeyMiddleware,
+    RateLimitMiddleware,
+    allowed_origins,
+    configure_logging,
+)
+
+configure_logging()
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
@@ -28,12 +36,19 @@ SessionLocal = create_session_factory(DATABASE_URL)
 
 app = FastAPI(title="Trusted News API", version="1.0.0")
 
+origins = allowed_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=origins,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+api_key = os.getenv("API_KEY", "").strip() or None
+rate_limit = int(os.getenv("RATE_LIMIT_PER_MINUTE", "120"))
+app.add_middleware(RateLimitMiddleware, limit_per_minute=rate_limit)
+if api_key:
+    app.add_middleware(ApiKeyMiddleware, api_key=api_key)
 
 
 class ArticleDto(BaseModel):
