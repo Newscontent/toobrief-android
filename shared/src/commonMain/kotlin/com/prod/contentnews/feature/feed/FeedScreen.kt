@@ -59,7 +59,6 @@ import com.prod.contentnews.ui.theme.FeedCardMuted
 import com.prod.contentnews.ui.theme.FeedCardSurface
 import com.prod.contentnews.ui.theme.FeedTapBar
 import com.prod.contentnews.ui.theme.FeedTopicMuted
-import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
@@ -315,7 +314,7 @@ fun InshortsArticleCard(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 Text(
                     text = article.headline,
@@ -328,20 +327,19 @@ fun InshortsArticleCard(
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = article.feedBodyText(),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        lineHeight = 25.sp,
+                        color = FeedCardMuted,
+                    ),
+                    maxLines = 11,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(modifier = Modifier.height(10.dp))
-                article.feedSummaryText()?.let { summaryText ->
-                    Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                            color = FeedCardMuted,
-                        ),
-                        maxLines = 8,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = buildString {
                         append(article.relativePublishedTime())
@@ -360,6 +358,31 @@ fun InshortsArticleCard(
         }
     }
 }
+
+private fun Article.feedBodyText(): String {
+    val cleanedSummary = summary
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    if (cleanedSummary.length >= MIN_FULL_FEED_SUMMARY_CHARS) {
+        return cleanedSummary
+    }
+
+    val intro = if (cleanedSummary.isNotBlank()) {
+        cleanedSummary
+    } else {
+        "This update is from ${publisher.name} in ${category.displayName}."
+    }
+
+    return buildString {
+        append(intro)
+        if (!intro.endsWith(".")) append(".")
+        append(" Source: ${publisher.name}. Category: ${category.displayName}. ")
+        append("Tap to read the complete report from the original publisher with full context and details.")
+    }
+}
+
+private const val MIN_FULL_FEED_SUMMARY_CHARS = 140
 
 @Composable
 private fun ArticleHeroImage(
