@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# Push local main to GitHub (private repo). Requires GITHUB_TOKEN in environment.
+# Push local main to GitHub using stored credentials (after setup-github-auth.sh).
 set -euo pipefail
 
-if [ -z "${GITHUB_TOKEN:-}" ]; then
-  echo "Set GITHUB_TOKEN (repo scope) then re-run."
-  exit 1
+REPO_DIR="/opt/trusted-news/trusted-news"
+CREDENTIALS_FILE="/root/.config/trusted-news/github.env"
+
+if [ ! -f "$CREDENTIALS_FILE" ]; then
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    bash "${REPO_DIR}/scripts/setup-github-auth.sh"
+  else
+    echo "Run once: GITHUB_TOKEN=ghp_xxx bash ${REPO_DIR}/scripts/setup-github-auth.sh"
+    exit 1
+  fi
 fi
 
-cd /opt/trusted-news/trusted-news
-git push "https://${GITHUB_USER:-harshalDharpure}:${GITHUB_TOKEN}@github.com/Newscontent/trusted-news.git" main
+cd "$REPO_DIR"
+git push origin main
+echo "Pushed to GitHub."
