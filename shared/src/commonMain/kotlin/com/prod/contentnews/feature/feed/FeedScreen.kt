@@ -364,25 +364,38 @@ private fun Article.feedBodyText(): String {
         .replace(Regex("\\s+"), " ")
         .trim()
 
-    if (cleanedSummary.length >= MIN_FULL_FEED_SUMMARY_CHARS) {
+    if (cleanedSummary.length >= FULL_FEED_COPY_TARGET_CHARS) {
         return cleanedSummary
     }
 
-    val intro = if (cleanedSummary.isNotBlank()) {
-        cleanedSummary
+    val lead = if (cleanedSummary.isNotBlank()) {
+        cleanedSummary.ensureSentenceEnding()
     } else {
         "This update is from ${publisher.name} in ${category.displayName}."
     }
 
     return buildString {
-        append(intro)
-        if (!intro.endsWith(".")) append(".")
-        append(" Source: ${publisher.name}. Category: ${category.displayName}. ")
-        append("Tap to read the complete report from the original publisher with full context and details.")
+        append(lead)
+        append(" This is a ${category.displayName} story reported by ${publisher.name}, ")
+        append("with the key update shown here first so you can understand the news quickly while swiping. ")
+        append("For the complete report, including full background, quotes, images, updates, and publisher context, ")
+        append("tap below to open the original story from ${publisher.name}.")
+    }.fillReadingSpace()
+}
+
+private fun String.ensureSentenceEnding(): String =
+    if (lastOrNull() in setOf('.', '!', '?')) this else "$this."
+
+private fun String.fillReadingSpace(): String {
+    if (length >= FULL_FEED_COPY_TARGET_CHARS) return this
+    return buildString {
+        append(this@fillReadingSpace)
+        append(" We keep this brief focused on the verified source instead of adding unconfirmed claims, ")
+        append("so the next tap takes you directly to the complete article for every remaining detail.")
     }
 }
 
-private const val MIN_FULL_FEED_SUMMARY_CHARS = 140
+private const val FULL_FEED_COPY_TARGET_CHARS = 520
 
 @Composable
 private fun ArticleHeroImage(
