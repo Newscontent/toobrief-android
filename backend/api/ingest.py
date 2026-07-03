@@ -40,6 +40,8 @@ class FeedSource:
     publisher_home_url: str
     category: str
     license: str = "LicensedSummary"
+    language: str = "en"
+    region: str = "global"
 
 
 # Official publisher RSS feeds — headline + excerpt + link to source only.
@@ -215,6 +217,193 @@ FEED_SOURCES: list[FeedSource] = [
         publisher_name="Meta AI Blog",
         publisher_home_url="https://ai.meta.com/blog/",
         category="Meta",
+    ),
+    FeedSource(
+        url="https://huggingface.co/blog/feed.xml",
+        publisher_id="huggingface-blog",
+        publisher_name="Hugging Face Blog",
+        publisher_home_url="https://huggingface.co/blog",
+        category="MachineLearning",
+    ),
+    FeedSource(
+        url="https://deepmind.google/blog/rss.xml",
+        publisher_id="google-deepmind",
+        publisher_name="Google DeepMind",
+        publisher_home_url="https://deepmind.google/",
+        category="ArtificialIntelligence",
+    ),
+    FeedSource(
+        url="https://www.aboutamazon.com/news/feed",
+        publisher_id="amazon-news",
+        publisher_name="Amazon News",
+        publisher_home_url="https://www.aboutamazon.com/news/",
+        category="Business",
+    ),
+    FeedSource(
+        url="https://news.samsung.com/global/feed",
+        publisher_id="samsung-news",
+        publisher_name="Samsung Newsroom",
+        publisher_home_url="https://news.samsung.com/global/",
+        category="Technology",
+    ),
+    FeedSource(
+        url="https://techcrunch.com/category/layoffs/feed/",
+        publisher_id="techcrunch-layoffs",
+        publisher_name="TechCrunch Layoffs",
+        publisher_home_url="https://techcrunch.com/category/layoffs/",
+        category="Layoffs",
+    ),
+    FeedSource(
+        url="https://remoteok.com/remote-jobs.rss",
+        publisher_id="remoteok",
+        publisher_name="Remote OK",
+        publisher_home_url="https://remoteok.com/",
+        category="RemoteWork",
+        license="MetadataOnly",
+    ),
+    FeedSource(
+        url="https://a16z.com/feed/",
+        publisher_id="a16z",
+        publisher_name="a16z",
+        publisher_home_url="https://a16z.com/",
+        category="Startups",
+    ),
+    FeedSource(
+        url="https://www.ycombinator.com/blog/rss/",
+        publisher_id="yc-blog",
+        publisher_name="Y Combinator",
+        publisher_home_url="https://www.ycombinator.com/blog/",
+        category="Startups",
+    ),
+    FeedSource(
+        url="https://indianexpress.com/section/entertainment/bollywood/feed/",
+        publisher_id="indianexpress-bollywood",
+        publisher_name="Indian Express Bollywood",
+        publisher_home_url="https://indianexpress.com/section/entertainment/bollywood/",
+        category="Bollywood",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.thehindu.com/entertainment/movies/feeder/default.rss",
+        publisher_id="the-hindu-cinema",
+        publisher_name="The Hindu Cinema",
+        publisher_home_url="https://www.thehindu.com/entertainment/movies/",
+        category="Bollywood",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://variety.com/feed/",
+        publisher_id="variety",
+        publisher_name="Variety",
+        publisher_home_url="https://variety.com/",
+        category="Entertainment",
+    ),
+    FeedSource(
+        url="https://www.hollywoodreporter.com/feed/",
+        publisher_id="hollywood-reporter",
+        publisher_name="The Hollywood Reporter",
+        publisher_home_url="https://www.hollywoodreporter.com/",
+        category="Entertainment",
+    ),
+    FeedSource(
+        url="https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+        publisher_id="bbc-entertainment",
+        publisher_name="BBC Entertainment & Arts",
+        publisher_home_url="https://www.bbc.com/news/entertainment_and_arts",
+        category="Entertainment",
+    ),
+    FeedSource(
+        url="https://feeds.bbci.co.uk/sport/rss.xml",
+        publisher_id="bbc-sport",
+        publisher_name="BBC Sport",
+        publisher_home_url="https://www.bbc.com/sport",
+        category="Sports",
+    ),
+    FeedSource(
+        url="https://www.espn.com/espn/rss/news",
+        publisher_id="espn-top",
+        publisher_name="ESPN Top Headlines",
+        publisher_home_url="https://www.espn.com/",
+        category="Sports",
+    ),
+    FeedSource(
+        url="https://www.thehindu.com/sport/feeder/default.rss",
+        publisher_id="the-hindu-sport",
+        publisher_name="The Hindu Sport",
+        publisher_home_url="https://www.thehindu.com/sport/",
+        category="Sports",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.livemint.com/rss/markets",
+        publisher_id="mint-markets",
+        publisher_name="Mint Markets",
+        publisher_home_url="https://www.livemint.com/market",
+        category="Finance",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.moneycontrol.com/rss/latestnews.xml",
+        publisher_id="moneycontrol",
+        publisher_name="Moneycontrol",
+        publisher_home_url="https://www.moneycontrol.com/",
+        category="Finance",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.thehindu.com/news/national/feeder/default.rss",
+        publisher_id="the-hindu-national",
+        publisher_name="The Hindu National",
+        publisher_home_url="https://www.thehindu.com/news/national/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://indianexpress.com/section/india/feed/",
+        publisher_id="indianexpress-india",
+        publisher_name="Indian Express India",
+        publisher_home_url="https://indianexpress.com/section/india/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.downtoearth.org.in/rss/agriculture",
+        publisher_id="down-to-earth-agri",
+        publisher_name="Down To Earth Agriculture",
+        publisher_home_url="https://www.downtoearth.org.in/agriculture",
+        category="Agriculture",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.mygov.in/rss/",
+        publisher_id="mygov",
+        publisher_name="MyGov India",
+        publisher_home_url="https://www.mygov.in/",
+        category="GovernmentSchemes",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+        publisher_id="bbc-science",
+        publisher_name="BBC Science & Environment",
+        publisher_home_url="https://www.bbc.com/news/science_and_environment",
+        category="Science",
+    ),
+    FeedSource(
+        url="https://www.nasa.gov/rss/dyn/breaking_news.rss",
+        publisher_id="nasa-breaking",
+        publisher_name="NASA Breaking News",
+        publisher_home_url="https://www.nasa.gov/",
+        category="Space",
     ),
 ]
 
@@ -417,6 +606,8 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
         reading_time_minutes=_reading_time_minutes(summary or title),
         image_url=_image_url(entry),
         license=source.license,
+        language=source.language,
+        region=source.region,
     )
 
 
@@ -460,8 +651,15 @@ def backfill_weak_summaries(
 
 
 def ingest_all_feeds(session: Session) -> int:
+    import logging
+
+    from ingest_status import INGEST_STATUS
+
+    logger = logging.getLogger("trusted_news.ingest")
     client = httpx.Client(timeout=30.0, follow_redirects=True)
     inserted = 0
+    feeds_ok = 0
+    feeds_failed = 0
     deduped: dict[str, ArticleRow] = {}
     og_fetches_remaining = OG_FETCH_BUDGET
     summary_enrich_remaining = SUMMARY_ENRICH_BUDGET
@@ -471,7 +669,10 @@ def ingest_all_feeds(session: Session) -> int:
                 response = client.get(source.url)
                 response.raise_for_status()
                 parsed = feedparser.parse(response.content)
-            except Exception:
+                feeds_ok += 1
+            except Exception as exc:
+                feeds_failed += 1
+                logger.warning("Feed failed %s (%s): %s", source.publisher_name, source.url, exc)
                 continue
 
             for entry in parsed.entries[:30]:
@@ -539,6 +740,24 @@ def ingest_all_feeds(session: Session) -> int:
         backfill_missing_images(session, client)
         backfill_weak_summaries(session, client)
         _prune_stale_articles(session)
+        INGEST_STATUS.last_success_epoch_ms = int(time.time() * 1000)
+        INGEST_STATUS.last_inserted = inserted
+        INGEST_STATUS.last_feeds_ok = feeds_ok
+        INGEST_STATUS.last_feeds_failed = feeds_failed
+        INGEST_STATUS.last_error = None
+        logger.info(
+            "Ingest complete: inserted=%s feeds_ok=%s feeds_failed=%s articles=%s",
+            inserted,
+            feeds_ok,
+            feeds_failed,
+            len(deduped),
+        )
+    except Exception as exc:
+        INGEST_STATUS.last_error = str(exc)
+        INGEST_STATUS.last_feeds_ok = feeds_ok
+        INGEST_STATUS.last_feeds_failed = feeds_failed
+        logger.exception("Ingest failed")
+        raise
     finally:
         client.close()
     return inserted

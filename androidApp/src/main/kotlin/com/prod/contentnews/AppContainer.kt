@@ -27,7 +27,7 @@ class AppContainer private constructor(
             if (initialized) return
             syncScheduler.schedulePeriodicSync()
             applicationScope.launch {
-                dependencies.refreshNews()
+                runCatching { dependencies.refreshNews() }
             }
             initialized = true
         }

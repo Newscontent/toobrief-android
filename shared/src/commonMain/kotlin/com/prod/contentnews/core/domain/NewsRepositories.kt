@@ -1,7 +1,10 @@
 package com.prod.contentnews.core.domain
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.AppLanguage
+import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.coroutines.flow.Flow
 
@@ -10,7 +13,7 @@ interface ArticleRepository {
     fun savedArticles(): Flow<List<Article>>
     fun search(query: String, preferences: UserNewsPreferences): Flow<List<Article>>
     fun article(id: String): Flow<Article?>
-    suspend fun refresh(): FeedRefreshResult
+    suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult
     suspend fun setSaved(articleId: String, saved: Boolean)
     suspend fun markRead(articleId: String)
 }
@@ -22,5 +25,7 @@ interface UserPreferencesRepository {
     suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean)
     suspend fun setKeywordBlocked(keyword: String, blocked: Boolean)
     suspend fun setFavoriteTopic(topic: String, favorite: Boolean)
-    suspend fun setDailyDigestEnabled(enabled: Boolean)
+    suspend fun setLanguage(language: AppLanguage)
+    suspend fun setThemeMode(themeMode: AppThemeMode)
+    suspend fun setTextSize(textSize: TextSizePreference)
 }

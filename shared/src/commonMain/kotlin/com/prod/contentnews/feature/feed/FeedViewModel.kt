@@ -8,6 +8,7 @@ import com.prod.contentnews.core.domain.SaveArticleUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,9 +32,20 @@ class FeedViewModel(
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage = _refreshMessage.asStateFlow()
 
+    private val _selectedTopic = MutableStateFlow("My Feed")
+    val selectedTopic = _selectedTopic.asStateFlow()
+
     private var lastRefreshEpochMillis = 0L
 
-    val feed = observeTrustedFeed().stateIn(
+    private val allArticles = observeTrustedFeed().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    val feed = combine(allArticles, selectedTopic) { articles, topic ->
+        filterArticlesByTopic(articles, topic)
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
@@ -41,6 +53,13 @@ class FeedViewModel(
 
     init {
         refresh()
+    }
+
+    fun selectTopic(topic: String) {
+        if (_selectedTopic.value != topic) {
+            _selectedTopic.value = topic
+            _scrollToTopSignal.value += 1
+        }
     }
 
     fun refreshIfStale(maxAgeMillis: Long = STALE_FEED_MILLIS) {
@@ -56,7 +75,7 @@ class FeedViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val showInitialLoader = feed.value.isEmpty()
+            val showInitialLoader = allArticles.value.isEmpty()
             if (showInitialLoader) {
                 _isLoading.value = true
             } else {
@@ -64,17 +83,24 @@ class FeedViewModel(
             }
             val refreshResult = runCatching { refreshNews() }
             lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
-            _loadError.value = refreshResult.isFailure && feed.value.isEmpty()
-            if (refreshResult.isSuccess) {
-                val result = refreshResult.getOrThrow()
-                _refreshMessage.value = when {
-                    result.newArticleCount > 0 -> {
-                        val label = if (result.newArticleCount == 1) "story" else "stories"
-                        "${result.newArticleCount} new $label added"
+            val hasCachedArticles = allArticles.value.isNotEmpty()
+            _loadError.value = refreshResult.isFailure && !hasCachedArticles
+            when {
+                refreshResult.isSuccess -> {
+                    val result = refreshResult.getOrThrow()
+                    _refreshMessage.value = when {
+                        result.newArticleCount > 0 -> {
+                            val label = if (result.newArticleCount == 1) "story" else "stories"
+                            "${result.newArticleCount} new $label added"
+                        }
+                        else -> "You're up to date"
                     }
-                    else -> "You're up to date"
+                    _scrollToTopSignal.value += 1
                 }
-                _scrollToTopSignal.value += 1
+                hasCachedArticles -> {
+                    _refreshMessage.value =
+                        "Couldn't reach the news server. Showing cached stories — pull down to retry."
+                }
             }
             _isLoading.value = false
             _isRefreshing.value = false

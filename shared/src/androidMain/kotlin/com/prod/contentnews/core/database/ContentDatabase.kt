@@ -21,5 +21,22 @@ class NewsTypeConverters {
     fun categoryToString(category: NewsCategory): String = category.name
 
     @TypeConverter
-    fun stringToCategory(value: String): NewsCategory = NewsCategory.valueOf(value)
+    fun stringToCategory(value: String): NewsCategory =
+        value.toCategoryOrFallback()
 }
+
+private fun String.toCategoryOrFallback(): NewsCategory =
+    runCatching { NewsCategory.valueOf(this) }.getOrElse {
+        when (trim().lowercase()) {
+            "ai", "artificial intelligence" -> NewsCategory.ArtificialIntelligence
+            "ml", "machine learning" -> NewsCategory.MachineLearning
+            "tech" -> NewsCategory.Technology
+            "govt", "government", "schemes" -> NewsCategory.GovernmentSchemes
+            "jobs" -> NewsCategory.Jobs
+            "local jobs" -> NewsCategory.LocalJobs
+            "sports" -> NewsCategory.Sports
+            "movies", "hollywood" -> NewsCategory.Entertainment
+            "bollywood" -> NewsCategory.Bollywood
+            else -> NewsCategory.Technology
+        }
+    }

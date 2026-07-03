@@ -14,6 +14,8 @@ data class FeedRequest(
     val hiddenCategories: Set<NewsCategory>,
     val blockedPublisherIds: Set<String>,
     val blockedKeywords: Set<String>,
+    val language: String,
+    val region: String,
 )
 
 data class SearchRequest(
@@ -22,6 +24,8 @@ data class SearchRequest(
     val pageSize: Int,
     val hiddenCategories: Set<NewsCategory>,
     val blockedPublisherIds: Set<String>,
+    val language: String,
+    val region: String,
 )
 
 data class FeedResponse(
@@ -37,7 +41,10 @@ data class UserStateSyncRequest(
     val blockedPublisherIds: Set<String>,
     val blockedKeywords: Set<String>,
     val favoriteTopics: Set<String>,
-    val dailyDigestEnabled: Boolean,
+    val language: String,
+    val region: String,
+    val themeMode: String,
+    val textSize: String,
 )
 
 data class UserStateSyncResponse(

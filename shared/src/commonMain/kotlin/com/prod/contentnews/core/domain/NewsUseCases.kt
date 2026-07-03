@@ -18,7 +18,7 @@ class ObserveTrustedFeedUseCase(
                     .map { articles ->
                         articles
                             .filter { article -> article.matchesUserControls(preferences) }
-                            .sortedByLatestFirst()
+                            .sortedForPreferences(preferences)
                     }
             }
 }
@@ -41,7 +41,7 @@ class SearchArticlesUseCase(
                     .map { articles ->
                         articles
                             .filter { article -> article.matchesUserControls(preferences) }
-                            .sortedByLatestFirst()
+                            .sortedForPreferences(preferences)
                     }
             }
 }
@@ -68,10 +68,16 @@ class MarkArticleReadUseCase(
     }
 }
 
+import kotlinx.coroutines.flow.first
+
 class RefreshNewsUseCase(
     private val articleRepository: ArticleRepository,
+    private val preferencesRepository: UserPreferencesRepository,
 ) {
-    suspend operator fun invoke(): FeedRefreshResult = articleRepository.refresh()
+    suspend operator fun invoke(): FeedRefreshResult {
+        val preferences = preferencesRepository.preferences.first()
+        return articleRepository.refresh(preferences)
+    }
 }
 
 private fun Article.matchesUserControls(preferences: UserNewsPreferences): Boolean {
@@ -89,3 +95,19 @@ internal fun List<Article>.sortedByLatestFirst(): List<Article> =
         compareByDescending<Article> { it.publishedAtEpochMillis }
             .thenByDescending { it.id },
     )
+
+private fun List<Article>.sortedForPreferences(preferences: UserNewsPreferences): List<Article> {
+    if (preferences.favoriteTopics.isEmpty()) return sortedByLatestFirst()
+    return sortedWith(
+        compareByDescending<Article> { article -> article.preferenceScore(preferences) }
+            .thenByDescending { it.publishedAtEpochMillis }
+            .thenByDescending { it.id },
+    )
+}
+
+private fun Article.preferenceScore(preferences: UserNewsPreferences): Int {
+    val favoriteTopics = preferences.favoriteTopics.map { it.lowercase() }
+    if (favoriteTopics.isEmpty()) return 0
+    val searchableText = "${category.displayName} ${publisher.name} $headline $summary".lowercase()
+    return favoriteTopics.count { topic -> searchableText.contains(topic) }
+}

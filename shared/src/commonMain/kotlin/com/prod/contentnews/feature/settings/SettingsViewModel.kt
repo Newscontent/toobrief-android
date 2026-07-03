@@ -3,8 +3,11 @@ package com.prod.contentnews.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prod.contentnews.core.domain.UserPreferencesRepository
+import com.prod.contentnews.core.model.AppLanguage
+import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.LaunchCatalog
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.TextSizePreference
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
@@ -12,6 +15,7 @@ class SettingsViewModel(
 ) : ViewModel() {
     val preferences = preferencesRepository.preferences
     val categories = LaunchCatalog.supportedCategories
+    val localPriorityCategories = LaunchCatalog.localPriorityCategories
 
     fun setCategoryHidden(category: NewsCategory, hidden: Boolean) {
         viewModelScope.launch {
@@ -43,9 +47,27 @@ class SettingsViewModel(
         }
     }
 
-    fun setDailyDigestEnabled(enabled: Boolean) {
+    fun setFavoriteTopic(topic: String, favorite: Boolean) {
         viewModelScope.launch {
-            preferencesRepository.setDailyDigestEnabled(enabled)
+            preferencesRepository.setFavoriteTopic(topic, favorite)
+        }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            preferencesRepository.setLanguage(language)
+        }
+    }
+
+    fun setThemeMode(themeMode: AppThemeMode) {
+        viewModelScope.launch {
+            preferencesRepository.setThemeMode(themeMode)
+        }
+    }
+
+    fun setTextSize(textSize: TextSizePreference) {
+        viewModelScope.launch {
+            preferencesRepository.setTextSize(textSize)
         }
     }
 }

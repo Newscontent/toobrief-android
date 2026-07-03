@@ -1,6 +1,7 @@
 package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.UserNewsPreferences
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -12,14 +13,33 @@ class KtorNewsRemoteDataSource(
     private val httpClient: io.ktor.client.HttpClient = createNewsHttpClient(),
     private val fallback: NewsRemoteDataSource = FakeNewsRemoteDataSource(),
 ) : NewsRemoteDataSource {
-    override suspend fun latestArticles(): List<Article> {
+    override suspend fun latestArticles(preferences: UserNewsPreferences): List<Article> {
         val normalizedBase = baseUrl.trimEnd('/')
         if (normalizedBase.isBlank()) {
-            return if (allowFakeFallback) fallback.latestArticles() else emptyList()
+            return if (allowFakeFallback) fallback.latestArticles(preferences) else emptyList()
         }
         return runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
                 parameter("pageSize", 100)
+                if (preferences.hiddenCategories.isNotEmpty()) {
+                    parameter(
+                        "hiddenCategories",
+                        preferences.hiddenCategories.joinToString(",") { category -> category.name },
+                    )
+                }
+                if (preferences.blockedPublisherIds.isNotEmpty()) {
+                    parameter(
+                        "blockedPublisherIds",
+                        preferences.blockedPublisherIds.joinToString(","),
+                    )
+                }
+                if (preferences.blockedKeywords.isNotEmpty()) {
+                    parameter(
+                        "blockedKeywords",
+                        preferences.blockedKeywords.joinToString(","),
+                    )
+                }
+                parameter("language", preferences.language.languageTag)
             }
             if (!response.status.isSuccess()) {
                 error("Feed request failed: ${response.status}")
@@ -29,7 +49,7 @@ class KtorNewsRemoteDataSource(
                 .sortedByDescending { article -> article.publishedAtEpochMillis }
         }.getOrElse { error ->
             if (allowFakeFallback) {
-                fallback.latestArticles()
+                fallback.latestArticles(preferences)
             } else {
                 throw error
             }

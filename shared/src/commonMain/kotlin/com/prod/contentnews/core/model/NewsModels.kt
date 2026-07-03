@@ -53,8 +53,19 @@ enum class NewsCategory(val displayName: String) {
     Semiconductors("Semiconductors"),
     Robotics("Robotics"),
     Gaming("Gaming"),
+    Sports("Sports"),
+    Bollywood("Bollywood"),
+    Entertainment("Entertainment"),
     Healthcare("Healthcare"),
     Education("Education"),
+    Agriculture("Agriculture"),
+    MandiPrices("Mandi Prices"),
+    Weather("Weather"),
+    GovernmentSchemes("Government Schemes"),
+    LocalJobs("Local Jobs"),
+    DistrictNews("District News"),
+    WomenSafety("Women & Safety"),
+    Transport("Transport"),
     GovernmentPolicies("Government Policies"),
     WorldNews("World News"),
 }
@@ -69,5 +80,42 @@ data class UserNewsPreferences(
     val blockedPublisherIds: Set<String> = emptySet(),
     val blockedKeywords: Set<String> = emptySet(),
     val favoriteTopics: Set<String> = emptySet(),
-    val dailyDigestEnabled: Boolean = false,
+    val language: AppLanguage = AppLanguage.English,
+    val themeMode: AppThemeMode = AppThemeMode.System,
+    val textSize: TextSizePreference = TextSizePreference.Default,
 )
+
+@Serializable
+enum class AppLanguage(
+    val displayName: String,
+    val nativeName: String,
+    val languageTag: String,
+) {
+    English("English", "English", "en"),
+    Hindi("Hindi", "Hindi", "hi"),
+    Marathi("Marathi", "Marathi", "mr"),
+    Tamil("Tamil", "Tamil", "ta"),
+    Telugu("Telugu", "Telugu", "te"),
+    Bengali("Bengali", "Bengali", "bn"),
+    Kannada("Kannada", "Kannada", "kn"),
+    Malayalam("Malayalam", "Malayalam", "ml"),
+    Gujarati("Gujarati", "Gujarati", "gu"),
+    Punjabi("Punjabi", "Punjabi", "pa"),
+    Odia("Odia", "Odia", "or"),
+    Assamese("Assamese", "Assamese", "as"),
+    Urdu("Urdu", "Urdu", "ur"),
+}
+
+@Serializable
+enum class AppThemeMode {
+    System,
+    Light,
+    Dark,
+}
+
+@Serializable
+enum class TextSizePreference(val scale: Float) {
+    Compact(0.92f),
+    Default(1f),
+    Large(1.12f),
+}
