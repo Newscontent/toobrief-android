@@ -12,6 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
@@ -130,7 +136,7 @@ fun ContentApp(
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                     )
                                 },
-                                icon = { RouteGlyph(route.glyph) },
+                                icon = { RouteGlyph(route) },
                                 colors = if (feedNav) {
                                     NavigationBarItemDefaults.colors(
                                         selectedIconColor = FeedAccent,
@@ -214,7 +220,7 @@ private fun AppNavigationRail(
             NavigationRailItem(
                 selected = selectedTab == route,
                 onClick = { onSelectedTab(route) },
-                icon = { RouteGlyph(route.glyph) },
+                icon = { RouteGlyph(route) },
                 label = { Text(route.label(appStrings)) },
             )
         }
@@ -222,21 +228,25 @@ private fun AppNavigationRail(
 }
 
 @Composable
-private fun RouteGlyph(glyph: String) {
-    Text(
-        text = glyph,
-        fontWeight = FontWeight.Bold,
+private fun RouteGlyph(route: TopLevelRoute) {
+    Icon(
+        imageVector = when (route) {
+            TopLevelRoute.Feed -> Icons.Filled.Home
+            TopLevelRoute.Discover -> Icons.Filled.Search
+            TopLevelRoute.Saved -> Icons.Filled.Bookmark
+            TopLevelRoute.Profile -> Icons.Filled.Person
+        },
+        contentDescription = null,
     )
 }
 
 private enum class TopLevelRoute(
-    val glyph: String,
     val maxContentWidth: androidx.compose.ui.unit.Dp,
 ) {
-    Feed("F", 560.dp),
-    Discover("D", 1040.dp),
-    Saved("S", 920.dp),
-    Profile("P", 920.dp);
+    Feed(560.dp),
+    Discover(1040.dp),
+    Saved(920.dp),
+    Profile(920.dp);
 
     fun label(strings: AppStrings): String =
         when (this) {
