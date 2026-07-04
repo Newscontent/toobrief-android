@@ -1,5 +1,6 @@
 import logging
 import os
+import threading
 import time
 from collections import defaultdict, deque
 from typing import Optional
@@ -263,8 +264,15 @@ def require_api_key(request: Request) -> None:
 @app.on_event("startup")
 def startup() -> None:
     logger.info("Starting Trusted News API")
-    with SessionLocal() as session:
-        ingest_all_feeds(session)
+
+    def run_initial_ingest() -> None:
+        try:
+            with SessionLocal() as session:
+                ingest_all_feeds(session)
+        except Exception:
+            logger.exception("Initial ingest failed")
+
+    threading.Thread(target=run_initial_ingest, daemon=True).start()
 
     scheduler = BackgroundScheduler()
     scheduler.add_job(

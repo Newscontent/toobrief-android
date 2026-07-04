@@ -31,11 +31,12 @@ object AndroidDependencyGraph {
     fun getDependencies(
         context: Context,
         apiBaseUrl: String,
+        apiKey: String,
         useFakeRemote: Boolean,
     ): AppDependencies {
         val appContext = context.applicationContext
         return dependencies ?: synchronized(this) {
-            dependencies ?: buildDependencies(appContext, apiBaseUrl, useFakeRemote).also {
+            dependencies ?: buildDependencies(appContext, apiBaseUrl, apiKey, useFakeRemote).also {
                 dependencies = it
             }
         }
@@ -58,6 +59,7 @@ object AndroidDependencyGraph {
     private fun buildDependencies(
         appContext: Context,
         apiBaseUrl: String,
+        apiKey: String,
         useFakeRemote: Boolean,
     ): AppDependencies {
         val remoteDataSource: NewsRemoteDataSource = if (useFakeRemote) {
@@ -65,6 +67,7 @@ object AndroidDependencyGraph {
         } else {
             KtorNewsRemoteDataSource(
                 baseUrl = apiBaseUrl,
+                apiKey = apiKey,
                 allowFakeFallback = false,
             )
         }
@@ -108,5 +111,6 @@ object AndroidDependencyGraph {
 fun createAndroidAppDependencies(
     context: Context,
     apiBaseUrl: String,
+    apiKey: String = "",
     useFakeRemote: Boolean,
-): AppDependencies = AndroidDependencyGraph.getDependencies(context, apiBaseUrl, useFakeRemote)
+): AppDependencies = AndroidDependencyGraph.getDependencies(context, apiBaseUrl, apiKey, useFakeRemote)

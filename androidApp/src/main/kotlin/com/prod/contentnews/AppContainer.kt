@@ -10,12 +10,14 @@ import kotlinx.coroutines.launch
 class AppContainer private constructor(
     context: Context,
     val apiBaseUrl: String,
+    val apiKey: String,
     val useFakeRemote: Boolean,
 ) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val dependencies = createAndroidAppDependencies(
         context = context,
         apiBaseUrl = apiBaseUrl,
+        apiKey = apiKey,
         useFakeRemote = useFakeRemote,
     )
     private val syncScheduler = WorkManagerNewsSyncScheduler(context.applicationContext)
@@ -43,6 +45,7 @@ class AppContainer private constructor(
                 instance ?: AppContainer(
                     context = appContext,
                     apiBaseUrl = BuildConfig.NEWS_API_BASE_URL,
+                    apiKey = BuildConfig.NEWS_API_KEY,
                     useFakeRemote = BuildConfig.USE_FAKE_NEWS,
                 ).also { container ->
                     container.initialize()

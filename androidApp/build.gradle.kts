@@ -19,6 +19,13 @@ val keystoreProperties = Properties().apply {
         keystorePropertiesFile.inputStream().use { load(it) }
     }
 }
+val localPropertiesFile = rootProject.file("local.properties")
+val localProperties = Properties().apply {
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val newsApiKey = localProperties.getProperty("NEWS_API_KEY", "").trim()
 val hasGoogleServices = file("google-services.json").exists()
 
 dependencies {
@@ -55,6 +62,7 @@ android {
         versionName = "1.0.0"
 
         buildConfigField("String", "NEWS_API_BASE_URL", "\"https://api.cubicalrants.cloud\"")
+        buildConfigField("String", "NEWS_API_KEY", "\"${newsApiKey.replace("\"", "\\\"")}\"")
         buildConfigField("boolean", "USE_FAKE_NEWS", "false")
         buildConfigField("boolean", "ENABLE_CRASHLYTICS", hasGoogleServices.toString())
 
