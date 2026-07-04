@@ -1,5 +1,7 @@
 package com.prod.contentnews
 
+import com.prod.contentnews.core.auth.AuthRepository
+import com.prod.contentnews.core.auth.IosAuthRepository
 import com.prod.contentnews.core.data.InMemoryArticleRepository
 import com.prod.contentnews.core.data.InMemoryUserPreferencesRepository
 import com.prod.contentnews.core.domain.MarkArticleReadUseCase
@@ -15,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 fun createIosAppDependencies(): AppDependencies {
     val articleRepository = InMemoryArticleRepository()
     val preferencesRepository = InMemoryUserPreferencesRepository()
+    val authRepository: AuthRepository = IosAuthRepository()
 
     runBlocking {
         articleRepository.refresh(UserNewsPreferences())
@@ -36,5 +39,6 @@ fun createIosAppDependencies(): AppDependencies {
         markArticleRead = MarkArticleReadUseCase(articleRepository),
         refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
         preferencesRepository = preferencesRepository,
+        authRepository = authRepository,
     )
 }

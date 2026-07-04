@@ -8,6 +8,7 @@ import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.SearchArticlesUseCase
 import com.prod.contentnews.core.domain.UserPreferencesRepository
+import com.prod.contentnews.core.auth.AuthRepository
 
 data class AppDependencies(
     val apiBaseUrl: String,
@@ -19,4 +20,5 @@ data class AppDependencies(
     val markArticleRead: MarkArticleReadUseCase,
     val refreshNews: RefreshNewsUseCase,
     val preferencesRepository: UserPreferencesRepository,
+    val authRepository: AuthRepository,
 )
