@@ -321,10 +321,10 @@ fun InshortsArticleCard(
                 isSaved = article.isSaved,
                 onSavedChange = onSavedChange,
                 onShare = onShare,
-                imageContentScale = if (expandedLayout) ContentScale.Fit else ContentScale.Crop,
+                imageContentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(if (expandedLayout) 0.46f else 0.5f),
+                    .weight(if (expandedLayout) 0.62f else 0.5f),
             )
             Column(
                 modifier = Modifier

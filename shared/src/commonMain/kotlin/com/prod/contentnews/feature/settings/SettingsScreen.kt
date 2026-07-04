@@ -1,24 +1,33 @@
 package com.prod.contentnews.feature.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,6 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,49 +67,71 @@ fun SettingsRoute(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
-            ProfileHeader(
+            ProfileHero(
                 language = preferences.language.displayName,
-                modifier = Modifier.padding(top = 16.dp),
+                theme = preferences.themeMode.name,
+                textSize = preferences.textSize.name,
+                modifier = Modifier.padding(top = 22.dp),
             )
         }
         item {
-            AccountCard()
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                PreferenceSummaryCard(
+                    icon = Icons.Filled.Language,
+                    title = "Language",
+                    value = preferences.language.displayName,
+                    modifier = Modifier.weight(1f),
+                )
+                PreferenceSummaryCard(
+                    icon = Icons.Filled.Palette,
+                    title = "Reading style",
+                    value = "${preferences.themeMode.name} / ${preferences.textSize.name}",
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         item {
-            SettingsSection("Language")
-            OptionChips(
-                values = AppLanguage.entries.toList(),
-                selected = preferences.language,
-                label = { language -> "${language.displayName} (${language.languageTag})" },
-                onSelected = viewModel::setLanguage,
-            )
+            SettingsPanel(
+                icon = Icons.Filled.Language,
+                title = "Choose language",
+                subtitle = "Personalize headlines and local utility coverage.",
+            ) {
+                OptionPills(
+                    values = AppLanguage.entries.toList(),
+                    selected = preferences.language,
+                    label = { language -> "${language.displayName} (${language.languageTag})" },
+                    onSelected = viewModel::setLanguage,
+                )
+            }
         }
         item {
-            SettingsSection("Appearance")
-            OptionChips(
-                values = AppThemeMode.entries.toList(),
-                selected = preferences.themeMode,
-                label = { it.name },
-                onSelected = viewModel::setThemeMode,
-            )
-            OptionChips(
-                values = TextSizePreference.entries.toList(),
-                selected = preferences.textSize,
-                label = { it.name },
-                onSelected = viewModel::setTextSize,
-            )
+            SettingsPanel(
+                icon = Icons.Filled.Tune,
+                title = "Appearance",
+                subtitle = "Tune the app for bright rooms, night reading, or tablet comfort.",
+            ) {
+                OptionPills(
+                    values = AppThemeMode.entries.toList(),
+                    selected = preferences.themeMode,
+                    label = { it.name },
+                    onSelected = viewModel::setThemeMode,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OptionPills(
+                    values = TextSizePreference.entries.toList(),
+                    selected = preferences.textSize,
+                    label = { it.name },
+                    onSelected = viewModel::setTextSize,
+                )
+            }
         }
         item {
-            SettingsSection("Your preferences")
-            Text(
-                text = "Mark topics as interested to boost them. Hide topics to reduce them completely.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SectionTitle("Topics you control")
         }
         items(viewModel.localPriorityCategories, key = { category -> category.name }) { category ->
             TopicPreferenceRow(
@@ -114,154 +148,181 @@ fun SettingsRoute(
             )
         }
         item {
-            SettingsSection("Advanced source controls")
-            Text(
-                text = "For power users: block exact publisher IDs or keywords.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            BlockInput(
-                value = publisherId,
-                onValueChange = { publisherId = it },
-                label = "Publisher ID",
-                onAdd = {
-                    viewModel.blockPublisher(publisherId)
-                    publisherId = ""
-                },
-            )
-            ChipList(
-                values = preferences.blockedPublisherIds,
-                onRemove = viewModel::unblockPublisher,
+            SettingsPanel(
+                icon = Icons.Filled.Security,
+                title = "Advanced controls",
+                subtitle = "Block exact publisher IDs or keywords when you need tighter control.",
+            ) {
+                BlockInput(
+                    value = publisherId,
+                    onValueChange = { publisherId = it },
+                    label = "Publisher ID",
+                    onAdd = {
+                        viewModel.blockPublisher(publisherId)
+                        publisherId = ""
+                    },
+                )
+                ChipList(values = preferences.blockedPublisherIds, onRemove = viewModel::unblockPublisher)
+                Spacer(modifier = Modifier.height(12.dp))
+                BlockInput(
+                    value = keyword,
+                    onValueChange = { keyword = it },
+                    label = "Keyword",
+                    onAdd = {
+                        viewModel.blockKeyword(keyword)
+                        keyword = ""
+                    },
+                )
+                ChipList(values = preferences.blockedKeywords, onRemove = viewModel::unblockKeyword)
+            }
+        }
+        item {
+            SupportPanel(
+                onFeedback = { uriHandler.openUri("mailto:support@cubicalrants.cloud?subject=Trusted%20News%20feedback") },
+                onShare = { uriHandler.openUri("https://cubicalrants.cloud") },
+                onPrivacy = { uriHandler.openUri(LegalUrls.PRIVACY_POLICY) },
+                onTerms = { uriHandler.openUri(LegalUrls.TERMS_OF_SERVICE) },
+                onTakedown = { uriHandler.openUri(LegalUrls.CONTENT_TAKEDOWN) },
             )
         }
         item {
-            BlockInput(
-                value = keyword,
-                onValueChange = { keyword = it },
-                label = "Keyword",
-                onAdd = {
-                    viewModel.blockKeyword(keyword)
-                    keyword = ""
-                },
-            )
-            ChipList(
-                values = preferences.blockedKeywords,
-                onRemove = viewModel::unblockKeyword,
-            )
-        }
-        item {
-            SettingsSection("Support and legal")
-            FilledTonalButton(
-                onClick = { uriHandler.openUri("mailto:support@cubicalrants.cloud?subject=Trusted%20News%20feedback") },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Send feedback")
-            }
-            Button(
-                onClick = { uriHandler.openUri("https://cubicalrants.cloud") },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Share this app")
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = { uriHandler.openUri(LegalUrls.PRIVACY_POLICY) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Privacy policy")
-            }
-            Button(
-                onClick = { uriHandler.openUri(LegalUrls.TERMS_OF_SERVICE) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Terms of service")
-            }
-            Button(
-                onClick = { uriHandler.openUri(LegalUrls.CONTENT_TAKEDOWN) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Report content / takedown")
-            }
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }
 
 @Composable
-private fun ProfileHeader(
+private fun ProfileHero(
     language: String,
+    theme: String,
+    textSize: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Profile", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            text = "Personalize trusted news for your language, region, and reading style.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = "Current language: $language",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(30.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+    ) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF4C1D95), Color(0xFF1E3A8A), Color(0xFF0F766E)),
+                    ),
+                )
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = "Profile",
+                style = MaterialTheme.typography.displaySmall,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                text = "Your reading setup, saved preferences, and source controls in one clean place.",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White.copy(alpha = 0.86f),
+            )
+            Text(
+                text = "$language / $theme / $textSize text",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White.copy(alpha = 0.72f),
+            )
+        }
     }
 }
 
 @Composable
-private fun AccountCard() {
-    ElevatedCard(
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+private fun PreferenceSummaryCard(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = "No account required",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(
-                text = "Bookmarks and preferences work on this device today. Account sync is reserved for the backend sync phase.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun SettingsSection(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-    )
+private fun SettingsPanel(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            content()
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> OptionChips(
+private fun <T> OptionPills(
     values: List<T>,
     selected: T,
     label: (T) -> String,
     onSelected: (T) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        values.chunked(3).forEach { rowItems ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowItems.forEach { value ->
-                    AssistChip(
-                        onClick = { onSelected(value) },
-                        label = {
-                            Text(
-                                text = if (value == selected) "${label(value)} selected" else label(value),
-                            )
-                        },
-                    )
-                }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        values.forEach { value ->
+            val isSelected = value == selected
+            Surface(
+                modifier = Modifier.clickable { onSelected(value) },
+                shape = RoundedCornerShape(999.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Text(
+                    text = label(value),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                )
             }
         }
     }
+}
+
+@Composable
+private fun SectionTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.ExtraBold,
+    )
 }
 
 @Composable
@@ -273,40 +334,42 @@ private fun TopicPreferenceRow(
 ) {
     val interested = category.displayName in preferences.favoriteTopics
     val hidden = category in preferences.hiddenCategories
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = when {
+                hidden -> MaterialTheme.colorScheme.errorContainer
+                interested -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.surface
+            },
+        ),
+    ) {
         Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(category.displayName, style = MaterialTheme.typography.titleMedium)
+                Text(category.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     text = when {
-                        interested -> "Interested"
-                        hidden -> "Not interested"
-                        else -> "Neutral"
+                        interested -> "Boosted in your feed"
+                        hidden -> "Hidden from your feed"
+                        else -> "Neutral priority"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            AssistChip(
-                onClick = { onInterested(!interested) },
-                label = { Text(if (interested) "Liked" else "Like") },
-            )
-            AssistChip(
-                onClick = { onHidden(!hidden) },
-                label = { Text(if (hidden) "Hidden" else "Hide") },
-            )
+            FilledTonalButton(onClick = { onInterested(!interested) }) {
+                Text(if (interested) "Liked" else "Like")
+            }
+            Button(onClick = { onHidden(!hidden) }) {
+                Text(if (hidden) "Show" else "Hide")
+            }
         }
     }
-}
-
-object LegalUrls {
-    const val PRIVACY_POLICY = "https://cubicalrants.cloud/privacy"
-    const val TERMS_OF_SERVICE = "https://cubicalrants.cloud/terms"
-    const val CONTENT_TAKEDOWN = "mailto:legal@cubicalrants.cloud?subject=Trusted%20News%20takedown"
 }
 
 @Composable
@@ -316,34 +379,83 @@ private fun BlockInput(
     label: String,
     onAdd: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             label = { Text(label) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f),
         )
-        Button(
-            onClick = onAdd,
-            enabled = value.isNotBlank(),
-        ) {
-            Text("Block")
+        Button(onClick = onAdd, enabled = value.isNotBlank()) {
+            Text("Add")
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipList(
     values: Set<String>,
     onRemove: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         values.sorted().forEach { value ->
-            AssistChip(
-                onClick = { onRemove(value) },
-                label = { Text("$value • tap to remove") },
-            )
+            Surface(
+                modifier = Modifier.clickable { onRemove(value) },
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Text(
+                    text = "$value  x",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun SupportPanel(
+    onFeedback: () -> Unit,
+    onShare: () -> Unit,
+    onPrivacy: () -> Unit,
+    onTerms: () -> Unit,
+    onTakedown: () -> Unit,
+) {
+    SettingsPanel(
+        icon = Icons.Filled.Security,
+        title = "Support and legal",
+        subtitle = "Feedback, sharing, privacy, and content reports.",
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(onClick = onFeedback, modifier = Modifier.weight(1f)) {
+                Text("Feedback")
+            }
+            Button(onClick = onShare, modifier = Modifier.weight(1f)) {
+                Text("Share app")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = onPrivacy, modifier = Modifier.weight(1f)) {
+                Text("Privacy")
+            }
+            Button(onClick = onTerms, modifier = Modifier.weight(1f)) {
+                Text("Terms")
+            }
+            Button(onClick = onTakedown, modifier = Modifier.weight(1f)) {
+                Text("Report")
+            }
+        }
+    }
+}
+
+object LegalUrls {
+    const val PRIVACY_POLICY = "https://cubicalrants.cloud/privacy"
+    const val TERMS_OF_SERVICE = "https://cubicalrants.cloud/terms"
+    const val CONTENT_TAKEDOWN = "mailto:legal@cubicalrants.cloud?subject=Trusted%20News%20takedown"
 }
