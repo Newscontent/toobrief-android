@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: ["*"]
   pull_request:
-    branches: [main, master, develop]
+    branches: ["*"]
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -37,7 +37,10 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON" | base64 -d > androidApp/google-services.json
           fi
 
-      - name: Run unit tests
+      - name: Run kotlin compilation check (all modules)
+        run: ./gradlew :shared:compileKotlinAndroid :androidApp:compileKotlin --stacktrace
+
+      - name: Run shared module unit tests
         run: ./gradlew :shared:testAndroidHostTest --stacktrace
 
       - name: Assemble debug APK

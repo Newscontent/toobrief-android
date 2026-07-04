@@ -2,6 +2,11 @@ package com.prod.contentnews
 
 import android.content.Context
 import androidx.room.Room
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.prod.contentnews.core.auth.AndroidAuthRepository
+import com.prod.contentnews.core.auth.AuthRepository
+import com.prod.contentnews.core.auth.UnavailableAuthRepository
 import com.prod.contentnews.core.database.ContentDatabase
 import com.prod.contentnews.core.database.RoomArticleRepository
 import com.prod.contentnews.core.datastore.DataStoreUserPreferencesRepository
@@ -69,6 +74,7 @@ object AndroidDependencyGraph {
             articleDao = db.articleDao(),
             remoteArticles = { preferences -> remoteDataSource.latestArticles(preferences) },
         )
+        val authRepository = createAuthRepository(appContext)
 
         return AppDependencies(
             apiBaseUrl = apiBaseUrl,
@@ -86,7 +92,16 @@ object AndroidDependencyGraph {
             markArticleRead = MarkArticleReadUseCase(articleRepository),
             refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
             preferencesRepository = preferencesRepository,
+            authRepository = authRepository,
         )
+    }
+
+    private fun createAuthRepository(context: Context): AuthRepository {
+        return if (FirebaseApp.getApps(context).isNotEmpty()) {
+            AndroidAuthRepository(FirebaseAuth.getInstance())
+        } else {
+            UnavailableAuthRepository()
+        }
     }
 }
 

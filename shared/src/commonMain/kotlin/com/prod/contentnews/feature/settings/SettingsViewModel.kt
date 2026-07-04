@@ -3,6 +3,7 @@ package com.prod.contentnews.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prod.contentnews.core.domain.UserPreferencesRepository
+import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.LaunchCatalog
@@ -12,10 +13,18 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val preferencesRepository: UserPreferencesRepository,
+    val authRepository: AuthRepository,
 ) : ViewModel() {
     val preferences = preferencesRepository.preferences
     val categories = LaunchCatalog.supportedCategories
     val localPriorityCategories = LaunchCatalog.localPriorityCategories
+    val authUser = authRepository.getAuthState()
+
+    fun signOut() {
+        viewModelScope.launch {
+            authRepository.signOut()
+        }
+    }
 
     fun setCategoryHidden(category: NewsCategory, hidden: Boolean) {
         viewModelScope.launch {
