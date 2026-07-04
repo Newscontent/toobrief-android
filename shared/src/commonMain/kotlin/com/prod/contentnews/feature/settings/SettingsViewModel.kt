@@ -10,23 +10,12 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.TextSizePreference
 import kotlinx.coroutines.launch
 
-import com.prod.contentnews.core.auth.AuthRepository
-import kotlinx.coroutines.launch
-
 class SettingsViewModel(
     private val preferencesRepository: UserPreferencesRepository,
-    val authRepository: AuthRepository,
 ) : ViewModel() {
     val preferences = preferencesRepository.preferences
     val categories = LaunchCatalog.supportedCategories
     val localPriorityCategories = LaunchCatalog.localPriorityCategories
-    val authUser = authRepository.getAuthState()
-
-    fun signOut() {
-        viewModelScope.launch {
-            authRepository.signOut()
-        }
-    }
 
     fun setCategoryHidden(category: NewsCategory, hidden: Boolean) {
         viewModelScope.launch {

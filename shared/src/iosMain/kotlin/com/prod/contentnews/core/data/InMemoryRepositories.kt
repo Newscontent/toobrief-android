@@ -146,12 +146,4 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
     override suspend fun setTextSize(textSize: TextSizePreference) {
         mutablePreferences.value = mutablePreferences.value.copy(textSize = textSize)
     }
-
-    override suspend fun setSignInState(isSignedIn: Boolean, displayName: String?, email: String?) {
-        mutablePreferences.value = mutablePreferences.value.copy(
-            isSignedIn = isSignedIn,
-            displayName = displayName,
-            email = email,
-        )
-    }
 }

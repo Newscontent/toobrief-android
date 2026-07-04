@@ -83,9 +83,6 @@ data class UserNewsPreferences(
     val language: AppLanguage = AppLanguage.English,
     val themeMode: AppThemeMode = AppThemeMode.System,
     val textSize: TextSizePreference = TextSizePreference.Default,
-    val isSignedIn: Boolean = false,
-    val displayName: String? = null,
-    val email: String? = null,
 )
 
 @Serializable

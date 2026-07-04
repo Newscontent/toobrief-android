@@ -28,5 +28,4 @@ interface UserPreferencesRepository {
     suspend fun setLanguage(language: AppLanguage)
     suspend fun setThemeMode(themeMode: AppThemeMode)
     suspend fun setTextSize(textSize: TextSizePreference)
-    suspend fun setSignInState(isSignedIn: Boolean, displayName: String?, email: String?)
 }

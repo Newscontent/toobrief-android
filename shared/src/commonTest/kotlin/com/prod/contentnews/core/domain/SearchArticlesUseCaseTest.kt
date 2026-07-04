@@ -69,7 +69,6 @@ private class FakePreferencesRepository(
     override suspend fun setLanguage(language: AppLanguage) = Unit
     override suspend fun setThemeMode(themeMode: AppThemeMode) = Unit
     override suspend fun setTextSize(textSize: TextSizePreference) = Unit
-    override suspend fun setSignInState(isSignedIn: Boolean, displayName: String?, email: String?) = Unit
 }
 
 private fun article(

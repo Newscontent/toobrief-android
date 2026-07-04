@@ -2,9 +2,6 @@ package com.prod.contentnews
 
 import android.content.Context
 import androidx.room.Room
-import com.google.firebase.auth.FirebaseAuth
-import com.prod.contentnews.core.auth.AndroidAuthRepository
-import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.database.ContentDatabase
 import com.prod.contentnews.core.database.RoomArticleRepository
 import com.prod.contentnews.core.datastore.DataStoreUserPreferencesRepository
@@ -89,7 +86,6 @@ object AndroidDependencyGraph {
             markArticleRead = MarkArticleReadUseCase(articleRepository),
             refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
             preferencesRepository = preferencesRepository,
-            authRepository = AndroidAuthRepository(FirebaseAuth.getInstance()),
         )
     }
 }
