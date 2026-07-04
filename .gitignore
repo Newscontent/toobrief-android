@@ -21,4 +21,6 @@ keystore.properties
 release.keystore
 androidApp/google-services.json
 backend/.env
+backend/**/__pycache__/
+*.pyc
 androidApp/release/
