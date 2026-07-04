@@ -28,6 +28,7 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.ui.components.ArticleTrustPanel
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 
 @Composable
@@ -69,9 +70,10 @@ fun ArticleRoute(
             return@Column
         }
         val heroImage = currentArticle.heroImageModel(dependencies.apiBaseUrl)
-        if (!heroImage.isNullOrBlank()) {
+        val heroImageRequest = rememberHeroImageRequest(heroImage)
+        if (heroImageRequest != null) {
             AsyncImage(
-                model = heroImage,
+                model = heroImageRequest,
                 contentDescription = currentArticle.headline,
                 modifier = Modifier
                     .fillMaxWidth()

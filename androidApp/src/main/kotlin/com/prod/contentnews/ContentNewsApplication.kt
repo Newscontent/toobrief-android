@@ -28,9 +28,13 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: Context): ImageLoader =
         ImageLoader.Builder(context)
             .components {
-                add(KtorNetworkFetcherFactory(httpClient = { createImageHttpClient() }))
+                add(
+                    KtorNetworkFetcherFactory(
+                        httpClient = { createImageHttpClient(BuildConfig.NEWS_API_KEY) },
+                    ),
+                )
             }
-            .crossfade(true)
+            .crossfade(false)
             .build()
 
     companion object {

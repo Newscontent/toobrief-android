@@ -20,7 +20,7 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
         }
     }
 
-actual fun createImageHttpClient(): HttpClient =
+actual fun createImageHttpClient(apiKey: String): HttpClient =
     HttpClient(Android) {
         engine {
             connectTimeout = 30_000
@@ -29,5 +29,8 @@ actual fun createImageHttpClient(): HttpClient =
         defaultRequest {
             header(HttpHeaders.UserAgent, "TrustedNews/1.0 (Android)")
             header(HttpHeaders.Accept, "image/*,*/*;q=0.8")
+            if (apiKey.isNotBlank()) {
+                header("X-API-Key", apiKey)
+            }
         }
     }

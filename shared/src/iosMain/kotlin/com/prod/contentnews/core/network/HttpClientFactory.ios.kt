@@ -18,4 +18,4 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
         }
     }
 
-actual fun createImageHttpClient(): HttpClient = createNewsHttpClient()
+actual fun createImageHttpClient(apiKey: String): HttpClient = createNewsHttpClient(apiKey)

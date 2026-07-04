@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Optional
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
 
 import feedparser
 import httpx
@@ -796,6 +796,36 @@ def _published_ms(entry) -> int:
     return int(time.time() * 1000)
 
 
+def _upgrade_image_url(url: str) -> str:
+    """Prefer full-size hero images over common thumbnail/resized CDN variants."""
+    upgraded = url.strip()
+    upgraded = re.sub(
+        r"-\d+x\d+(?=\.(?:jpg|jpeg|png|webp)(?:\?|$))",
+        "",
+        upgraded,
+        flags=re.IGNORECASE,
+    )
+    upgraded = re.sub(r"/thumbs?/", "/", upgraded, flags=re.IGNORECASE)
+    upgraded = re.sub(r"/thumbnail/", "/", upgraded, flags=re.IGNORECASE)
+    upgraded = re.sub(r"/resize/\d+x\d+/", "/", upgraded, flags=re.IGNORECASE)
+
+    parsed = urlparse(upgraded)
+    if not parsed.query:
+        return upgraded
+
+    params = parse_qs(parsed.query, keep_blank_values=True)
+    for key in list(params.keys()):
+        lowered = key.lower()
+        if lowered not in {"w", "width", "h", "height", "resize", "size", "fit"}:
+            continue
+        raw_value = params[key][0] if params[key] else ""
+        digits = re.sub(r"[^0-9]", "", raw_value.split(",")[0] or "")
+        if not digits or int(digits) <= 720:
+            del params[key]
+    query = urlencode(params, doseq=True)
+    return urlunparse(parsed._replace(query=query))
+
+
 def _normalize_image_url(url: str, base_url: Optional[str] = None) -> Optional[str]:
     if not url or url.startswith("data:"):
         return None
@@ -806,7 +836,7 @@ def _normalize_image_url(url: str, base_url: Optional[str] = None) -> Optional[s
         cleaned = "https://" + cleaned[7:]
     if not cleaned.startswith("https://"):
         return None
-    return cleaned
+    return _upgrade_image_url(cleaned)
 
 
 def _first_img_in_html(html: str, base_url: Optional[str]) -> Optional[str]:
@@ -818,15 +848,29 @@ def _first_img_in_html(html: str, base_url: Optional[str]) -> Optional[str]:
 
 def _image_url(entry) -> Optional[str]:
     base_url = getattr(entry, "link", None)
+    if getattr(entry, "media_content", None):
+        best_url: Optional[str] = None
+        best_pixels = 0
+        for media in entry.media_content:
+            if media.get("medium") == "audio":
+                continue
+            url = _normalize_image_url(media.get("url", ""), base_url)
+            if not url:
+                continue
+            width = int(media.get("width") or 0)
+            height = int(media.get("height") or 0)
+            pixels = width * height
+            if pixels > best_pixels:
+                best_pixels = pixels
+                best_url = url
+            elif best_url is None:
+                best_url = url
+        if best_url:
+            return best_url
     if getattr(entry, "media_thumbnail", None):
         for thumb in entry.media_thumbnail:
             url = _normalize_image_url(thumb.get("url", ""), base_url)
             if url:
-                return url
-    if getattr(entry, "media_content", None):
-        for media in entry.media_content:
-            url = _normalize_image_url(media.get("url", ""), base_url)
-            if url and media.get("medium") != "audio":
                 return url
     if getattr(entry, "enclosures", None):
         for enclosure in entry.enclosures:
@@ -904,6 +948,10 @@ def resolve_article_image_url(
     article: ArticleRow,
 ) -> Optional[str]:
     if article.image_url:
+        upgraded = _upgrade_image_url(article.image_url)
+        if upgraded != article.image_url:
+            article.image_url = upgraded
+            session.commit()
         return article.image_url
     if article.license == "MetadataOnly":
         return None

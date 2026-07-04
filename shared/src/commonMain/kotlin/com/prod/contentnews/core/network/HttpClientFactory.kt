@@ -19,4 +19,4 @@ internal fun io.ktor.client.HttpClientConfig<*>.installNewsJson() {
 
 expect fun createNewsHttpClient(apiKey: String = ""): HttpClient
 
-expect fun createImageHttpClient(): HttpClient
+expect fun createImageHttpClient(apiKey: String = ""): HttpClient

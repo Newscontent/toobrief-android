@@ -60,6 +60,7 @@ import com.prod.contentnews.ui.theme.FeedCardSurface
 import com.prod.contentnews.ui.theme.FeedTapBar
 import com.prod.contentnews.ui.theme.FeedTopicMuted
 import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
 
@@ -427,15 +428,16 @@ private fun ArticleHeroImage(
     imageContentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
+    val imageRequest = rememberHeroImageRequest(imageModel)
     Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
-        if (imageModel.isNullOrBlank()) {
+        if (imageRequest == null) {
             CategoryImagePlaceholder(
                 categoryLabel = categoryLabel,
                 publisherLabel = publisherLabel,
             )
         } else {
             SubcomposeAsyncImage(
-                model = imageModel,
+                model = imageRequest,
                 contentDescription = headline,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = imageContentScale,

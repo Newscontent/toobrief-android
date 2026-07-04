@@ -8,10 +8,9 @@ fun Article.isMetadataOnly(): Boolean =
     }
 
 /**
- * Direct CDN URL when the API has one; otherwise our backend resolves and proxies the hero image.
+ * Backend proxy resolves OG/full-size images and upgrades common thumbnail URLs.
  */
 fun Article.heroImageModel(apiBaseUrl: String): String? {
-    if (!imageUrl.isNullOrBlank()) return imageUrl
     if (isMetadataOnly()) return null
     val base = apiBaseUrl.trimEnd('/')
     if (base.isBlank()) return null
