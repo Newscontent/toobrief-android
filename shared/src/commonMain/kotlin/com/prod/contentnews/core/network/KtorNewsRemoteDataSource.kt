@@ -9,8 +9,9 @@ import io.ktor.http.isSuccess
 
 class KtorNewsRemoteDataSource(
     private val baseUrl: String,
+    private val apiKey: String = "",
     private val allowFakeFallback: Boolean = false,
-    private val httpClient: io.ktor.client.HttpClient = createNewsHttpClient(),
+    private val httpClient: io.ktor.client.HttpClient = createNewsHttpClient(apiKey),
     private val fallback: NewsRemoteDataSource = FakeNewsRemoteDataSource(),
 ) : NewsRemoteDataSource {
     override suspend fun latestArticles(preferences: UserNewsPreferences): List<Article> {
@@ -41,6 +42,13 @@ class KtorNewsRemoteDataSource(
                     )
                 }
                 parameter("language", preferences.language.languageTag)
+            }
+            when (response.status.value) {
+                401 -> error(
+                    "News server rejected the app API key (401). " +
+                        "Set NEWS_API_KEY in local.properties to match the server API_KEY, " +
+                        "or leave API_KEY empty on the server.",
+                )
             }
             if (!response.status.isSuccess()) {
                 error("Feed request failed: ${response.status}")

@@ -6,12 +6,17 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 
-actual fun createNewsHttpClient(): HttpClient =
+actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Android) {
         installNewsJson()
         engine {
             connectTimeout = 30_000
             socketTimeout = 30_000
+        }
+        if (apiKey.isNotBlank()) {
+            defaultRequest {
+                header("X-API-Key", apiKey)
+            }
         }
     }
 

@@ -11,12 +11,14 @@ class AppContainer private constructor(
     context: Context,
     val apiBaseUrl: String,
     val useFakeRemote: Boolean,
+    val apiKey: String,
 ) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val dependencies = createAndroidAppDependencies(
         context = context,
         apiBaseUrl = apiBaseUrl,
         useFakeRemote = useFakeRemote,
+        apiKey = apiKey,
     )
     private val syncScheduler = WorkManagerNewsSyncScheduler(context.applicationContext)
     private var initialized = false
@@ -44,6 +46,7 @@ class AppContainer private constructor(
                     context = appContext,
                     apiBaseUrl = BuildConfig.NEWS_API_BASE_URL,
                     useFakeRemote = BuildConfig.USE_FAKE_NEWS,
+                    apiKey = BuildConfig.NEWS_API_KEY,
                 ).also { container ->
                     container.initialize()
                     instance = container

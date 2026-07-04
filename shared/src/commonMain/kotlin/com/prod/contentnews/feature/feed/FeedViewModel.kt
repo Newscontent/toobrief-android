@@ -98,8 +98,13 @@ class FeedViewModel(
                     _scrollToTopSignal.value += 1
                 }
                 hasCachedArticles -> {
-                    _refreshMessage.value =
-                        "Couldn't reach the news server. Showing cached stories — pull down to retry."
+                    val detail = refreshResult.exceptionOrNull()?.message
+                    _refreshMessage.value = when {
+                        detail?.contains("401") == true ||
+                            detail?.contains("API key", ignoreCase = true) == true -> detail
+                        else ->
+                            "Couldn't reach the news server. Showing cached stories — pull down to retry."
+                    }
                 }
             }
             _isLoading.value = false
