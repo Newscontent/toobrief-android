@@ -200,7 +200,7 @@ fun FeedRoute(
                                         expandedLayout = expandedLayout,
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                                            .padding(horizontal = 4.dp, vertical = 4.dp),
                                     )
                                 }
                             }
@@ -303,6 +303,8 @@ fun InshortsArticleCard(
     val bodySize = if (expandedLayout) 23.sp else 16.sp
     val bodyLineHeight = if (expandedLayout) 35.sp else 25.sp
     val metaSize = if (expandedLayout) 16.sp else 12.sp
+    val imageSectionWeight = if (expandedLayout) 1.15f else 0.95f
+    val textSectionWeight = if (expandedLayout) 0.65f else 0.72f
 
     Card(
         modifier = modifier
@@ -324,13 +326,13 @@ fun InshortsArticleCard(
                 imageContentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(if (expandedLayout) 0.62f else 0.5f),
+                    .weight(imageSectionWeight),
             )
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(textSectionWeight)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
                 Text(
                     text = article.headline,
@@ -340,10 +342,10 @@ fun InshortsArticleCard(
                         lineHeight = headlineLineHeight,
                         color = FeedCardInk,
                     ),
-                    maxLines = if (expandedLayout) 5 else 4,
+                    maxLines = if (expandedLayout) 4 else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(if (expandedLayout) 10.dp else 8.dp))
                 Text(
                     text = article.feedBodyText(),
                     modifier = Modifier.weight(1f),
@@ -352,7 +354,7 @@ fun InshortsArticleCard(
                         lineHeight = bodyLineHeight,
                         color = FeedCardMuted,
                     ),
-                    maxLines = if (expandedLayout) 14 else 11,
+                    maxLines = if (expandedLayout) 12 else 8,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
