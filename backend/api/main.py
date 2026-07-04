@@ -11,12 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import desc, func, or_, text
-from sqlalchemy.orm import Session
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from ingest import (
     OG_USER_AGENT,
-    backfill_missing_images,
     ingest_all_feeds,
     resolve_article_image_url,
 )
@@ -60,7 +58,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         bucket = _rate_buckets[client_ip]
         bucket[:] = [stamp for stamp in bucket if stamp >= window_start]
         if len(bucket) >= RATE_LIMIT_PER_MINUTE:
-            logger.warning("Rate limit exceeded for %s on %s", client_ip, request.url.path)
+            logger.warning(
+                "Rate limit exceeded for %s on %s", client_ip, request.url.path
+            )
             return JSONResponse(
                 status_code=429,
                 content={"detail": "Rate limit exceeded. Try again shortly."},
@@ -227,7 +227,9 @@ def health():
         with SessionLocal() as session:
             session.execute(text("SELECT 1"))
             article_count = session.query(func.count(ArticleRow.id)).scalar() or 0
-            latest_article_ms = session.query(func.max(ArticleRow.published_at_epoch_millis)).scalar()
+            latest_article_ms = session.query(
+                func.max(ArticleRow.published_at_epoch_millis)
+            ).scalar()
             db_ok = True
     except Exception as exc:
         db_error = str(exc)
@@ -291,7 +293,11 @@ def get_feed(
                     break
 
         page = rows[start_index : start_index + pageSize]
-        next_cursor = page[-1].id if len(page) == pageSize and start_index + pageSize < len(rows) else None
+        next_cursor = (
+            page[-1].id
+            if len(page) == pageSize and start_index + pageSize < len(rows)
+            else None
+        )
 
         return FeedResponse(
             articles=[_row_to_dto(row) for row in page],
@@ -342,7 +348,11 @@ def search(
                     break
 
         page = rows[start_index : start_index + pageSize]
-        next_cursor = page[-1].id if len(page) == pageSize and start_index + pageSize < len(rows) else None
+        next_cursor = (
+            page[-1].id
+            if len(page) == pageSize and start_index + pageSize < len(rows)
+            else None
+        )
 
         return FeedResponse(
             articles=[_row_to_dto(row) for row in page],

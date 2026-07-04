@@ -552,7 +552,9 @@ def _api_article(
     )
 
 
-def _fetch_newsdata(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+def _fetch_newsdata(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
     articles: list[ArticleRow] = []
     next_page: Optional[str] = None
     for _ in range(request_limit):
@@ -572,7 +574,9 @@ def _fetch_newsdata(client: httpx.Client, api_key: str, limit: int, request_limi
                 url=item.get("link") or "",
                 title=item.get("title") or "",
                 summary=item.get("description") or item.get("content") or "",
-                publisher_name=item.get("source_name") or item.get("source_id") or "NewsData.io",
+                publisher_name=item.get("source_name")
+                or item.get("source_id")
+                or "NewsData.io",
                 publisher_home_url=item.get("source_url"),
                 provider_name="NewsData.io",
                 published_at=item.get("pubDate"),
@@ -589,7 +593,9 @@ def _fetch_newsdata(client: httpx.Client, api_key: str, limit: int, request_limi
     return articles[:limit]
 
 
-def _fetch_currents(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+def _fetch_currents(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
     articles: list[ArticleRow] = []
     page = 1
     for _ in range(request_limit):
@@ -627,7 +633,9 @@ def _fetch_currents(client: httpx.Client, api_key: str, limit: int, request_limi
     return articles[:limit]
 
 
-def _fetch_gnews(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+def _fetch_gnews(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
     articles: list[ArticleRow] = []
     page = 1
     for _ in range(request_limit):
@@ -667,7 +675,9 @@ def _fetch_gnews(client: httpx.Client, api_key: str, limit: int, request_limit: 
     return articles[:limit]
 
 
-def _fetch_mediastack(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+def _fetch_mediastack(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
     articles: list[ArticleRow] = []
     offset = 0
     page_size = min(100, limit)
@@ -706,7 +716,9 @@ def _fetch_mediastack(client: httpx.Client, api_key: str, limit: int, request_li
     return articles[:limit]
 
 
-def _fetch_newsapi(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+def _fetch_newsapi(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
     articles: list[ArticleRow] = []
     page = 1
     for _ in range(request_limit):
@@ -847,7 +859,10 @@ def _fetch_og_image(client: httpx.Client, page_url: str) -> Optional[str]:
     try:
         response = client.get(
             page_url,
-            headers={"User-Agent": OG_USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+            headers={
+                "User-Agent": OG_USER_AGENT,
+                "Accept": "text/html,application/xhtml+xml",
+            },
             timeout=12.0,
         )
         response.raise_for_status()
@@ -867,7 +882,9 @@ def _fetch_og_image(client: httpx.Client, page_url: str) -> Optional[str]:
     for pattern in (
         re.compile(r'"og:image"\s*:\s*"([^"]+)"', re.IGNORECASE),
         re.compile(r'"image"\s*:\s*"([^"]+)"', re.IGNORECASE),
-        re.compile(r'"url"\s*:\s*"(https://[^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"', re.IGNORECASE),
+        re.compile(
+            r'"url"\s*:\s*"(https://[^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"', re.IGNORECASE
+        ),
     ):
         match = pattern.search(html)
         if match:
@@ -930,9 +947,7 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
         return None
 
     raw_summary = (
-        getattr(entry, "summary", None)
-        or getattr(entry, "description", None)
-        or ""
+        getattr(entry, "summary", None) or getattr(entry, "description", None) or ""
     )
     summary = _to_sixty_words(_strip_html(raw_summary))
     if source.license == "MetadataOnly":
@@ -985,7 +1000,9 @@ def backfill_weak_summaries(
             )
             if enriched and enriched != row.summary:
                 row.summary = enriched
-                row.reading_time_minutes = _reading_time_minutes(enriched or row.headline)
+                row.reading_time_minutes = _reading_time_minutes(
+                    enriched or row.headline
+                )
                 updated += 1
         if updated:
             session.commit()
@@ -1049,7 +1066,11 @@ def ingest_all_feeds(session: Session) -> int:
                     )
             headline_key = _normalize_headline(article.headline)
             existing = deduped.get(headline_key)
-            if existing is None or article.published_at_epoch_millis > existing.published_at_epoch_millis:
+            if (
+                existing is None
+                or article.published_at_epoch_millis
+                > existing.published_at_epoch_millis
+            ):
                 deduped[headline_key] = article
 
         if "rss" in enabled:
@@ -1061,7 +1082,12 @@ def ingest_all_feeds(session: Session) -> int:
                     feeds_ok += 1
                 except Exception as exc:
                     feeds_failed += 1
-                    logger.warning("Feed failed %s (%s): %s", source.publisher_name, source.url, exc)
+                    logger.warning(
+                        "Feed failed %s (%s): %s",
+                        source.publisher_name,
+                        source.url,
+                        exc,
+                    )
                     continue
 
                 for entry in parsed.entries[:30]:
@@ -1079,14 +1105,24 @@ def ingest_all_feeds(session: Session) -> int:
             api_key = _provider_key(provider)
             if not api_key:
                 feeds_failed += 1
-                logger.warning("News provider %s enabled but %s is missing", provider.label, provider.env_key)
+                logger.warning(
+                    "News provider %s enabled but %s is missing",
+                    provider.label,
+                    provider.env_key,
+                )
                 continue
             try:
-                provider_articles = fetcher(client, api_key, provider_target, provider_request_limit)
+                provider_articles = fetcher(
+                    client, api_key, provider_target, provider_request_limit
+                )
                 for article in provider_articles:
                     collect_article(article)
                 feeds_ok += 1
-                logger.info("Provider %s returned %s articles", provider.label, len(provider_articles))
+                logger.info(
+                    "Provider %s returned %s articles",
+                    provider.label,
+                    len(provider_articles),
+                )
             except Exception as exc:
                 feeds_failed += 1
                 logger.warning("Provider %s failed: %s", provider.label, exc)
@@ -1148,5 +1184,7 @@ def ingest_all_feeds(session: Session) -> int:
 
 def _prune_stale_articles(session: Session, days: int = 45) -> None:
     cutoff_ms = int((time.time() - days * 24 * 60 * 60) * 1000)
-    session.query(ArticleRow).filter(ArticleRow.published_at_epoch_millis < cutoff_ms).delete()
+    session.query(ArticleRow).filter(
+        ArticleRow.published_at_epoch_millis < cutoff_ms
+    ).delete()
     session.commit()
