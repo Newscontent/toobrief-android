@@ -69,6 +69,7 @@ fun FeedRoute(
     dependencies: AppDependencies,
     onOpenArticle: (String) -> Unit,
     modifier: Modifier = Modifier,
+    expandedLayout: Boolean = false,
 ) {
     val viewModel: FeedViewModel = viewModel {
         FeedViewModel(
@@ -126,6 +127,7 @@ fun FeedRoute(
                     topics = feedTopicLabels,
                     selectedTopic = selectedTopic,
                     onTopicSelected = viewModel::selectTopic,
+                    expandedLayout = expandedLayout,
                 )
 
                 when {
@@ -192,9 +194,10 @@ fun FeedRoute(
                                     InshortsArticleCard(
                                         article = article,
                                         imageModel = article.heroImageModel(dependencies.apiBaseUrl),
-                                        onOpen = { onOpenArticle(article.id) },
+                                        onOpen = { onOpenArticle(article.originalUrl) },
                                         onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
                                         onShare = { uriHandler.openUri(article.originalUrl) },
+                                        expandedLayout = expandedLayout,
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .padding(horizontal = 6.dp, vertical = 6.dp),
@@ -215,6 +218,7 @@ private fun FeedTopicStrip(
     selectedTopic: String,
     onTopicSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
+    expandedLayout: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -232,7 +236,11 @@ private fun FeedTopicStrip(
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = if (selected) FeedAccent else FeedTopicMuted,
-                    fontSize = if (selected) 15.sp else 14.sp,
+                    fontSize = if (expandedLayout) {
+                        if (selected) 20.sp else 18.sp
+                    } else {
+                        if (selected) 15.sp else 14.sp
+                    },
                 ),
                 maxLines = 1,
             )
@@ -288,7 +296,14 @@ fun InshortsArticleCard(
     onSavedChange: (Boolean) -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
+    expandedLayout: Boolean = false,
 ) {
+    val headlineSize = if (expandedLayout) 30.sp else 20.sp
+    val headlineLineHeight = if (expandedLayout) 38.sp else 26.sp
+    val bodySize = if (expandedLayout) 23.sp else 16.sp
+    val bodyLineHeight = if (expandedLayout) 35.sp else 25.sp
+    val metaSize = if (expandedLayout) 16.sp else 12.sp
+
     Card(
         modifier = modifier
             .fillMaxSize()
@@ -306,9 +321,10 @@ fun InshortsArticleCard(
                 isSaved = article.isSaved,
                 onSavedChange = onSavedChange,
                 onShare = onShare,
+                imageContentScale = if (expandedLayout) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.5f),
+                    .weight(if (expandedLayout) 0.46f else 0.5f),
             )
             Column(
                 modifier = Modifier
@@ -320,11 +336,11 @@ fun InshortsArticleCard(
                     text = article.headline,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        lineHeight = 26.sp,
+                        fontSize = headlineSize,
+                        lineHeight = headlineLineHeight,
                         color = FeedCardInk,
                     ),
-                    maxLines = 4,
+                    maxLines = if (expandedLayout) 5 else 4,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -332,11 +348,11 @@ fun InshortsArticleCard(
                     text = article.feedBodyText(),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 16.sp,
-                        lineHeight = 25.sp,
+                        fontSize = bodySize,
+                        lineHeight = bodyLineHeight,
                         color = FeedCardMuted,
                     ),
-                    maxLines = 11,
+                    maxLines = if (expandedLayout) 14 else 11,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -348,7 +364,7 @@ fun InshortsArticleCard(
                     },
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = FeedCardMuted,
-                        fontSize = 12.sp,
+                        fontSize = metaSize,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -406,6 +422,7 @@ private fun ArticleHeroImage(
     isSaved: Boolean,
     onSavedChange: (Boolean) -> Unit,
     onShare: () -> Unit,
+    imageContentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
@@ -419,7 +436,7 @@ private fun ArticleHeroImage(
                 model = imageModel,
                 contentDescription = headline,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+                contentScale = imageContentScale,
                 loading = {
                     Box(
                         modifier = Modifier

@@ -65,7 +65,7 @@ fun SavedRoute(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenArticle(article.id) },
+                            .clickable { onOpenArticle(article.originalUrl) },
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),

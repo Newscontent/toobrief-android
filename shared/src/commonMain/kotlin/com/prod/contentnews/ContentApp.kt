@@ -36,13 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.core.localization.AppStrings
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.UserNewsPreferences
-import com.prod.contentnews.feature.article.ArticleRoute
 import com.prod.contentnews.feature.feed.FeedRoute
 import com.prod.contentnews.feature.saved.SavedRoute
 import com.prod.contentnews.feature.search.SearchRoute
@@ -84,16 +84,10 @@ fun ContentApp(
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember { mutableStateOf(TopLevelRoute.Feed) }
-    var articleId by remember { mutableStateOf<String?>(null) }
+    val uriHandler = LocalUriHandler.current
 
-    if (articleId != null) {
-        ArticleRoute(
-            dependencies = dependencies,
-            articleId = articleId!!,
-            onBack = { articleId = null },
-            modifier = modifier,
-        )
-        return
+    PlatformBackHandler(enabled = selectedTab != TopLevelRoute.Feed) {
+        selectedTab = TopLevelRoute.Feed
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -108,7 +102,7 @@ fun ContentApp(
                 RouteHost(
                     dependencies = dependencies,
                     selectedTab = selectedTab,
-                    onOpenArticle = { id -> articleId = id },
+                    onOpenArticle = { url -> uriHandler.openUri(url) },
                     modifier = Modifier
                         .fillMaxHeight()
                         .weight(1f),
@@ -156,7 +150,7 @@ fun ContentApp(
                 RouteHost(
                     dependencies = dependencies,
                     selectedTab = selectedTab,
-                    onOpenArticle = { id -> articleId = id },
+                    onOpenArticle = { url -> uriHandler.openUri(url) },
                     modifier = Modifier.padding(innerPadding),
                     expanded = false,
                 )
@@ -190,6 +184,7 @@ private fun RouteHost(
                 dependencies = dependencies,
                 onOpenArticle = onOpenArticle,
                 modifier = contentModifier,
+                expandedLayout = expanded,
             )
             TopLevelRoute.Discover -> SearchRoute(
                 dependencies = dependencies,
@@ -243,7 +238,7 @@ private fun RouteGlyph(route: TopLevelRoute) {
 private enum class TopLevelRoute(
     val maxContentWidth: androidx.compose.ui.unit.Dp,
 ) {
-    Feed(560.dp),
+    Feed(760.dp),
     Discover(1040.dp),
     Saved(920.dp),
     Profile(920.dp);

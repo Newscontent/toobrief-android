@@ -21,6 +21,7 @@ class KtorNewsRemoteDataSource(
         return runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
                 parameter("pageSize", 100)
+                parameter("refreshAt", kotlin.time.Clock.System.now().toEpochMilliseconds())
                 if (preferences.hiddenCategories.isNotEmpty()) {
                     parameter(
                         "hiddenCategories",
