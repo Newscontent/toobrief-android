@@ -44,7 +44,7 @@ object AndroidDependencyGraph {
                 ContentDatabase::class.java,
                 "trusted-news.db",
             )
-                .fallbackToDestructiveMigration(true)
+                .addMigrations(MIGRATION_1_2)
                 .build()
                 .also { database = it }
         }

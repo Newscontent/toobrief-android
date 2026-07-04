@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,7 @@ fun SearchRoute(
     }
     val query by viewModel.currentQuery.collectAsState()
     val results by viewModel.results.collectAsState()
+    val isRemoteSearching by viewModel.isRemoteSearching.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
 
     LazyColumn(
@@ -118,7 +120,11 @@ fun SearchRoute(
         item {
             SectionHeader(
                 title = if (query.isBlank()) "Latest for you" else "Results for \"$query\"",
-                subtitle = if (query.isBlank()) "Fresh stories already cached on this device." else "Matching stories from your trusted cache.",
+                subtitle = when {
+                    isRemoteSearching -> "Searching across all trusted stories…"
+                    query.isBlank() -> "Fresh stories already cached on this device."
+                    else -> "Showing local + server results for your query."
+                },
             )
         }
         items(results.take(24), key = { article -> article.id }) { article ->

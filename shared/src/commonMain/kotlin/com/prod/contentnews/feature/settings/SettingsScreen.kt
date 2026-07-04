@@ -104,8 +104,15 @@ fun SettingsRoute(
                 OptionPills(
                     values = AppLanguage.entries.toList(),
                     selected = preferences.language,
-                    label = { language -> "${language.displayName} (${language.languageTag})" },
-                    onSelected = viewModel::setLanguage,
+                    label = { language ->
+                        val tag = "${language.displayName} (${language.languageTag})"
+                        // Non-English feeds are not yet available — mark them clearly
+                        if (language == AppLanguage.English) tag else "$tag  · Soon"
+                    },
+                    enabled = { language -> language == AppLanguage.English },
+                    onSelected = { language ->
+                        if (language == AppLanguage.English) viewModel.setLanguage(language)
+                    },
                 )
             }
         }
@@ -148,22 +155,18 @@ fun SettingsRoute(
             )
         }
         item {
+            PublisherBlockPanel(
+                blockedPublisherIds = preferences.blockedPublisherIds,
+                onUnblock = viewModel::unblockPublisher,
+                onBlockById = { id -> viewModel.blockPublisher(id) },
+            )
+        }
+        item {
             SettingsPanel(
                 icon = Icons.Filled.Security,
-                title = "Advanced controls",
-                subtitle = "Block exact publisher IDs or keywords when you need tighter control.",
+                title = "Keyword filter",
+                subtitle = "Hide all articles containing these words anywhere in the headline or summary.",
             ) {
-                BlockInput(
-                    value = publisherId,
-                    onValueChange = { publisherId = it },
-                    label = "Publisher ID",
-                    onAdd = {
-                        viewModel.blockPublisher(publisherId)
-                        publisherId = ""
-                    },
-                )
-                ChipList(values = preferences.blockedPublisherIds, onRemove = viewModel::unblockPublisher)
-                Spacer(modifier = Modifier.height(12.dp))
                 BlockInput(
                     value = keyword,
                     onValueChange = { keyword = it },
@@ -292,6 +295,7 @@ private fun <T> OptionPills(
     selected: T,
     label: (T) -> String,
     onSelected: (T) -> Unit,
+    enabled: (T) -> Boolean = { true },
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -299,16 +303,25 @@ private fun <T> OptionPills(
     ) {
         values.forEach { value ->
             val isSelected = value == selected
+            val isEnabled = enabled(value)
             Surface(
-                modifier = Modifier.clickable { onSelected(value) },
+                modifier = Modifier.clickable(enabled = isEnabled) { onSelected(value) },
                 shape = RoundedCornerShape(999.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                color = when {
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    isEnabled -> MaterialTheme.colorScheme.surfaceVariant
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                },
             ) {
                 Text(
                     text = label(value),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                        isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                    },
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 )
             }
@@ -415,6 +428,52 @@ private fun ChipList(
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PublisherBlockPanel(
+    blockedPublisherIds: Set<String>,
+    onUnblock: (String) -> Unit,
+    onBlockById: (String) -> Unit,
+) {
+    var publisherSearch by remember { mutableStateOf("") }
+
+    SettingsPanel(
+        icon = Icons.Filled.Security,
+        title = "Block publishers",
+        subtitle = "Search by publisher name and tap to block. Hidden from your feed immediately.",
+    ) {
+        OutlinedTextField(
+            value = publisherSearch,
+            onValueChange = { publisherSearch = it },
+            label = { Text("Search publisher name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (publisherSearch.isNotBlank()) {
+            val normalised = publisherSearch.trim().lowercase().replace(" ", "-")
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    onBlockById(normalised)
+                    publisherSearch = ""
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Block \"$publisherSearch\"")
+            }
+        }
+        if (blockedPublisherIds.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Blocked publishers",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ChipList(values = blockedPublisherIds, onRemove = onUnblock)
         }
     }
 }

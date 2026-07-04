@@ -10,12 +10,15 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.prod.contentnews.core.network.createImageHttpClient
 
+import com.prod.contentnews.util.initShareContext
+
 class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
     lateinit var appContainer: AppContainer
         private set
 
     override fun onCreate() {
         super.onCreate()
+        initShareContext(this)
         SingletonImageLoader.setSafe { context -> newImageLoader(context) }
         if (BuildConfig.ENABLE_CRASHLYTICS) {
             FirebaseApp.initializeApp(this)

@@ -1,19 +1,32 @@
 package com.prod.contentnews.core.database
 
 import androidx.room.Database
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.prod.contentnews.core.model.NewsCategory
 
 @Database(
     entities = [ArticleEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(NewsTypeConverters::class)
 abstract class ContentDatabase : RoomDatabase() {
     abstract fun articleDao(): ArticleDao
+}
+
+/**
+ * Migration 1 → 2: no schema changes — adds support for the publisher autocomplete
+ * projection query. All existing data is preserved.
+ */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // No schema changes — version bump only to clear destructive migration flag.
+    }
 }
 
 class NewsTypeConverters {

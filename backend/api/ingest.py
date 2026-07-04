@@ -2,6 +2,7 @@ import hashlib
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -431,6 +432,11 @@ def _enabled_providers() -> set[str]:
     raw = os.getenv("ENABLED_NEWS_PROVIDERS", "rss")
     providers = {part.strip().lower() for part in raw.split(",") if part.strip()}
     return providers or {"rss"}
+
+
+def _rss_feed_max_entries() -> int:
+    """Maximum RSS entries to process per feed. Configurable via RSS_FEED_MAX_ENTRIES."""
+    return max(5, min(200, int(os.getenv("RSS_FEED_MAX_ENTRIES", "30"))))
 
 
 def _provider_target_articles() -> int:
@@ -1053,21 +1059,36 @@ def ingest_all_feeds(session: Session) -> int:
                 deduped[headline_key] = article
 
         if "rss" in enabled:
-            for source in FEED_SOURCES:
-                try:
-                    response = client.get(source.url)
-                    response.raise_for_status()
-                    parsed = feedparser.parse(response.content)
-                    feeds_ok += 1
-                except Exception as exc:
-                    feeds_failed += 1
-                    logger.warning("Feed failed %s (%s): %s", source.publisher_name, source.url, exc)
-                    continue
+            max_entries = _rss_feed_max_entries()
+            rss_workers = min(len(FEED_SOURCES), int(os.getenv("RSS_FETCH_WORKERS", "10")))
 
-                for entry in parsed.entries[:30]:
-                    article = _entry_to_article(source, entry)
-                    if article is not None:
-                        collect_article(article)
+            def _fetch_one_feed(source: FeedSource) -> tuple[FeedSource, list, Optional[Exception]]:
+                try:
+                    resp = client.get(source.url, timeout=15.0)
+                    resp.raise_for_status()
+                    parsed = feedparser.parse(resp.content)
+                    return source, parsed.entries[:max_entries], None
+                except Exception as exc:
+                    return source, [], exc
+
+            with ThreadPoolExecutor(max_workers=rss_workers) as pool:
+                futures = {pool.submit(_fetch_one_feed, src): src for src in FEED_SOURCES}
+                for future in as_completed(futures):
+                    source, entries, exc = future.result()
+                    if exc is not None:
+                        feeds_failed += 1
+                        logger.warning(
+                            "Feed failed %s (%s): %s",
+                            source.publisher_name,
+                            source.url,
+                            exc,
+                        )
+                        continue
+                    feeds_ok += 1
+                    for entry in entries:
+                        article = _entry_to_article(source, entry)
+                        if article is not None:
+                            collect_article(article)
 
         for provider_name in sorted(enabled - {"rss"}):
             provider = API_PROVIDERS.get(provider_name)

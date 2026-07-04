@@ -1,4 +1,4 @@
-"""Production security helpers: CORS, optional API key, simple rate limiting."""
+"""Production security helpers: CORS, optional API key, rate limiting, request logging."""
 from __future__ import annotations
 
 import logging
@@ -48,7 +48,7 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Per-IP fixed window rate limit."""
+    """Per-IP fixed window rate limit (thread-safe, restart-persistent within process)."""
 
     def __init__(self, app, limit_per_minute: int) -> None:
         super().__init__(app)
@@ -75,3 +75,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             self._counts[client_ip] = hits
 
         return await call_next(request)
+
+
+class RequestLogMiddleware(BaseHTTPMiddleware):
+    """Logs method, path, status code, and elapsed ms for every request."""
+
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        started = time.time()
+        response = await call_next(request)
+        elapsed_ms = int((time.time() - started) * 1000)
+        logger.info(
+            "%s %s -> %s (%sms)",
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+        )
+        return response

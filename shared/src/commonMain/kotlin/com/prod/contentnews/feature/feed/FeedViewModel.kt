@@ -5,18 +5,24 @@ import androidx.lifecycle.viewModelScope
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
+import com.prod.contentnews.core.domain.UserPreferencesRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class FeedViewModel(
     observeTrustedFeed: ObserveTrustedFeedUseCase,
     private val refreshNews: RefreshNewsUseCase,
     private val saveArticle: SaveArticleUseCase,
+    private val preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
+
     private val _isLoading = MutableStateFlow(true)
     val isLoading = _isLoading.asStateFlow()
 
@@ -49,6 +55,18 @@ class FeedViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
+    )
+
+    /** Dynamic topic labels driven by the live article set and user preferences. */
+    val topicLabels = combine(
+        allArticles,
+        preferencesRepository.preferences,
+    ) { articles, prefs ->
+        buildDynamicTopicLabels(articles, prefs)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = defaultTopicLabels,
     )
 
     init {

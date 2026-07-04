@@ -1,7 +1,6 @@
 import logging
 import os
 import time
-from collections import defaultdict
 from typing import Optional
 
 import httpx
@@ -10,90 +9,90 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel
-from sqlalchemy import desc, func, or_, text
-from sqlalchemy.orm import Session
-from starlette.middleware.base import BaseHTTPMiddleware
+from sqlalchemy import create_engine, desc, func, or_, text
+from sqlalchemy.orm import sessionmaker
 
 from ingest import (
     OG_USER_AGENT,
-    backfill_missing_images,
     ingest_all_feeds,
     resolve_article_image_url,
 )
 from ingest_status import INGEST_STATUS
-from models import ArticleRow, create_session_factory
+from models import ArticleRow, Base
+from security import RateLimitMiddleware, RequestLogMiddleware, allowed_origins, configure_logging
 
-LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
-logging.basicConfig(
-    level=getattr(logging, LOG_LEVEL, logging.INFO),
-    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
-)
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+configure_logging()
 logger = logging.getLogger("trusted_news")
 
+# ---------------------------------------------------------------------------
+# Config
+# ---------------------------------------------------------------------------
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql://news:news@postgres:5432/trusted_news",
 )
 API_KEY = os.getenv("API_KEY", "").strip()
-ALLOWED_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv("ALLOWED_ORIGINS", "*").split(",")
-    if origin.strip()
-]
 RATE_LIMIT_PER_MINUTE = max(1, int(os.getenv("RATE_LIMIT_PER_MINUTE", "120")))
 
-SessionLocal = create_session_factory(DATABASE_URL)
+# ---------------------------------------------------------------------------
+# Database — with explicit pool sizing
+# ---------------------------------------------------------------------------
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    pool_size=10,
+    max_overflow=20,
+    pool_timeout=30,
+)
+Base.metadata.create_all(engine)
 
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
+# FastAPI app + middleware (security.py owns rate limiting — no duplicates)
+# ---------------------------------------------------------------------------
 app = FastAPI(title="Trusted News API", version="1.0.0")
 
-_rate_buckets: dict[str, list[float]] = defaultdict(list)
-
-
-class RateLimitMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        if request.url.path == "/health":
-            return await call_next(request)
-
-        client_ip = request.client.host if request.client else "unknown"
-        now = time.time()
-        window_start = now - 60.0
-        bucket = _rate_buckets[client_ip]
-        bucket[:] = [stamp for stamp in bucket if stamp >= window_start]
-        if len(bucket) >= RATE_LIMIT_PER_MINUTE:
-            logger.warning("Rate limit exceeded for %s on %s", client_ip, request.url.path)
-            return JSONResponse(
-                status_code=429,
-                content={"detail": "Rate limit exceeded. Try again shortly."},
-            )
-        bucket.append(now)
-        return await call_next(request)
-
-
-class RequestLogMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        started = time.time()
-        response = await call_next(request)
-        elapsed_ms = int((time.time() - started) * 1000)
-        logger.info(
-            "%s %s -> %s (%sms)",
-            request.method,
-            request.url.path,
-            response.status_code,
-            elapsed_ms,
-        )
-        return response
-
-
 app.add_middleware(RequestLogMiddleware)
-app.add_middleware(RateLimitMiddleware)
+app.add_middleware(RateLimitMiddleware, limit_per_minute=RATE_LIMIT_PER_MINUTE)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS if ALLOWED_ORIGINS != ["*"] else ["*"],
+    allow_origins=allowed_origins(),
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
 
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+def _verify_api_key(request: Request) -> None:
+    if not API_KEY:
+        return
+    provided = request.headers.get("X-API-Key", "").strip()
+    if provided != API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
+
+def require_api_key(request: Request) -> None:
+    _verify_api_key(request)
+
+
+# ---------------------------------------------------------------------------
+# DTOs
+# ---------------------------------------------------------------------------
 class ArticleDto(BaseModel):
     id: str
     headline: str
@@ -135,6 +134,9 @@ class UserStateSyncResponse(BaseModel):
     serverTimeEpochMillis: int
 
 
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 def _row_to_dto(row: ArticleRow) -> ArticleDto:
     return ArticleDto(
         id=row.id,
@@ -154,40 +156,40 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
     )
 
 
-def _apply_filters(
-    query,
-    hidden_categories: set[str],
-    blocked_publishers: set[str],
-    blocked_keywords: set[str],
-):
-    if hidden_categories:
-        query = query.filter(~ArticleRow.category.in_(hidden_categories))
-    if blocked_publishers:
-        query = query.filter(~ArticleRow.publisher_id.in_(blocked_publishers))
-    rows = query.all()
+def _parse_cursor(cursor: Optional[str]) -> Optional[tuple[int, str]]:
+    """
+    Cursor format: "<published_at_epoch_millis>_<article_id>"
+    Returns (published_at_ms, id) or None if invalid.
+    """
+    if not cursor:
+        return None
+    try:
+        ts_str, article_id = cursor.split("_", 1)
+        return int(ts_str), article_id
+    except (ValueError, AttributeError):
+        return None
+
+
+def _build_cursor(row: ArticleRow) -> str:
+    return f"{row.published_at_epoch_millis}_{row.id}"
+
+
+def _keyword_filter(rows: list[ArticleRow], blocked_keywords: set[str]) -> list[ArticleRow]:
+    """Client-side keyword filtering (can't efficiently do this in SQL)."""
     if not blocked_keywords:
         return rows
-    filtered = []
+    result = []
     for row in rows:
         haystack = f"{row.headline} {row.summary}".lower()
-        if any(keyword.lower() in haystack for keyword in blocked_keywords):
+        if any(kw.lower() in haystack for kw in blocked_keywords):
             continue
-        filtered.append(row)
-    return filtered
+        result.append(row)
+    return result
 
 
-def _verify_api_key(request: Request) -> None:
-    if not API_KEY:
-        return
-    provided = request.headers.get("X-API-Key", "").strip()
-    if provided != API_KEY:
-        raise HTTPException(status_code=401, detail="Invalid or missing API key")
-
-
-def require_api_key(request: Request) -> None:
-    _verify_api_key(request)
-
-
+# ---------------------------------------------------------------------------
+# Startup / scheduler
+# ---------------------------------------------------------------------------
 @app.on_event("startup")
 def startup() -> None:
     logger.info("Starting Trusted News API")
@@ -215,6 +217,9 @@ def _scheduled_ingest() -> None:
         logger.exception("Scheduled ingest failed")
 
 
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
 @app.get("/health")
 def health():
     now_ms = int(time.time() * 1000)
@@ -266,35 +271,61 @@ def get_feed(
     region: str = Query(default=""),
     _: None = Depends(require_api_key),
 ):
-    hidden = {value for value in hiddenCategories.split(",") if value}
-    blocked_publishers = {value for value in blockedPublisherIds.split(",") if value}
-    blocked_keywords = {value for value in blockedKeywords.split(",") if value}
+    hidden = {v for v in hiddenCategories.split(",") if v}
+    blocked_publishers = {v for v in blockedPublisherIds.split(",") if v}
+    blocked_kws = {v for v in blockedKeywords.split(",") if v}
+
+    cutoff_ms = int((time.time() - 30 * 24 * 60 * 60) * 1000)
 
     with SessionLocal() as session:
-        cutoff_ms = int((time.time() - 30 * 24 * 60 * 60) * 1000)
-        query = (
+        query_obj = (
             session.query(ArticleRow)
             .filter(ArticleRow.published_at_epoch_millis >= cutoff_ms)
-            .order_by(desc(ArticleRow.published_at_epoch_millis))
         )
+
+        # Category + publisher filters — pure SQL
+        if hidden:
+            query_obj = query_obj.filter(~ArticleRow.category.in_(hidden))
+        if blocked_publishers:
+            query_obj = query_obj.filter(~ArticleRow.publisher_id.in_(blocked_publishers))
         if language:
-            query = query.filter(ArticleRow.language == language)
+            query_obj = query_obj.filter(ArticleRow.language == language)
         if region:
-            query = query.filter(ArticleRow.region.in_([region, "global"]))
-        rows = _apply_filters(query, hidden, blocked_publishers, blocked_keywords)
+            query_obj = query_obj.filter(ArticleRow.region.in_([region, "global"]))
 
-        start_index = 0
-        if cursor:
-            for index, row in enumerate(rows):
-                if row.id == cursor:
-                    start_index = index + 1
-                    break
+        # Keyset pagination: cursor = "<published_at_ms>_<id>"
+        parsed = _parse_cursor(cursor)
+        if parsed:
+            cursor_ts, cursor_id = parsed
+            query_obj = query_obj.filter(
+                (ArticleRow.published_at_epoch_millis < cursor_ts)
+                | (
+                    (ArticleRow.published_at_epoch_millis == cursor_ts)
+                    & (ArticleRow.id < cursor_id)
+                )
+            )
 
-        page = rows[start_index : start_index + pageSize]
-        next_cursor = page[-1].id if len(page) == pageSize and start_index + pageSize < len(rows) else None
+        # Fetch pageSize+1 to know if there's a next page; over-fetch for kw filter
+        fetch_limit = (pageSize + 1) * (3 if blocked_kws else 1)
+        rows = (
+            query_obj
+            .order_by(
+                desc(ArticleRow.published_at_epoch_millis),
+                desc(ArticleRow.id),
+            )
+            .limit(fetch_limit)
+            .all()
+        )
+
+        # Keyword filtering in Python (can't do ILIKE efficiently per-word in SQLAlchemy)
+        rows = _keyword_filter(rows, blocked_kws)
+
+        page = rows[:pageSize]
+        has_more = len(rows) > pageSize
+        next_cursor = _build_cursor(page[-1]) if has_more and page else None
 
         return FeedResponse(
-            articles=[_row_to_dto(row) for row in page],
+            articles=[_row_to_dto(r) for r in page],
             nextCursor=next_cursor,
             generatedAtEpochMillis=int(time.time() * 1000),
         )
@@ -312,40 +343,55 @@ def search(
     region: str = Query(default=""),
     _: None = Depends(require_api_key),
 ):
-    hidden = {value for value in hiddenCategories.split(",") if value}
-    blocked_publishers = {value for value in blockedPublisherIds.split(",") if value}
+    hidden = {v for v in hiddenCategories.split(",") if v}
+    blocked_publishers = {v for v in blockedPublisherIds.split(",") if v}
     needle = f"%{q.strip()}%"
 
     with SessionLocal() as session:
-        query = (
-            session.query(ArticleRow)
-            .filter(
-                or_(
-                    ArticleRow.headline.ilike(needle),
-                    ArticleRow.summary.ilike(needle),
-                    ArticleRow.publisher_name.ilike(needle),
+        query_obj = session.query(ArticleRow).filter(
+            or_(
+                ArticleRow.headline.ilike(needle),
+                ArticleRow.summary.ilike(needle),
+                ArticleRow.publisher_name.ilike(needle),
+            )
+        )
+
+        if hidden:
+            query_obj = query_obj.filter(~ArticleRow.category.in_(hidden))
+        if blocked_publishers:
+            query_obj = query_obj.filter(~ArticleRow.publisher_id.in_(blocked_publishers))
+        if language:
+            query_obj = query_obj.filter(ArticleRow.language == language)
+        if region:
+            query_obj = query_obj.filter(ArticleRow.region.in_([region, "global"]))
+
+        parsed = _parse_cursor(cursor)
+        if parsed:
+            cursor_ts, cursor_id = parsed
+            query_obj = query_obj.filter(
+                (ArticleRow.published_at_epoch_millis < cursor_ts)
+                | (
+                    (ArticleRow.published_at_epoch_millis == cursor_ts)
+                    & (ArticleRow.id < cursor_id)
                 )
             )
-            .order_by(desc(ArticleRow.published_at_epoch_millis))
+
+        rows = (
+            query_obj
+            .order_by(
+                desc(ArticleRow.published_at_epoch_millis),
+                desc(ArticleRow.id),
+            )
+            .limit(pageSize + 1)
+            .all()
         )
-        if language:
-            query = query.filter(ArticleRow.language == language)
-        if region:
-            query = query.filter(ArticleRow.region.in_([region, "global"]))
-        rows = _apply_filters(query, hidden, blocked_publishers, set())
 
-        start_index = 0
-        if cursor:
-            for index, row in enumerate(rows):
-                if row.id == cursor:
-                    start_index = index + 1
-                    break
-
-        page = rows[start_index : start_index + pageSize]
-        next_cursor = page[-1].id if len(page) == pageSize and start_index + pageSize < len(rows) else None
+        page = rows[:pageSize]
+        has_more = len(rows) > pageSize
+        next_cursor = _build_cursor(page[-1]) if has_more and page else None
 
         return FeedResponse(
-            articles=[_row_to_dto(row) for row in page],
+            articles=[_row_to_dto(r) for r in page],
             nextCursor=next_cursor,
             generatedAtEpochMillis=int(time.time() * 1000),
         )
@@ -385,7 +431,7 @@ def article_image(article_id: str, _: None = Depends(require_api_key)):
 
 
 @app.post("/v1/sync", response_model=UserStateSyncResponse)
-def sync_user_state(request: UserStateSyncRequest, _: None = Depends(require_api_key)):
+def sync_user_state(body: UserStateSyncRequest, _: None = Depends(require_api_key)):
     return UserStateSyncResponse(
         accepted=True,
         serverTimeEpochMillis=int(time.time() * 1000),

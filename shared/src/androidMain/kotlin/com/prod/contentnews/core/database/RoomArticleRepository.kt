@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 class RoomArticleRepository(
     private val articleDao: ArticleDao,
     private val remoteArticles: suspend (UserNewsPreferences) -> List<Article>,
+    private val remoteSearch: (suspend (String, UserNewsPreferences) -> List<Article>)? = null,
 ) : ArticleRepository {
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> =
         articleDao.feedArticles().map { entities ->
@@ -34,7 +35,9 @@ class RoomArticleRepository(
         val remote = remoteArticles(preferences)
         val staleCutoff = kotlin.time.Clock.System.now().toEpochMilliseconds() - STALE_ARTICLE_MILLIS
         val newArticleCount = remote.count { article -> article.id !in existingIds }
-        articleDao.syncFeedFromRemote(
+
+        // Only prune truly stale unsaved articles — never wipe the whole cache.
+        articleDao.mergeAndPruneStale(
             remoteArticles = remote.map { article -> article.asEntity() },
             staleCutoffMillis = staleCutoff,
         )
@@ -44,15 +47,15 @@ class RoomArticleRepository(
         )
     }
 
-    private companion object {
-        const val STALE_ARTICLE_MILLIS = 30L * 24L * 60L * 60L * 1_000L
-    }
-
     override suspend fun setSaved(articleId: String, saved: Boolean) {
         articleDao.setSaved(articleId, saved)
     }
 
     override suspend fun markRead(articleId: String) {
         articleDao.markRead(articleId)
+    }
+
+    private companion object {
+        const val STALE_ARTICLE_MILLIS = 30L * 24L * 60L * 60L * 1_000L
     }
 }

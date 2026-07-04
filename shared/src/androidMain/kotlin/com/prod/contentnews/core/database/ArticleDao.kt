@@ -6,9 +6,12 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/** Lightweight projection for publisher autocomplete. */
+data class PublisherSummary(val publisherId: String, val publisherName: String)
+
 @Dao
 interface ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY publishedAtEpochMillis DESC, id DESC LIMIT 100")
+    @Query("SELECT * FROM articles ORDER BY publishedAtEpochMillis DESC, id DESC LIMIT 500")
     fun feedArticles(): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE isSaved = 1 ORDER BY publishedAtEpochMillis DESC, id DESC")
@@ -41,6 +44,10 @@ interface ArticleDao {
     @Query("SELECT id FROM articles")
     suspend fun getAllArticleIds(): List<String>
 
+    /** Returns distinct (publisherId, publisherName) pairs for autocomplete. */
+    @Query("SELECT DISTINCT publisherId, publisherName FROM articles ORDER BY publisherName ASC")
+    suspend fun allPublisherNames(): List<PublisherSummary>
+
     @Query("DELETE FROM articles WHERE isSaved = 0")
     suspend fun deleteAllUnsavedArticles()
 
@@ -48,9 +55,10 @@ interface ArticleDao {
     suspend fun deleteStaleUnsavedArticles(cutoffMillis: Long)
 
     @Transaction
-    suspend fun syncFeedFromRemote(remoteArticles: List<ArticleEntity>, staleCutoffMillis: Long) {
+    suspend fun mergeAndPruneStale(remoteArticles: List<ArticleEntity>, staleCutoffMillis: Long) {
+        // Only delete articles older than 30 days that the user hasn't saved.
         deleteStaleUnsavedArticles(staleCutoffMillis)
-        deleteAllUnsavedArticles()
+        // Merge new remote articles while preserving local saved/read state.
         mergeRemoteArticles(remoteArticles)
     }
 
