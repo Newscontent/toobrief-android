@@ -1,7 +1,7 @@
 import logging
 import os
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from typing import Optional
 
 import httpx
@@ -39,6 +39,9 @@ ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 RATE_LIMIT_PER_MINUTE = max(1, int(os.getenv("RATE_LIMIT_PER_MINUTE", "120")))
+FEED_MAX_ARTICLES_PER_PUBLISHER = max(
+    1, int(os.getenv("FEED_MAX_ARTICLES_PER_PUBLISHER", "2"))
+)
 
 SessionLocal = create_session_factory(DATABASE_URL)
 
@@ -176,6 +179,75 @@ def _apply_filters(
     return filtered
 
 
+def _mix_publisher_diverse(
+    rows: list[ArticleRow],
+    limit: int,
+    max_per_publisher: int,
+) -> list[ArticleRow]:
+    """Round-robin across publishers so one fast source cannot dominate the feed."""
+    if not rows or max_per_publisher <= 0:
+        return rows[:limit]
+
+    queues: dict[str, deque[ArticleRow]] = defaultdict(deque)
+    for row in rows:
+        queues[row.publisher_id].append(row)
+
+    publisher_order = sorted(
+        queues.keys(),
+        key=lambda publisher_id: queues[publisher_id][0].published_at_epoch_millis,
+        reverse=True,
+    )
+    counts: dict[str, int] = defaultdict(int)
+    mixed: list[ArticleRow] = []
+
+    while len(mixed) < limit:
+        picked = False
+        for publisher_id in publisher_order:
+            if len(mixed) >= limit:
+                break
+            if counts[publisher_id] >= max_per_publisher:
+                continue
+            queue = queues[publisher_id]
+            if queue:
+                mixed.append(queue.popleft())
+                counts[publisher_id] += 1
+                picked = True
+        if not picked:
+            break
+
+    if len(mixed) < limit:
+        seen = {row.id for row in mixed}
+        for row in rows:
+            if len(mixed) >= limit:
+                break
+            if row.id not in seen:
+                mixed.append(row)
+                seen.add(row.id)
+
+    return mixed
+
+
+def _paginate_rows(
+    rows: list[ArticleRow],
+    cursor: Optional[str],
+    page_size: int,
+) -> tuple[list[ArticleRow], Optional[str]]:
+    start_index = 0
+    if cursor:
+        for index, row in enumerate(rows):
+            if row.id == cursor:
+                start_index = index + 1
+                break
+
+    page = rows[start_index : start_index + page_size]
+    next_cursor = (
+        page[-1].id
+        if len(page) == page_size and start_index + page_size < len(rows)
+        else None
+    )
+    return page, next_cursor
+
+
 def _verify_api_key(request: Request) -> None:
     if not API_KEY:
         return
@@ -284,20 +356,12 @@ def get_feed(
         if region:
             query = query.filter(ArticleRow.region.in_([region, "global"]))
         rows = _apply_filters(query, hidden, blocked_publishers, blocked_keywords)
-
-        start_index = 0
-        if cursor:
-            for index, row in enumerate(rows):
-                if row.id == cursor:
-                    start_index = index + 1
-                    break
-
-        page = rows[start_index : start_index + pageSize]
-        next_cursor = (
-            page[-1].id
-            if len(page) == pageSize and start_index + pageSize < len(rows)
-            else None
+        mixed_rows = _mix_publisher_diverse(
+            rows,
+            limit=len(rows),
+            max_per_publisher=FEED_MAX_ARTICLES_PER_PUBLISHER,
         )
+        page, next_cursor = _paginate_rows(mixed_rows, cursor, pageSize)
 
         return FeedResponse(
             articles=[_row_to_dto(row) for row in page],
@@ -339,20 +403,7 @@ def search(
         if region:
             query = query.filter(ArticleRow.region.in_([region, "global"]))
         rows = _apply_filters(query, hidden, blocked_publishers, set())
-
-        start_index = 0
-        if cursor:
-            for index, row in enumerate(rows):
-                if row.id == cursor:
-                    start_index = index + 1
-                    break
-
-        page = rows[start_index : start_index + pageSize]
-        next_cursor = (
-            page[-1].id
-            if len(page) == pageSize and start_index + pageSize < len(rows)
-            else None
-        )
+        page, next_cursor = _paginate_rows(rows, cursor, pageSize)
 
         return FeedResponse(
             articles=[_row_to_dto(row) for row in page],
