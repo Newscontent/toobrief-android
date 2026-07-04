@@ -38,6 +38,7 @@ kotlin {
 
     sourceSets {
         androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.room.ktx)
             implementation(libs.androidx.room.runtime)

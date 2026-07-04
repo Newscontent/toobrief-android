@@ -123,7 +123,7 @@ fun SearchRoute(
         items(results.take(20), key = { article -> article.id }) { article ->
             DiscoverArticleCard(
                 article = article,
-                onOpen = { onOpenArticle(article.id) },
+                onOpen = { onOpenArticle(article.originalUrl) },
                 onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
             )
         }
