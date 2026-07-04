@@ -1,4 +1,13 @@
-from sqlalchemy import BigInteger, Column, Index, String, Text, create_engine, inspect, text
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    Index,
+    String,
+    Text,
+    create_engine,
+    inspect,
+    text,
+)
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 Base = declarative_base()
@@ -41,9 +50,17 @@ def _ensure_article_metadata_columns(engine) -> None:
     existing = {column["name"] for column in inspect(engine).get_columns("articles")}
     with engine.begin() as connection:
         if "language" not in existing:
-            connection.execute(text("ALTER TABLE articles ADD COLUMN language VARCHAR NOT NULL DEFAULT 'en'"))
+            connection.execute(
+                text(
+                    "ALTER TABLE articles ADD COLUMN language VARCHAR NOT NULL DEFAULT 'en'"
+                )
+            )
         if "region" not in existing:
-            connection.execute(text("ALTER TABLE articles ADD COLUMN region VARCHAR NOT NULL DEFAULT 'global'"))
+            connection.execute(
+                text(
+                    "ALTER TABLE articles ADD COLUMN region VARCHAR NOT NULL DEFAULT 'global'"
+                )
+            )
 
 
 def _ensure_indexes(engine) -> None:
@@ -51,11 +68,19 @@ def _ensure_indexes(engine) -> None:
     with engine.begin() as connection:
         if "ix_articles_published_at" not in existing:
             connection.execute(
-                text("CREATE INDEX IF NOT EXISTS ix_articles_published_at ON articles (published_at_epoch_millis)")
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_articles_published_at ON articles (published_at_epoch_millis)"
+                )
             )
         if "ix_articles_category" not in existing:
-            connection.execute(text("CREATE INDEX IF NOT EXISTS ix_articles_category ON articles (category)"))
+            connection.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_articles_category ON articles (category)"
+                )
+            )
         if "ix_articles_language_region" not in existing:
             connection.execute(
-                text("CREATE INDEX IF NOT EXISTS ix_articles_language_region ON articles (language, region)")
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_articles_language_region ON articles (language, region)"
+                )
             )

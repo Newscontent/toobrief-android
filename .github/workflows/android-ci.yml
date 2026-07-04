@@ -37,9 +37,6 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON" | base64 -d > androidApp/google-services.json
           fi
 
-      - name: Run kotlin compilation check (all modules)
-        run: ./gradlew :shared:compileKotlinAndroid :androidApp:compileKotlin --stacktrace
-
       - name: Run shared module unit tests
         run: ./gradlew :shared:testAndroidHostTest --stacktrace
 

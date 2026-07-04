@@ -1,4 +1,5 @@
 """Production security helpers: CORS, optional API key, simple rate limiting."""
+
 from __future__ import annotations
 
 import logging

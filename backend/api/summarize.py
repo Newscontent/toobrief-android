@@ -60,7 +60,10 @@ def fetch_og_description(client: httpx.Client, page_url: str) -> Optional[str]:
     try:
         response = client.get(
             page_url,
-            headers={"User-Agent": OG_USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+            headers={
+                "User-Agent": OG_USER_AGENT,
+                "Accept": "text/html,application/xhtml+xml",
+            },
             timeout=12.0,
         )
         response.raise_for_status()
