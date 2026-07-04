@@ -441,6 +441,10 @@ def _provider_request_limit() -> int:
     return max(1, min(20, int(os.getenv("NEWS_PROVIDER_REQUEST_LIMIT", "4"))))
 
 
+def _rss_entries_per_source() -> int:
+    return max(5, min(50, int(os.getenv("RSS_ENTRIES_PER_SOURCE", "15"))))
+
+
 def _country() -> str:
     return os.getenv("NEWS_PROVIDER_COUNTRY", "in").strip().lower() or "in"
 
@@ -1029,11 +1033,26 @@ def ingest_all_feeds(session: Session) -> int:
         enabled = _enabled_providers()
         provider_target = _provider_target_articles()
         provider_request_limit = _provider_request_limit()
+        rss_entry_limit = _rss_entries_per_source()
+        api_provider_names = sorted(enabled - {"rss"})
+        configured_api_providers = [
+            name
+            for name in api_provider_names
+            if API_PROVIDERS.get(name) and _provider_key(API_PROVIDERS[name])
+        ]
+        per_api_article_limit = max(
+            20,
+            provider_target // max(len(configured_api_providers), 1),
+        )
         logger.info(
-            "Enabled news providers: %s target_articles=%s request_limit=%s",
+            "Enabled news providers: %s target_articles=%s request_limit=%s "
+            "rss_entries=%s api_providers=%s per_api_limit=%s",
             ",".join(sorted(enabled)),
             provider_target,
             provider_request_limit,
+            rss_entry_limit,
+            ",".join(configured_api_providers) or "none",
+            per_api_article_limit,
         )
 
         def collect_article(article: ArticleRow) -> None:
@@ -1090,7 +1109,7 @@ def ingest_all_feeds(session: Session) -> int:
                     )
                     continue
 
-                for entry in parsed.entries[:30]:
+                for entry in parsed.entries[:rss_entry_limit]:
                     article = _entry_to_article(source, entry)
                     if article is not None:
                         collect_article(article)
@@ -1113,7 +1132,7 @@ def ingest_all_feeds(session: Session) -> int:
                 continue
             try:
                 provider_articles = fetcher(
-                    client, api_key, provider_target, provider_request_limit
+                    client, api_key, per_api_article_limit, provider_request_limit
                 )
                 for article in provider_articles:
                     collect_article(article)
