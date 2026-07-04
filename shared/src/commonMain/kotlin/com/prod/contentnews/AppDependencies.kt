@@ -1,5 +1,6 @@
 package com.prod.contentnews
 
+import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.domain.MarkArticleReadUseCase
 import com.prod.contentnews.core.domain.ObserveArticleUseCase
 import com.prod.contentnews.core.domain.ObserveSavedArticlesUseCase
@@ -19,4 +20,5 @@ data class AppDependencies(
     val markArticleRead: MarkArticleReadUseCase,
     val refreshNews: RefreshNewsUseCase,
     val preferencesRepository: UserPreferencesRepository,
+    val authRepository: AuthRepository,
 )

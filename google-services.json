@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "382108586715",
+    "firebase_url": "https://trusted-news-6748e-default-rtdb.firebaseio.com",
+    "project_id": "trusted-news-6748e",
+    "storage_bucket": "trusted-news-6748e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:382108586715:android:b7ecb55ea640062772f2fe",
+        "android_client_info": {
+          "package_name": "com.prod.contentnews"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "382108586715-3d0fdlfchruuu1047mmp97gngh3grfo4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDQD3iBN9xVfWwqWTOFXaTyX_z-kVu-kpk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "382108586715-3d0fdlfchruuu1047mmp97gngh3grfo4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -43,6 +43,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Person
+import coil3.compose.AsyncImage
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.AppLanguage
@@ -57,9 +67,14 @@ fun SettingsRoute(
     modifier: Modifier = Modifier,
 ) {
     val viewModel: SettingsViewModel = viewModel {
-        SettingsViewModel(preferencesRepository = dependencies.preferencesRepository)
+        SettingsViewModel(
+            preferencesRepository = dependencies.preferencesRepository,
+            authRepository = dependencies.authRepository
+        )
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
+    val authUser by viewModel.authUser.collectAsState(initial = null)
+    var authError by remember { mutableStateOf<String?>(null) }
     var publisherId by remember { mutableStateOf("") }
     var keyword by remember { mutableStateOf("") }
     val uriHandler = LocalUriHandler.current
@@ -78,6 +93,98 @@ fun SettingsRoute(
                 textSize = preferences.textSize.name,
                 modifier = Modifier.padding(top = 22.dp),
             )
+        }
+        item {
+            if (authUser == null) {
+                SettingsPanel(
+                    icon = Icons.Filled.Person,
+                    title = "Account sync",
+                    subtitle = "Sign in with Google to sync settings and priorities."
+                ) {
+                    GoogleSignInButton(
+                        authRepository = viewModel.authRepository,
+                        onResult = { result ->
+                            if (!result.isSuccess) {
+                                authError = result.errorMessage
+                            } else {
+                                authError = null
+                            }
+                        }
+                    )
+                    authError?.let { error ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val photoUrl = authUser?.photoUrl
+                        if (!photoUrl.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = photoUrl,
+                                contentDescription = "Profile photo",
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(28.dp))
+                            )
+                        } else {
+                            Surface(
+                                modifier = Modifier.size(56.dp),
+                                shape = RoundedCornerShape(28.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    val initial = authUser?.displayName?.firstOrNull()?.uppercaseChar() ?: 'U'
+                                    Text(
+                                        text = initial.toString(),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = authUser?.displayName ?: "Signed-in User",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = authUser?.email ?: "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { viewModel.signOut() },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Sign out", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

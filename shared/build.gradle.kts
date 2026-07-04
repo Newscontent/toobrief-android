@@ -44,6 +44,8 @@ kotlin {
             implementation(libs.androidx.room.runtime)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.ktor.client.android)
+            implementation(libs.firebase.auth)
+            implementation(libs.google.signin)
         }
         commonMain.dependencies {
             implementation(libs.ktor.client.core)

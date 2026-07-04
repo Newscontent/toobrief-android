@@ -3,6 +3,7 @@ package com.prod.contentnews.core.datastore
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -49,6 +50,9 @@ class DataStoreUserPreferencesRepository(
                 language = preferences[PreferenceKeys.language].toEnumOrDefault(AppLanguage.English),
                 themeMode = preferences[PreferenceKeys.themeMode].toEnumOrDefault(AppThemeMode.System),
                 textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
+                isSignedIn = preferences[PreferenceKeys.isSignedIn] ?: false,
+                displayName = preferences[PreferenceKeys.displayName].takeIf { it.isNotEmpty() },
+                email = preferences[PreferenceKeys.email].takeIf { it.isNotEmpty() },
             )
         }
 
@@ -92,6 +96,14 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setSignInState(isSignedIn: Boolean, displayName: String?, email: String?) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.isSignedIn] = isSignedIn
+            preferences[PreferenceKeys.displayName] = displayName ?: ""
+            preferences[PreferenceKeys.email] = email ?: ""
+        }
+    }
+
     private suspend fun updateSet(key: Preferences.Key<Set<String>>, value: String, enabled: Boolean) {
         dataStore.edit { preferences ->
             val current = preferences[key].orEmpty()
@@ -108,6 +120,9 @@ private object PreferenceKeys {
     val language = stringPreferencesKey("language")
     val themeMode = stringPreferencesKey("theme_mode")
     val textSize = stringPreferencesKey("text_size")
+    val isSignedIn = booleanPreferencesKey("is_signed_in")
+    val displayName = stringPreferencesKey("display_name")
+    val email = stringPreferencesKey("email")
 }
 
 private fun String.toCategoryOrNull(): NewsCategory? =
