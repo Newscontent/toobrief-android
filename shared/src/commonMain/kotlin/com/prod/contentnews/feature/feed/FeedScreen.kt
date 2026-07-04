@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +39,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,10 +51,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.ui.theme.FeedAccent
@@ -62,6 +69,7 @@ import com.prod.contentnews.ui.theme.FeedTopicMuted
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
+import kotlin.math.min
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -303,8 +311,6 @@ fun InshortsArticleCard(
     val bodySize = if (expandedLayout) 23.sp else 16.sp
     val bodyLineHeight = if (expandedLayout) 35.sp else 25.sp
     val metaSize = if (expandedLayout) 16.sp else 12.sp
-    val imageSectionWeight = if (expandedLayout) 1.15f else 0.95f
-    val textSectionWeight = if (expandedLayout) 0.65f else 0.72f
 
     Card(
         modifier = modifier
@@ -314,66 +320,73 @@ fun InshortsArticleCard(
         colors = CardDefaults.cardColors(containerColor = FeedCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            ArticleHeroImage(
-                imageModel = imageModel,
-                headline = article.headline,
-                categoryLabel = article.category.displayName,
-                publisherLabel = article.publisher.name,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(imageSectionWeight),
-            )
-            FeedCardActionBar(
-                isSaved = article.isSaved,
-                onSavedChange = onSavedChange,
-                onShare = onShare,
-            )
-            Column(
-                modifier = Modifier
-                    .weight(textSectionWeight)
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = article.headline,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = headlineSize,
-                        lineHeight = headlineLineHeight,
-                        color = FeedCardInk,
-                    ),
-                    maxLines = if (expandedLayout) 4 else 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(if (expandedLayout) 10.dp else 8.dp))
-                Text(
-                    text = article.feedBodyText(),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = bodySize,
-                        lineHeight = bodyLineHeight,
-                        color = FeedCardMuted,
-                    ),
-                    maxLines = if (expandedLayout) 12 else 8,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = buildString {
-                        append(article.relativePublishedTime())
-                        append("  |  ")
-                        append(article.publisher.name)
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = FeedCardMuted,
-                        fontSize = metaSize,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val maxImageHeight = maxHeight * if (expandedLayout) {
+                FEED_IMAGE_MAX_HEIGHT_FRACTION_TABLET
+            } else {
+                FEED_IMAGE_MAX_HEIGHT_FRACTION_PHONE
             }
-            TapToReadBar(onClick = onOpen)
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                ArticleHeroImage(
+                    imageModel = imageModel,
+                    headline = article.headline,
+                    categoryLabel = article.category.displayName,
+                    publisherLabel = article.publisher.name,
+                    maxImageHeight = maxImageHeight,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FeedCardActionBar(
+                    isSaved = article.isSaved,
+                    onSavedChange = onSavedChange,
+                    onShare = onShare,
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = article.headline,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = headlineSize,
+                            lineHeight = headlineLineHeight,
+                            color = FeedCardInk,
+                        ),
+                        maxLines = if (expandedLayout) 4 else 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(if (expandedLayout) 10.dp else 8.dp))
+                    Text(
+                        text = article.feedBodyText(),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = bodySize,
+                            lineHeight = bodyLineHeight,
+                            color = FeedCardMuted,
+                        ),
+                        maxLines = if (expandedLayout) 12 else 8,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = buildString {
+                            append(article.relativePublishedTime())
+                            append("  |  ")
+                            append(article.publisher.name)
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = FeedCardMuted,
+                            fontSize = metaSize,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TapToReadBar(onClick = onOpen)
+            }
         }
     }
 }
@@ -415,6 +428,9 @@ private fun String.fillReadingSpace(): String {
 }
 
 private const val FULL_FEED_COPY_TARGET_CHARS = 520
+private const val FEED_IMAGE_FALLBACK_ASPECT_RATIO = 16f / 9f
+private const val FEED_IMAGE_MAX_HEIGHT_FRACTION_PHONE = 0.48f
+private const val FEED_IMAGE_MAX_HEIGHT_FRACTION_TABLET = 0.56f
 
 @Composable
 private fun ArticleHeroImage(
@@ -422,43 +438,71 @@ private fun ArticleHeroImage(
     headline: String,
     categoryLabel: String,
     publisherLabel: String,
+    maxImageHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    var aspectRatio by remember(imageModel) { mutableFloatStateOf(FEED_IMAGE_FALLBACK_ASPECT_RATIO) }
+
+    BoxWithConstraints(
         modifier = modifier
-            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-            .background(Color(0xFFE8EDF2)),
-        contentAlignment = Alignment.Center,
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
     ) {
+        val naturalHeight = maxWidth / aspectRatio
+        val isHeightCapped = naturalHeight > maxImageHeight
+        val imageHeight = min(naturalHeight, maxImageHeight)
+        val contentScale = if (isHeightCapped) ContentScale.Fit else ContentScale.FillWidth
+
         if (imageModel.isNullOrBlank()) {
             CategoryImagePlaceholder(
                 categoryLabel = categoryLabel,
                 publisherLabel = publisherLabel,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(imageHeight),
             )
         } else {
-            SubcomposeAsyncImage(
+            val painter = rememberAsyncImagePainter(
                 model = imageModel,
-                contentDescription = headline,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.Center,
-                loading = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFFE8EDF2)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
+                onState = { state ->
+                    if (state is AsyncImagePainter.State.Success) {
+                        val width = state.result.image.width
+                        val height = state.result.image.height
+                        if (width > 0 && height > 0) {
+                            aspectRatio = width.toFloat() / height.toFloat()
+                        }
                     }
                 },
-                error = {
-                    CategoryImagePlaceholder(
-                        categoryLabel = categoryLabel,
-                        publisherLabel = publisherLabel,
-                    )
-                },
             )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(imageHeight)
+                    .background(Color(0xFFE8EDF2)),
+                contentAlignment = Alignment.Center,
+            ) {
+                when (painter.state) {
+                    is AsyncImagePainter.State.Loading -> {
+                        CircularProgressIndicator(color = FeedAccent)
+                    }
+                    is AsyncImagePainter.State.Error -> {
+                        CategoryImagePlaceholder(
+                            categoryLabel = categoryLabel,
+                            publisherLabel = publisherLabel,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    else -> {
+                        Image(
+                            painter = painter,
+                            contentDescription = headline,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = contentScale,
+                            alignment = Alignment.Center,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -515,10 +559,10 @@ private fun FeedCardActionBar(
 private fun CategoryImagePlaceholder(
     categoryLabel: String,
     publisherLabel: String,
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = modifier
             .background(Color(0xFFE8EDF2)),
         contentAlignment = Alignment.Center,
     ) {
