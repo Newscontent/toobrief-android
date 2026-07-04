@@ -98,10 +98,12 @@ class FeedViewModel(
                     _scrollToTopSignal.value += 1
                 }
                 hasCachedArticles -> {
-                    val detail = refreshResult.exceptionOrNull()?.message
+                    val detail = refreshResult.exceptionOrNull()?.message.orEmpty()
                     _refreshMessage.value = when {
-                        detail?.contains("401") == true ||
-                            detail?.contains("API key", ignoreCase = true) == true -> detail
+                        detail.contains("401", ignoreCase = true) ||
+                            detail.contains("API key", ignoreCase = true) -> detail
+                        detail.contains("403") ->
+                            "Server rejected this app (API key). Contact support or update the app."
                         else ->
                             "Couldn't reach the news server. Showing cached stories — pull down to retry."
                     }

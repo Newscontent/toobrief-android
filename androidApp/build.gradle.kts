@@ -25,7 +25,7 @@ val localProperties = Properties().apply {
         localPropertiesFile.inputStream().use { load(it) }
     }
 }
-val newsApiKey = localProperties.getProperty("NEWS_API_KEY", "")
+val newsApiKey = localProperties.getProperty("NEWS_API_KEY", "").trim()
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 val hasGoogleServices = file("google-services.json").exists()

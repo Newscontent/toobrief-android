@@ -4,6 +4,7 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.http.isSuccess
 
@@ -21,6 +22,9 @@ class KtorNewsRemoteDataSource(
         }
         return runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
                 parameter("pageSize", 100)
                 parameter("refreshAt", kotlin.time.Clock.System.now().toEpochMilliseconds())
                 if (preferences.hiddenCategories.isNotEmpty()) {
