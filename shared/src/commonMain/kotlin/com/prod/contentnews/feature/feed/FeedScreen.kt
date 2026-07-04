@@ -320,13 +320,14 @@ fun InshortsArticleCard(
                 headline = article.headline,
                 categoryLabel = article.category.displayName,
                 publisherLabel = article.publisher.name,
-                isSaved = article.isSaved,
-                onSavedChange = onSavedChange,
-                onShare = onShare,
-                imageContentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(imageSectionWeight),
+            )
+            FeedCardActionBar(
+                isSaved = article.isSaved,
+                onSavedChange = onSavedChange,
+                onShare = onShare,
             )
             Column(
                 modifier = Modifier
@@ -421,13 +422,14 @@ private fun ArticleHeroImage(
     headline: String,
     categoryLabel: String,
     publisherLabel: String,
-    isSaved: Boolean,
-    onSavedChange: (Boolean) -> Unit,
-    onShare: () -> Unit,
-    imageContentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .background(Color(0xFFE8EDF2)),
+        contentAlignment = Alignment.Center,
+    ) {
         if (imageModel.isNullOrBlank()) {
             CategoryImagePlaceholder(
                 categoryLabel = categoryLabel,
@@ -438,12 +440,13 @@ private fun ArticleHeroImage(
                 model = imageModel,
                 contentDescription = headline,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = imageContentScale,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.Center,
                 loading = {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .background(Color(0xFFE8EDF2)),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
@@ -457,44 +460,52 @@ private fun ArticleHeroImage(
                 },
             )
         }
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(FeedCardSurface)
-                .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "News",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    color = FeedCardInk,
-                    letterSpacing = (-0.5).sp,
-                ),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { onSavedChange(!isSaved) },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (isSaved) "Saved" else "Save",
-                        tint = FeedCardInk,
-                    )
-                }
-                IconButton(
-                    onClick = onShare,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = "Share",
-                        tint = FeedCardInk,
-                    )
-                }
+    }
+}
+
+@Composable
+private fun FeedCardActionBar(
+    isSaved: Boolean,
+    onSavedChange: (Boolean) -> Unit,
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(FeedCardSurface)
+            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "News",
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.ExtraBold,
+                color = FeedCardInk,
+                letterSpacing = (-0.5).sp,
+            ),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { onSavedChange(!isSaved) },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (isSaved) "Saved" else "Save",
+                    tint = FeedCardInk,
+                )
+            }
+            IconButton(
+                onClick = onShare,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = "Share",
+                    tint = FeedCardInk,
+                )
             }
         }
     }
