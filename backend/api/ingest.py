@@ -1,9 +1,12 @@
 import hashlib
+import os
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Optional
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import feedparser
 import httpx
@@ -42,6 +45,22 @@ class FeedSource:
     license: str = "LicensedSummary"
     language: str = "en"
     region: str = "global"
+
+
+@dataclass(frozen=True)
+class ApiProvider:
+    name: str
+    env_key: str
+    label: str
+
+
+API_PROVIDERS: dict[str, ApiProvider] = {
+    "newsdata": ApiProvider("newsdata", "NEWSDATA_API_KEY", "NewsData.io"),
+    "gnews": ApiProvider("gnews", "GNEWS_API_KEY", "GNews"),
+    "currents": ApiProvider("currents", "CURRENTS_API_KEY", "Currents"),
+    "mediastack": ApiProvider("mediastack", "MEDIASTACK_API_KEY", "Mediastack"),
+    "newsapi": ApiProvider("newsapi", "NEWSAPI_API_KEY", "NewsAPI.org"),
+}
 
 
 # Official publisher RSS feeds — headline + excerpt + link to source only.
@@ -408,6 +427,332 @@ FEED_SOURCES: list[FeedSource] = [
 ]
 
 
+def _enabled_providers() -> set[str]:
+    raw = os.getenv("ENABLED_NEWS_PROVIDERS", "rss")
+    providers = {part.strip().lower() for part in raw.split(",") if part.strip()}
+    return providers or {"rss"}
+
+
+def _provider_target_articles() -> int:
+    return max(10, min(500, int(os.getenv("NEWS_PROVIDER_TARGET_ARTICLES", "150"))))
+
+
+def _provider_request_limit() -> int:
+    return max(1, min(20, int(os.getenv("NEWS_PROVIDER_REQUEST_LIMIT", "4"))))
+
+
+def _country() -> str:
+    return os.getenv("NEWS_PROVIDER_COUNTRY", "in").strip().lower() or "in"
+
+
+def _language() -> str:
+    return os.getenv("NEWS_PROVIDER_LANGUAGE", "en").strip().lower() or "en"
+
+
+def _provider_key(provider: ApiProvider) -> Optional[str]:
+    value = os.getenv(provider.env_key, "").strip()
+    return value or None
+
+
+def _provider_home_url(url: str) -> str:
+    parsed = urlparse(url)
+    if not parsed.scheme or not parsed.netloc:
+        return ""
+    return f"{parsed.scheme}://{parsed.netloc}/"
+
+
+def _publisher_id(name: str, fallback: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or fallback).lower()).strip("-")
+    return slug[:60] or fallback
+
+
+def _parse_epoch_ms(value: Optional[str]) -> int:
+    if not value:
+        return int(time.time() * 1000)
+    try:
+        cleaned = value.strip()
+        if cleaned.endswith("Z"):
+            cleaned = cleaned[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(cleaned)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return int(parsed.timestamp() * 1000)
+    except Exception:
+        try:
+            return int(parsedate_to_datetime(value).timestamp() * 1000)
+        except Exception:
+            return int(time.time() * 1000)
+
+
+def _category_from_text(value: object) -> str:
+    if isinstance(value, list) and value:
+        value = value[0]
+    normalized = str(value or "").strip().lower()
+    mapping = {
+        "ai": "ArtificialIntelligence",
+        "artificial intelligence": "ArtificialIntelligence",
+        "technology": "Technology",
+        "tech": "Technology",
+        "business": "Business",
+        "finance": "Finance",
+        "sports": "Sports",
+        "entertainment": "Entertainment",
+        "science": "Science",
+        "health": "Healthcare",
+        "healthcare": "Healthcare",
+        "education": "Education",
+        "politics": "GovernmentPolicies",
+        "general": "DistrictNews",
+        "world": "WorldNews",
+        "nation": "DistrictNews",
+        "national": "DistrictNews",
+    }
+    return mapping.get(normalized, "DistrictNews")
+
+
+def _api_article(
+    *,
+    url: str,
+    title: str,
+    summary: str,
+    publisher_name: str,
+    provider_name: str,
+    published_at: Optional[str],
+    category: object = None,
+    image_url: Optional[str] = None,
+    language: Optional[str] = None,
+    region: Optional[str] = None,
+    publisher_home_url: Optional[str] = None,
+) -> Optional[ArticleRow]:
+    if not url or not title:
+        return None
+    clean_url = url.strip()
+    clean_title = _strip_html(title).strip()
+    if not clean_url.startswith(("http://", "https://")) or not clean_title:
+        return None
+
+    clean_summary = _to_sixty_words(_strip_html(summary or ""))
+    source_name = (publisher_name or provider_name).strip() or provider_name
+    home_url = publisher_home_url or _provider_home_url(clean_url)
+    return ArticleRow(
+        id=_article_id(clean_url),
+        headline=clean_title,
+        summary=clean_summary,
+        original_url=clean_url,
+        publisher_id=_publisher_id(source_name, provider_name.lower()),
+        publisher_name=source_name,
+        publisher_home_url=home_url,
+        published_at_epoch_millis=_parse_epoch_ms(published_at),
+        category=_category_from_text(category),
+        reading_time_minutes=_reading_time_minutes(clean_summary or clean_title),
+        image_url=_normalize_image_url(image_url or "", clean_url),
+        license="LicensedSummary",
+        language=language or _language(),
+        region=region or _country(),
+    )
+
+
+def _fetch_newsdata(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+    articles: list[ArticleRow] = []
+    next_page: Optional[str] = None
+    for _ in range(request_limit):
+        params = {
+            "apikey": api_key,
+            "language": _language(),
+            "country": _country(),
+            "size": 50,
+        }
+        if next_page:
+            params["page"] = next_page
+        response = client.get("https://newsdata.io/api/1/latest", params=params)
+        response.raise_for_status()
+        payload = response.json()
+        for item in payload.get("results") or []:
+            article = _api_article(
+                url=item.get("link") or "",
+                title=item.get("title") or "",
+                summary=item.get("description") or item.get("content") or "",
+                publisher_name=item.get("source_name") or item.get("source_id") or "NewsData.io",
+                publisher_home_url=item.get("source_url"),
+                provider_name="NewsData.io",
+                published_at=item.get("pubDate"),
+                category=item.get("category"),
+                image_url=item.get("image_url"),
+                language=item.get("language") or _language(),
+                region=_country(),
+            )
+            if article:
+                articles.append(article)
+        next_page = payload.get("nextPage")
+        if not next_page or len(articles) >= limit:
+            break
+    return articles[:limit]
+
+
+def _fetch_currents(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+    articles: list[ArticleRow] = []
+    page = 1
+    for _ in range(request_limit):
+        response = client.get(
+            "https://api.currentsapi.services/v1/latest-news",
+            headers={"Authorization": api_key},
+            params={
+                "language": _language(),
+                "country": _country(),
+                "page_size": min(100, limit),
+                "page": page,
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        batch = payload.get("news") or []
+        for item in batch:
+            article = _api_article(
+                url=item.get("url") or "",
+                title=item.get("title") or "",
+                summary=item.get("description") or "",
+                publisher_name=item.get("author") or "Currents",
+                provider_name="Currents",
+                published_at=item.get("published"),
+                category=item.get("category"),
+                image_url=item.get("image"),
+                language=_language(),
+                region=_country(),
+            )
+            if article:
+                articles.append(article)
+        if not batch or len(articles) >= limit:
+            break
+        page += 1
+    return articles[:limit]
+
+
+def _fetch_gnews(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+    articles: list[ArticleRow] = []
+    page = 1
+    for _ in range(request_limit):
+        response = client.get(
+            "https://gnews.io/api/v4/top-headlines",
+            params={
+                "apikey": api_key,
+                "lang": _language(),
+                "country": _country(),
+                "max": min(100, limit),
+                "page": page,
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        batch = payload.get("articles") or []
+        for item in batch:
+            source = item.get("source") or {}
+            article = _api_article(
+                url=item.get("url") or "",
+                title=item.get("title") or "",
+                summary=item.get("description") or item.get("content") or "",
+                publisher_name=source.get("name") or "GNews",
+                publisher_home_url=source.get("url"),
+                provider_name="GNews",
+                published_at=item.get("publishedAt"),
+                category="DistrictNews",
+                image_url=item.get("image"),
+                language=_language(),
+                region=_country(),
+            )
+            if article:
+                articles.append(article)
+        if not batch or len(articles) >= limit:
+            break
+        page += 1
+    return articles[:limit]
+
+
+def _fetch_mediastack(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+    articles: list[ArticleRow] = []
+    offset = 0
+    page_size = min(100, limit)
+    for _ in range(request_limit):
+        response = client.get(
+            "https://api.mediastack.com/v1/news",
+            params={
+                "access_key": api_key,
+                "languages": _language(),
+                "countries": _country(),
+                "limit": page_size,
+                "offset": offset,
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        batch = payload.get("data") or []
+        for item in batch:
+            article = _api_article(
+                url=item.get("url") or "",
+                title=item.get("title") or "",
+                summary=item.get("description") or "",
+                publisher_name=item.get("source") or "Mediastack",
+                provider_name="Mediastack",
+                published_at=item.get("published_at"),
+                category=item.get("category"),
+                image_url=item.get("image"),
+                language=item.get("language") or _language(),
+                region=item.get("country") or _country(),
+            )
+            if article:
+                articles.append(article)
+        if not batch or len(articles) >= limit:
+            break
+        offset += page_size
+    return articles[:limit]
+
+
+def _fetch_newsapi(client: httpx.Client, api_key: str, limit: int, request_limit: int) -> list[ArticleRow]:
+    articles: list[ArticleRow] = []
+    page = 1
+    for _ in range(request_limit):
+        response = client.get(
+            "https://newsapi.org/v2/top-headlines",
+            params={
+                "apiKey": api_key,
+                "country": _country(),
+                "pageSize": min(100, limit),
+                "page": page,
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        batch = payload.get("articles") or []
+        for item in batch:
+            source = item.get("source") or {}
+            article = _api_article(
+                url=item.get("url") or "",
+                title=item.get("title") or "",
+                summary=item.get("description") or item.get("content") or "",
+                publisher_name=source.get("name") or "NewsAPI.org",
+                provider_name="NewsAPI.org",
+                published_at=item.get("publishedAt"),
+                category="DistrictNews",
+                image_url=item.get("urlToImage"),
+                language=_language(),
+                region=_country(),
+            )
+            if article:
+                articles.append(article)
+        if not batch or len(articles) >= limit:
+            break
+        page += 1
+    return articles[:limit]
+
+
+PROVIDER_FETCHERS = {
+    "newsdata": _fetch_newsdata,
+    "currents": _fetch_currents,
+    "gnews": _fetch_gnews,
+    "mediastack": _fetch_mediastack,
+    "newsapi": _fetch_newsapi,
+}
+
+
 def _article_id(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:32]
 
@@ -664,51 +1009,87 @@ def ingest_all_feeds(session: Session) -> int:
     og_fetches_remaining = OG_FETCH_BUDGET
     summary_enrich_remaining = SUMMARY_ENRICH_BUDGET
     try:
-        for source in FEED_SOURCES:
+        enabled = _enabled_providers()
+        provider_target = _provider_target_articles()
+        provider_request_limit = _provider_request_limit()
+        logger.info(
+            "Enabled news providers: %s target_articles=%s request_limit=%s",
+            ",".join(sorted(enabled)),
+            provider_target,
+            provider_request_limit,
+        )
+
+        def collect_article(article: ArticleRow) -> None:
+            nonlocal og_fetches_remaining, summary_enrich_remaining
+            if (
+                not article.image_url
+                and article.license == "LicensedSummary"
+                and og_fetches_remaining > 0
+            ):
+                og_url = _fetch_og_image(client, article.original_url)
+                og_fetches_remaining -= 1
+                if og_url:
+                    article.image_url = og_url
+            if (
+                article.license == "LicensedSummary"
+                and summary_enrich_remaining > 0
+                and is_weak_summary(article.summary, article.license)
+            ):
+                enriched_summary = enrich_licensed_summary(
+                    client,
+                    article.headline,
+                    article.original_url,
+                    article.summary,
+                )
+                summary_enrich_remaining -= 1
+                if enriched_summary:
+                    article.summary = enriched_summary
+                    article.reading_time_minutes = _reading_time_minutes(
+                        enriched_summary or article.headline
+                    )
+            headline_key = _normalize_headline(article.headline)
+            existing = deduped.get(headline_key)
+            if existing is None or article.published_at_epoch_millis > existing.published_at_epoch_millis:
+                deduped[headline_key] = article
+
+        if "rss" in enabled:
+            for source in FEED_SOURCES:
+                try:
+                    response = client.get(source.url)
+                    response.raise_for_status()
+                    parsed = feedparser.parse(response.content)
+                    feeds_ok += 1
+                except Exception as exc:
+                    feeds_failed += 1
+                    logger.warning("Feed failed %s (%s): %s", source.publisher_name, source.url, exc)
+                    continue
+
+                for entry in parsed.entries[:30]:
+                    article = _entry_to_article(source, entry)
+                    if article is not None:
+                        collect_article(article)
+
+        for provider_name in sorted(enabled - {"rss"}):
+            provider = API_PROVIDERS.get(provider_name)
+            fetcher = PROVIDER_FETCHERS.get(provider_name)
+            if provider is None or fetcher is None:
+                feeds_failed += 1
+                logger.warning("Unknown news provider configured: %s", provider_name)
+                continue
+            api_key = _provider_key(provider)
+            if not api_key:
+                feeds_failed += 1
+                logger.warning("News provider %s enabled but %s is missing", provider.label, provider.env_key)
+                continue
             try:
-                response = client.get(source.url)
-                response.raise_for_status()
-                parsed = feedparser.parse(response.content)
+                provider_articles = fetcher(client, api_key, provider_target, provider_request_limit)
+                for article in provider_articles:
+                    collect_article(article)
                 feeds_ok += 1
+                logger.info("Provider %s returned %s articles", provider.label, len(provider_articles))
             except Exception as exc:
                 feeds_failed += 1
-                logger.warning("Feed failed %s (%s): %s", source.publisher_name, source.url, exc)
-                continue
-
-            for entry in parsed.entries[:30]:
-                article = _entry_to_article(source, entry)
-                if article is None:
-                    continue
-                if (
-                    not article.image_url
-                    and source.license == "LicensedSummary"
-                    and og_fetches_remaining > 0
-                ):
-                    og_url = _fetch_og_image(client, article.original_url)
-                    og_fetches_remaining -= 1
-                    if og_url:
-                        article.image_url = og_url
-                if (
-                    source.license == "LicensedSummary"
-                    and summary_enrich_remaining > 0
-                    and is_weak_summary(article.summary, article.license)
-                ):
-                    enriched_summary = enrich_licensed_summary(
-                        client,
-                        article.headline,
-                        article.original_url,
-                        article.summary,
-                    )
-                    summary_enrich_remaining -= 1
-                    if enriched_summary:
-                        article.summary = enriched_summary
-                        article.reading_time_minutes = _reading_time_minutes(
-                            enriched_summary or article.headline
-                        )
-                headline_key = _normalize_headline(article.headline)
-                existing = deduped.get(headline_key)
-                if existing is None or article.published_at_epoch_millis > existing.published_at_epoch_millis:
-                    deduped[headline_key] = article
+                logger.warning("Provider %s failed: %s", provider.label, exc)
 
         for article in deduped.values():
             existing = session.get(ArticleRow, article.id)
@@ -735,6 +1116,8 @@ def ingest_all_feeds(session: Session) -> int:
                         existing.image_url = og_url
                 existing.category = article.category
                 existing.license = article.license
+                existing.language = article.language
+                existing.region = article.region
 
         session.commit()
         backfill_missing_images(session, client)
