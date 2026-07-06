@@ -51,10 +51,6 @@ class FeedViewModel(
         initialValue = emptyList(),
     )
 
-    init {
-        refresh()
-    }
-
     fun selectTopic(topic: String) {
         if (_selectedTopic.value != topic) {
             _selectedTopic.value = topic
@@ -88,12 +84,9 @@ class FeedViewModel(
             when {
                 refreshResult.isSuccess -> {
                     val result = refreshResult.getOrThrow()
-                    _refreshMessage.value = when {
-                        result.newArticleCount > 0 -> {
-                            val label = if (result.newArticleCount == 1) "story" else "stories"
-                            "${result.newArticleCount} new $label added"
-                        }
-                        else -> "You're up to date"
+                    if (result.newArticleCount > 0) {
+                        val label = if (result.newArticleCount == 1) "story" else "stories"
+                        _refreshMessage.value = "${result.newArticleCount} new $label added"
                     }
                     _scrollToTopSignal.value += 1
                 }
@@ -121,6 +114,6 @@ class FeedViewModel(
     }
 
     private companion object {
-        const val STALE_FEED_MILLIS = 5L * 60L * 1_000L
+        const val STALE_FEED_MILLIS = 0L
     }
 }

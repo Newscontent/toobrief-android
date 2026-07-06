@@ -59,7 +59,6 @@ class KtorNewsRemoteDataSource(
             }
             response.body<FeedResponseDto>().articles
                 .map { dto -> dto.asExternalModel() }
-                .sortedByDescending { article -> article.publishedAtEpochMillis }
         }.getOrElse { error ->
             if (allowFakeFallback) {
                 fallback.latestArticles(preferences)

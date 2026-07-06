@@ -12,6 +12,7 @@ data class Article(
     val category: NewsCategory,
     val readingTimeMinutes: Int,
     val imageUrl: String? = null,
+    val videoUrl: String? = null,
     val isSaved: Boolean = false,
     val isRead: Boolean = false,
     val trustSignals: List<TrustSignal> = emptyList(),

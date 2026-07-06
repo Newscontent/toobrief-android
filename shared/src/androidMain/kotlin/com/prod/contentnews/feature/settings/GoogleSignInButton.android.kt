@@ -116,7 +116,10 @@ actual fun GoogleSignInButton(
     val coroutineScope = rememberCoroutineScope()
 
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    val webClientId = if (resId != 0) context.getString(resId) else null
+    val webClientId = if (resId != 0) context.getString(resId).trim().takeIf { it.isNotBlank() } else null
+    val setupHint =
+        "Set up Google Sign-In: add androidApp/google-services.json from Firebase Console " +
+            "(enable Authentication → Google), or add GOOGLE_WEB_CLIENT_ID and FIREBASE_* keys to local.properties."
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -152,7 +155,7 @@ actual fun GoogleSignInButton(
                 onResult(
                     AuthResult(
                         isSuccess = false,
-                        errorMessage = "Add google-services.json with a Web Client ID from Firebase Console.",
+                        errorMessage = setupHint,
                     ),
                 )
                 return@Button

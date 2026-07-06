@@ -28,7 +28,21 @@ val localProperties = Properties().apply {
 val newsApiKey = localProperties.getProperty("NEWS_API_KEY", "").trim()
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
+val googleWebClientId = localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "").trim()
+val firebaseAppId = localProperties.getProperty("FIREBASE_APP_ID", "").trim()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+val firebaseApiKey = localProperties.getProperty("FIREBASE_API_KEY", "").trim()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+val firebaseProjectId = localProperties.getProperty("FIREBASE_PROJECT_ID", "").trim()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 val hasGoogleServices = file("google-services.json").exists()
+val hasLocalFirebaseConfig = firebaseAppId.isNotBlank() &&
+    firebaseApiKey.isNotBlank() &&
+    firebaseProjectId.isNotBlank()
+val hasFirebase = hasGoogleServices || hasLocalFirebaseConfig
 
 dependencies {
     implementation(projects.shared)
@@ -67,6 +81,14 @@ android {
         buildConfigField("String", "NEWS_API_KEY", "\"$newsApiKey\"")
         buildConfigField("boolean", "USE_FAKE_NEWS", "false")
         buildConfigField("boolean", "ENABLE_CRASHLYTICS", hasGoogleServices.toString())
+        buildConfigField("boolean", "ENABLE_FIREBASE", hasFirebase.toString())
+        buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseAppId\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
+
+        if (!hasGoogleServices && googleWebClientId.isNotBlank()) {
+            resValue("string", "default_web_client_id", googleWebClientId)
+        }
 
         // V1: English only — strips translated resources from dependencies.
         resourceConfigurations += listOf("en")

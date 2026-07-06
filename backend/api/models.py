@@ -27,6 +27,7 @@ class ArticleRow(Base):
     category = Column(String, nullable=False)
     reading_time_minutes = Column(BigInteger, nullable=False, default=2)
     image_url = Column(String, nullable=True)
+    video_url = Column(String, nullable=True)
     license = Column(String, nullable=False, default="LicensedSummary")
     language = Column(String, nullable=False, default="en")
     region = Column(String, nullable=False, default="global")
@@ -60,6 +61,10 @@ def _ensure_article_metadata_columns(engine) -> None:
                 text(
                     "ALTER TABLE articles ADD COLUMN region VARCHAR NOT NULL DEFAULT 'global'"
                 )
+            )
+        if "video_url" not in existing:
+            connection.execute(
+                text("ALTER TABLE articles ADD COLUMN video_url VARCHAR NULL")
             )
 
 

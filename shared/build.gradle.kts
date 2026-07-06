@@ -47,6 +47,8 @@ kotlin {
             implementation(libs.firebase.auth)
             implementation(libs.google.signin)
             implementation(libs.kotlinx.coroutines.play.services)
+            implementation(libs.androidx.media3.exoplayer)
+            implementation(libs.androidx.media3.ui)
         }
         commonMain.dependencies {
             implementation(libs.ktor.client.core)

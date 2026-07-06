@@ -22,6 +22,7 @@ data class BackendArticleDto(
     val category: String,
     val readingTimeMinutes: Int,
     val imageUrl: String? = null,
+    val videoUrl: String? = null,
     val license: ContentLicense = ContentLicense.LicensedSummary,
     val language: String = "en",
     val region: String = "global",

@@ -89,7 +89,7 @@ fun FeedRoute(
     val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(Unit) {
-        viewModel.refreshIfStale()
+        viewModel.refresh()
     }
 
     LaunchedEffect(refreshMessage) {
@@ -318,6 +318,7 @@ fun InshortsArticleCard(
         Column(modifier = Modifier.fillMaxSize()) {
             ArticleHeroImage(
                 imageModel = imageModel,
+                videoUrl = article.videoUrl,
                 headline = article.headline,
                 categoryLabel = article.category.displayName,
                 publisherLabel = article.publisher.name,
@@ -419,6 +420,7 @@ private const val FULL_FEED_COPY_TARGET_CHARS = 520
 @Composable
 private fun ArticleHeroImage(
     imageModel: String?,
+    videoUrl: String?,
     headline: String,
     categoryLabel: String,
     publisherLabel: String,
@@ -429,35 +431,47 @@ private fun ArticleHeroImage(
     modifier: Modifier = Modifier,
 ) {
     val imageRequest = rememberHeroImageRequest(imageModel)
+    val showVideo = !videoUrl.isNullOrBlank()
     Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
-        if (imageRequest == null) {
-            CategoryImagePlaceholder(
-                categoryLabel = categoryLabel,
-                publisherLabel = publisherLabel,
-            )
-        } else {
-            SubcomposeAsyncImage(
-                model = imageRequest,
-                contentDescription = headline,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = imageContentScale,
-                loading = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                },
-                error = {
-                    CategoryImagePlaceholder(
-                        categoryLabel = categoryLabel,
-                        publisherLabel = publisherLabel,
-                    )
-                },
-            )
+        when {
+            showVideo -> {
+                ArticleHeroVideo(
+                    videoUrl = videoUrl.orEmpty(),
+                    thumbnailUrl = imageModel,
+                    contentDescription = headline,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            imageRequest != null -> {
+                SubcomposeAsyncImage(
+                    model = imageRequest,
+                    contentDescription = headline,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = imageContentScale,
+                    loading = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    },
+                    error = {
+                        CategoryImagePlaceholder(
+                            categoryLabel = categoryLabel,
+                            publisherLabel = publisherLabel,
+                        )
+                    },
+                )
+            }
+            else -> {
+                CategoryImagePlaceholder(
+                    categoryLabel = categoryLabel,
+                    publisherLabel = publisherLabel,
+                )
+            }
         }
         Row(
             modifier = Modifier
@@ -469,7 +483,7 @@ private fun ArticleHeroImage(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "News",
+                text = if (showVideo) "Video" else "News",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
                     color = FeedCardInk,

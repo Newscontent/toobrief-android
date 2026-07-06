@@ -23,6 +23,7 @@ fun BackendArticleDto.asExternalModel(): Article {
         category = category.toNewsCategoryOrFallback(),
         readingTimeMinutes = readingTimeMinutes,
         imageUrl = imageUrl,
+        videoUrl = videoUrl,
         trustSignals = listOf(
             TrustSignal(
                 label = "Source",

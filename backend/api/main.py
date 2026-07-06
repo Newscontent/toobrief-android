@@ -1,5 +1,6 @@
 import logging
 import os
+import random
 import threading
 import time
 from collections import defaultdict, deque
@@ -110,6 +111,7 @@ class ArticleDto(BaseModel):
     category: str
     readingTimeMinutes: int
     imageUrl: Optional[str] = None
+    videoUrl: Optional[str] = None
     license: str
     language: str = "en"
     region: str = "global"
@@ -152,6 +154,7 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         category=row.category,
         readingTimeMinutes=int(row.reading_time_minutes),
         imageUrl=row.image_url,
+        videoUrl=getattr(row, "video_url", None),
         license=row.license,
         language=getattr(row, "language", None) or "en",
         region=getattr(row, "region", None) or "global",
@@ -374,6 +377,8 @@ def get_feed(
             limit=len(rows),
             max_per_publisher=FEED_MAX_ARTICLES_PER_PUBLISHER,
         )
+        if len(mixed_rows) > 1:
+            random.shuffle(mixed_rows)
         page, next_cursor = _paginate_rows(mixed_rows, cursor, pageSize)
 
         return FeedResponse(
