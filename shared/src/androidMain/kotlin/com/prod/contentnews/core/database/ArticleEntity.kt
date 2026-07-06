@@ -23,6 +23,7 @@ data class ArticleEntity(
     val isSaved: Boolean,
     val isRead: Boolean,
     val trustSignals: String,
+    val feedRank: Int = 0,
 )
 
 fun ArticleEntity.asExternalModel(): Article =
@@ -45,7 +46,7 @@ fun ArticleEntity.asExternalModel(): Article =
         trustSignals = trustSignals.toTrustSignals(),
     )
 
-fun Article.asEntity(existing: ArticleEntity? = null): ArticleEntity =
+fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.feedRank ?: 0): ArticleEntity =
     ArticleEntity(
         id = id,
         headline = headline,
@@ -61,6 +62,7 @@ fun Article.asEntity(existing: ArticleEntity? = null): ArticleEntity =
         isSaved = existing?.isSaved ?: isSaved,
         isRead = existing?.isRead ?: isRead,
         trustSignals = trustSignals.toStorageString(),
+        feedRank = existing?.feedRank ?: 0,
     )
 
 private fun List<TrustSignal>.toStorageString(): String =

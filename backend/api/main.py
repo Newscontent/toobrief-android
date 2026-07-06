@@ -19,10 +19,16 @@ from ingest import (
     ingest_all_feeds,
     resolve_article_image_url,
 )
-from ingest_status import INGEST_STATUS
+from analytics_service import (
+    source_trust_scores,
+    trending_by_cluster,
+    user_interest_by_device,
+)
+from ingest_status import load_ingest_status
 from models import (
     AdminActionRow,
     ArticleRow,
+    DeviceTokenRow,
     UserEventRow,
     create_session_factory,
     now_ms,
@@ -176,6 +182,28 @@ class AdminNotificationRequest(BaseModel):
     topic: str = "breaking"
 
 
+class DeviceRegisterRequest(BaseModel):
+    deviceId: str
+    fcmToken: str
+    platform: str = "android"
+
+
+class PendingArticleDto(BaseModel):
+    id: str
+    headline: str
+    summary: str
+    publisherName: str
+    category: str
+    publishedAtEpochMillis: int
+    publishStatus: str
+    reasons: list[str] = []
+
+
+class PendingArticlesResponse(BaseModel):
+    articles: list[PendingArticleDto]
+    total: int
+
+
 def _row_to_dto(row: ArticleRow) -> ArticleDto:
     return ArticleDto(
         id=row.id,
@@ -308,6 +336,17 @@ def require_admin_key(request: Request) -> None:
 
 @app.on_event("startup")
 def startup() -> None:
+    sentry_dsn = os.getenv("SENTRY_DSN", "").strip()
+    if sentry_dsn:
+        try:
+            import sentry_sdk
+            from sentry_sdk.integrations.fastapi import FastApiIntegration
+
+            sentry_sdk.init(dsn=sentry_dsn, integrations=[FastApiIntegration()])
+            logger.info("Sentry initialized")
+        except Exception as exc:
+            logger.warning("Sentry init failed: %s", exc)
+
     logger.info("Starting Trusted News API")
     with SessionLocal() as session:
         sync_sources_from_config(session)
@@ -371,6 +410,7 @@ def health():
         logger.exception("Health check database probe failed")
 
     status = "ok" if db_ok else "degraded"
+    ingest_status = load_ingest_status()
     body = {
         "status": status,
         "time": now_ms,
@@ -381,11 +421,11 @@ def health():
             "error": db_error,
         },
         "ingest": {
-            "lastSuccessEpochMillis": INGEST_STATUS.last_success_epoch_ms,
-            "lastInserted": INGEST_STATUS.last_inserted,
-            "feedsOk": INGEST_STATUS.last_feeds_ok,
-            "feedsFailed": INGEST_STATUS.last_feeds_failed,
-            "lastError": INGEST_STATUS.last_error,
+            "lastSuccessEpochMillis": ingest_status.last_success_epoch_ms,
+            "lastInserted": ingest_status.last_inserted,
+            "feedsOk": ingest_status.last_feeds_ok,
+            "feedsFailed": ingest_status.last_feeds_failed,
+            "lastError": ingest_status.last_error,
         },
     }
     return JSONResponse(status_code=200 if db_ok else 503, content=body)
@@ -402,6 +442,7 @@ def _build_feed_response(
     region: str,
     category: str,
     local: bool,
+    device_id: str = "",
 ) -> FeedResponse:
     cache_id = cache_key(
         "feed",
@@ -414,6 +455,7 @@ def _build_feed_response(
         region=region,
         category=category,
         local=str(local),
+        deviceId=device_id or "anonymous",
     )
     cached = get_cached(cache_id)
     if cached is not None:
@@ -441,7 +483,16 @@ def _build_feed_response(
             desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis)
         ).all()
         rows = _apply_filters(rows, hidden, blocked_publishers, blocked_kw)
-        rows = sort_articles_for_feed(rows)
+        interests = user_interest_by_device(session, device_id)
+        trending = trending_by_cluster(session)
+        trust_scores = source_trust_scores(session)
+        rows = sort_articles_for_feed(
+            rows,
+            user_interest_by_category=interests,
+            trending_by_cluster=trending,
+            source_trust_by_id=trust_scores,
+            user_region=region or ("in" if local else ""),
+        )
         mixed_rows = _mix_publisher_diverse(
             rows,
             limit=len(rows),
@@ -470,6 +521,7 @@ def get_feed(
     region: str = Query(default=""),
     category: str = Query(default=""),
     local: bool = Query(default=False),
+    deviceId: str = Query(default=""),
     _: None = Depends(require_api_key),
 ):
     return _build_feed_response(
@@ -482,6 +534,7 @@ def get_feed(
         region=region,
         category=category,
         local=local,
+        device_id=deviceId,
     )
 
 
@@ -496,6 +549,7 @@ def get_feed_api_alias(
     region: str = Query(default=""),
     category: str = Query(default=""),
     local: bool = Query(default=False),
+    deviceId: str = Query(default=""),
     _: None = Depends(require_api_key),
 ):
     return _build_feed_response(
@@ -508,6 +562,7 @@ def get_feed_api_alias(
         region=region,
         category=category,
         local=local,
+        device_id=deviceId,
     )
 
 
@@ -520,6 +575,7 @@ def get_local_feed(
     blockedKeywords: str = Query(default=""),
     language: str = Query(default=""),
     region: str = Query(default="in"),
+    deviceId: str = Query(default=""),
     _: None = Depends(require_api_key),
 ):
     return _build_feed_response(
@@ -532,6 +588,7 @@ def get_local_feed(
         region=region,
         category="",
         local=True,
+        device_id=deviceId,
     )
 
 
@@ -545,6 +602,7 @@ def get_category_feed(
     blockedKeywords: str = Query(default=""),
     language: str = Query(default=""),
     region: str = Query(default=""),
+    deviceId: str = Query(default=""),
     _: None = Depends(require_api_key),
 ):
     return _build_feed_response(
@@ -557,6 +615,7 @@ def get_category_feed(
         region=region,
         category=category_name,
         local=False,
+        device_id=deviceId,
     )
 
 
@@ -629,7 +688,14 @@ def _search_articles(
         if region:
             rows = [row for row in rows if row.region in {region, "global"}]
         rows = _apply_filters(rows, hidden, blocked_publishers, set())
-        rows = sort_articles_for_feed(rows)
+        trending = trending_by_cluster(session)
+        trust_scores = source_trust_scores(session)
+        rows = sort_articles_for_feed(
+            rows,
+            trending_by_cluster=trending,
+            source_trust_by_id=trust_scores,
+            user_region=region,
+        )
         page, next_cursor = _paginate_rows(rows, cursor, page_size)
 
         return FeedResponse(
@@ -846,3 +912,86 @@ def admin_send_notification(
             row.sent = True
             session.commit()
     return {"accepted": True, "sent": sent}
+
+
+@app.get("/api/v1/admin/articles/pending", response_model=PendingArticlesResponse)
+def admin_pending_articles(
+    limit: int = Query(default=50, ge=1, le=200),
+    _: None = Depends(require_admin_key),
+):
+    with SessionLocal() as session:
+        rows = (
+            session.query(ArticleRow)
+            .filter(ArticleRow.publish_status == "pending_review")
+            .order_by(desc(ArticleRow.published_at_epoch_millis))
+            .limit(limit)
+            .all()
+        )
+        article_ids = [row.id for row in rows]
+        actions = (
+            session.query(AdminActionRow)
+            .filter(AdminActionRow.article_id.in_(article_ids))
+            .filter(AdminActionRow.action == "queued_review")
+            .order_by(desc(AdminActionRow.recorded_at_epoch_millis))
+            .all()
+            if article_ids
+            else []
+        )
+        reasons_by_article: dict[str, list[str]] = defaultdict(list)
+        for action in actions:
+            if action.note:
+                reasons_by_article[action.article_id].extend(action.note.split(","))
+
+        articles = [
+            PendingArticleDto(
+                id=row.id,
+                headline=row.headline,
+                summary=row.summary,
+                publisherName=row.publisher_name,
+                category=row.category,
+                publishedAtEpochMillis=row.published_at_epoch_millis,
+                publishStatus=row.publish_status,
+                reasons=reasons_by_article.get(row.id, []),
+            )
+            for row in rows
+        ]
+        total = (
+            session.query(func.count(ArticleRow.id))
+            .filter(ArticleRow.publish_status == "pending_review")
+            .scalar()
+            or 0
+        )
+        return PendingArticlesResponse(articles=articles, total=total)
+
+
+@app.post("/api/v1/devices/register")
+def register_device(
+    body: DeviceRegisterRequest,
+    _: None = Depends(require_api_key),
+):
+    device_id = body.deviceId.strip()
+    token = body.fcmToken.strip()
+    if not device_id or not token:
+        raise HTTPException(status_code=400, detail="deviceId and fcmToken are required")
+
+    with SessionLocal() as session:
+        existing = (
+            session.query(DeviceTokenRow)
+            .filter(DeviceTokenRow.device_id == device_id)
+            .first()
+        )
+        if existing is None:
+            session.add(
+                DeviceTokenRow(
+                    device_id=device_id,
+                    fcm_token=token,
+                    platform=body.platform,
+                    updated_at_epoch_millis=now_ms(),
+                )
+            )
+        else:
+            existing.fcm_token = token
+            existing.platform = body.platform
+            existing.updated_at_epoch_millis = now_ms()
+        session.commit()
+    return {"accepted": True, "deviceId": device_id}

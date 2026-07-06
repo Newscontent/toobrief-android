@@ -3,7 +3,6 @@ package com.prod.contentnews.core.domain
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -18,9 +17,7 @@ class ObserveTrustedFeedUseCase(
             .flatMapLatest { preferences ->
                 articleRepository.feed(preferences)
                     .map { articles ->
-                        articles
-                            .filter { article -> article.matchesUserControls(preferences) }
-                            .sortedForPreferences(preferences)
+                        articles.filter { article -> article.matchesUserControls(preferences) }
                     }
             }
 }
@@ -54,19 +51,23 @@ class ObserveArticleUseCase(
     operator fun invoke(articleId: String): Flow<Article?> = articleRepository.article(articleId)
 }
 
-class SaveArticleUseCase(
-    private val articleRepository: ArticleRepository,
-) {
-    suspend operator fun invoke(articleId: String, saved: Boolean) {
-        articleRepository.setSaved(articleId, saved)
-    }
-}
-
 class MarkArticleReadUseCase(
     private val articleRepository: ArticleRepository,
+    private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
 ) {
     suspend operator fun invoke(articleId: String) {
         articleRepository.markRead(articleId)
+        newsAnalytics.recordView(articleId)
+    }
+}
+
+class SaveArticleUseCase(
+    private val articleRepository: ArticleRepository,
+    private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
+) {
+    suspend operator fun invoke(articleId: String, saved: Boolean) {
+        articleRepository.setSaved(articleId, saved)
+        newsAnalytics.recordBookmark(articleId, saved)
     }
 }
 

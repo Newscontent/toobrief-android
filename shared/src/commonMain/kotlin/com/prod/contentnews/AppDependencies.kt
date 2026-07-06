@@ -21,4 +21,5 @@ data class AppDependencies(
     val refreshNews: RefreshNewsUseCase,
     val preferencesRepository: UserPreferencesRepository,
     val authRepository: AuthRepository,
+    val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
 )

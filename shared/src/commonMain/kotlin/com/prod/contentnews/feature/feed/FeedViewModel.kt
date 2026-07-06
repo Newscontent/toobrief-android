@@ -16,6 +16,8 @@ class FeedViewModel(
     observeTrustedFeed: ObserveTrustedFeedUseCase,
     private val refreshNews: RefreshNewsUseCase,
     private val saveArticle: SaveArticleUseCase,
+    private val newsAnalytics: com.prod.contentnews.core.network.NewsAnalytics =
+        com.prod.contentnews.core.network.NoOpNewsAnalytics,
 ) : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading = _isLoading.asStateFlow()
@@ -117,6 +119,12 @@ class FeedViewModel(
     fun setSaved(articleId: String, saved: Boolean) {
         viewModelScope.launch {
             saveArticle(articleId, saved)
+        }
+    }
+
+    fun recordShare(articleId: String) {
+        viewModelScope.launch {
+            newsAnalytics.recordShare(articleId)
         }
     }
 

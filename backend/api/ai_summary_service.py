@@ -1,4 +1,4 @@
-"""Optional AI enrichment — only for MetadataOnly / licensed-safe sources."""
+"""Optional AI enrichment via NVIDIA NIM — only for MetadataOnly / licensed-safe sources."""
 
 import json
 import logging
@@ -12,25 +12,53 @@ from models import ArticleRow, tags_to_json
 
 logger = logging.getLogger("trusted_news.ai")
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "").strip()
+NVIDIA_AI_MODEL = os.getenv("NVIDIA_AI_MODEL", "z-ai/glm-5.2").strip()
+NVIDIA_API_BASE = os.getenv(
+    "NVIDIA_API_BASE", "https://integrate.api.nvidia.com/v1"
+).rstrip("/")
 
 
-def _can_enrich(article: ArticleRow) -> bool:
-    if not GEMINI_API_KEY:
-        return False
-    # Licensed publisher text stays as-is; enrich metadata for metadata-only items.
-    return article.license == "MetadataOnly"
+def _ai_enabled() -> bool:
+    return bool(NVIDIA_API_KEY)
+
+
+def _nim_json(client: httpx.Client, prompt: str) -> dict:
+    response = client.post(
+        f"{NVIDIA_API_BASE}/chat/completions",
+        headers={
+            "Authorization": f"Bearer {NVIDIA_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": NVIDIA_AI_MODEL,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.2,
+            "max_tokens": 1024,
+        },
+        timeout=45.0,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    text = (
+        payload.get("choices", [{}])[0]
+        .get("message", {})
+        .get("content", "")
+    )
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if not match:
+        return {}
+    return json.loads(match.group(0))
 
 
 def enrich_article_metadata(
     client: httpx.Client, article: ArticleRow
 ) -> tuple[Optional[str], Optional[str], list[str], float]:
     """
+    Full enrichment for MetadataOnly articles (summary + metadata).
     Returns (summary, why_it_matters, tags, confidence).
-    Empty when AI is disabled or not applicable.
     """
-    if not _can_enrich(article):
+    if not _ai_enabled() or article.license != "MetadataOnly":
         return None, None, [], 0.0
 
     prompt = (
@@ -42,38 +70,52 @@ def enrich_article_metadata(
         f"Existing summary: {article.summary[:300]}"
     )
     try:
-        response = client.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{GEMINI_MODEL}:generateContent",
-            params={"key": GEMINI_API_KEY},
-            json={"contents": [{"parts": [{"text": prompt}]}]},
-            timeout=30.0,
-        )
-        response.raise_for_status()
-        payload = response.json()
-        text = (
-            payload.get("candidates", [{}])[0]
-            .get("content", {})
-            .get("parts", [{}])[0]
-            .get("text", "")
-        )
-        match = re.search(r"\{.*\}", text, re.DOTALL)
-        if not match:
+        data = _nim_json(client, prompt)
+        if not data:
             return None, None, [], 0.0
-        data = json.loads(match.group(0))
         summary = str(data.get("summary") or "").strip() or None
         why = str(data.get("why_it_matters") or "").strip() or None
         tags = [str(t) for t in (data.get("tags") or [])][:8]
         confidence = float(data.get("confidence") or 0.75)
-        category = str(data.get("category") or "").strip()
-        location = str(data.get("location") or "").strip()
-        if category:
-            article.category = category.replace(" ", "")
-        if location:
-            article.location = location
-        if tags:
-            article.tags = tags_to_json(tags)
+        _apply_metadata_fields(article, data, tags)
         return summary, why, tags, confidence
     except Exception as exc:
         logger.warning("AI enrichment failed for %s: %s", article.id, exc)
         return None, None, [], 0.0
+
+
+def enrich_article_tags_only(client: httpx.Client, article: ArticleRow) -> float:
+    """Add category/location/tags for licensed articles without rewriting summary."""
+    if not _ai_enabled() or article.license != "LicensedSummary":
+        return 0.0
+    prompt = (
+        "You are a news editor. Return JSON only with keys: "
+        "category, location, tags (array of strings), why_it_matters (one sentence), "
+        "confidence (0-1). Do NOT rewrite the summary.\n"
+        f"Headline: {article.headline}\n"
+        f"Summary: {article.summary[:300]}"
+    )
+    try:
+        data = _nim_json(client, prompt)
+        if not data:
+            return 0.0
+        tags = [str(t) for t in (data.get("tags") or [])][:8]
+        _apply_metadata_fields(article, data, tags)
+        why = str(data.get("why_it_matters") or "").strip()
+        if why:
+            article.why_it_matters = why
+        return float(data.get("confidence") or 0.8)
+    except Exception as exc:
+        logger.warning("AI tag enrichment failed for %s: %s", article.id, exc)
+        return 0.0
+
+
+def _apply_metadata_fields(article: ArticleRow, data: dict, tags: list[str]) -> None:
+    category = str(data.get("category") or "").strip()
+    location = str(data.get("location") or "").strip()
+    if category:
+        article.category = category.replace(" ", "")
+    if location:
+        article.location = location
+    if tags:
+        article.tags = tags_to_json(tags)

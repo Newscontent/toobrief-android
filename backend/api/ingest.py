@@ -13,7 +13,7 @@ import httpx
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
-from ingest_status import INGEST_STATUS
+from ingest_status import record_ingest_result
 from models import ArticleRow
 from api_usage import log_api_usage
 from dedup import canonicalize_url, is_duplicate_headline, normalize_headline
@@ -1268,11 +1268,13 @@ def ingest_all_feeds(session: Session) -> int:
         backfill_missing_images(session, client)
         backfill_weak_summaries(session, client)
         _prune_stale_articles(session)
-        INGEST_STATUS.last_success_epoch_ms = int(time.time() * 1000)
-        INGEST_STATUS.last_inserted = inserted
-        INGEST_STATUS.last_feeds_ok = feeds_ok
-        INGEST_STATUS.last_feeds_failed = feeds_failed
-        INGEST_STATUS.last_error = None
+        record_ingest_result(
+            inserted=inserted,
+            feeds_ok=feeds_ok,
+            feeds_failed=feeds_failed,
+            error=None,
+            success_epoch_ms=int(time.time() * 1000),
+        )
         logger.info(
             "Ingest complete: inserted=%s feeds_ok=%s feeds_failed=%s articles=%s",
             inserted,
@@ -1281,9 +1283,13 @@ def ingest_all_feeds(session: Session) -> int:
             len(deduped),
         )
     except Exception as exc:
-        INGEST_STATUS.last_error = str(exc)
-        INGEST_STATUS.last_feeds_ok = feeds_ok
-        INGEST_STATUS.last_feeds_failed = feeds_failed
+        record_ingest_result(
+            inserted=0,
+            feeds_ok=feeds_ok,
+            feeds_failed=feeds_failed,
+            error=str(exc),
+            success_epoch_ms=int(time.time() * 1000),
+        )
         logger.exception("Ingest failed")
         raise
     finally:

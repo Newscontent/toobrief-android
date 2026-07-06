@@ -8,6 +8,7 @@ from feed_cache import invalidate_feed_cache
 from ingest import ingest_all_feeds
 from models import ArticleRow, create_session_factory
 from publish_service import publish_raw_articles
+from analytics_service import source_trust_scores, trending_by_cluster
 from ranking_service import compute_rank_score
 from source_service import sync_sources_from_config
 
@@ -52,8 +53,14 @@ def recompute_rankings() -> dict:
             .limit(2000)
             .all()
         )
+        trust_map = source_trust_scores(session)
+        trend_map = trending_by_cluster(session)
         for row in rows:
-            row.rank_score = compute_rank_score(row)
+            row.rank_score = compute_rank_score(
+                row,
+                source_trust=trust_map.get(row.source_id or "", 0.7),
+                trending=trend_map.get(row.cluster_id or "", 0.0),
+            )
             updated += 1
         session.commit()
     return {"updated": updated}

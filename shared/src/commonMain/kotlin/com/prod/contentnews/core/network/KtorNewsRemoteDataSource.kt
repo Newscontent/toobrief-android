@@ -15,7 +15,10 @@ class KtorNewsRemoteDataSource(
     private val httpClient: io.ktor.client.HttpClient = createNewsHttpClient(apiKey),
     private val fallback: NewsRemoteDataSource = FakeNewsRemoteDataSource(),
 ) : NewsRemoteDataSource {
-    override suspend fun latestArticles(preferences: UserNewsPreferences): List<Article> {
+    override suspend fun latestArticles(
+        preferences: UserNewsPreferences,
+        deviceId: String,
+    ): List<Article> {
         val normalizedBase = baseUrl.trimEnd('/')
         if (normalizedBase.isBlank()) {
             return if (allowFakeFallback) fallback.latestArticles(preferences) else emptyList()
@@ -46,6 +49,9 @@ class KtorNewsRemoteDataSource(
                     )
                 }
                 parameter("language", preferences.language.languageTag)
+                if (deviceId.isNotBlank()) {
+                    parameter("deviceId", deviceId)
+                }
             }
             when (response.status.value) {
                 401 -> error(
@@ -59,10 +65,9 @@ class KtorNewsRemoteDataSource(
             }
             response.body<FeedResponseDto>().articles
                 .map { dto -> dto.asExternalModel() }
-                .sortedByDescending { article -> article.publishedAtEpochMillis }
         }.getOrElse { error ->
             if (allowFakeFallback) {
-                fallback.latestArticles(preferences)
+                fallback.latestArticles(preferences, deviceId)
             } else {
                 throw error
             }

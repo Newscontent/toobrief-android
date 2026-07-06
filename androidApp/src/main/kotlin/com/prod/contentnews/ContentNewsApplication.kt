@@ -9,8 +9,15 @@ import coil3.request.crossfade
 import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.prod.contentnews.core.network.createImageHttpClient
+import com.prod.contentnews.push.PushTokenRegistrar
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     lateinit var appContainer: AppContainer
         private set
 
@@ -21,6 +28,9 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
             FirebaseApp.initializeApp(this)
             FirebaseCrashlytics.getInstance()
                 .setCrashlyticsCollectionEnabled(!BuildConfig.DEBUG)
+            applicationScope.launch {
+                runCatching { PushTokenRegistrar.registerIfAvailable(this@ContentNewsApplication) }
+            }
         }
         appContainer = AppContainer.getInstance(this)
     }

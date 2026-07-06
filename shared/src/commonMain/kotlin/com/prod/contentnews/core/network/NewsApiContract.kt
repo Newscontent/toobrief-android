@@ -6,7 +6,10 @@ import kotlinx.serialization.Serializable
 import com.prod.contentnews.core.model.UserNewsPreferences
 
 interface NewsRemoteDataSource {
-    suspend fun latestArticles(preferences: UserNewsPreferences = UserNewsPreferences()): List<Article>
+    suspend fun latestArticles(
+        preferences: UserNewsPreferences = UserNewsPreferences(),
+        deviceId: String = "anonymous",
+    ): List<Article>
 }
 
 @Serializable

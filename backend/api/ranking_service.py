@@ -61,15 +61,38 @@ def sort_articles_for_feed(
     rows: list[ArticleRow],
     *,
     user_interest_by_category: dict[str, float] | None = None,
+    trending_by_cluster: dict[str, float] | None = None,
+    source_trust_by_id: dict[str, float] | None = None,
+    user_region: str = "",
 ) -> list[ArticleRow]:
     interests = user_interest_by_category or {}
+    trending = trending_by_cluster or {}
+    trust_map = source_trust_by_id or {}
     now = int(time.time() * 1000)
     scored: list[tuple[float, ArticleRow]] = []
     for row in rows:
         interest = interests.get(row.category, 0.0)
-        score = row.rank_score or compute_rank_score(
-            row, user_interest=interest, now_ms=now
+        trend = trending.get(row.cluster_id or "", 0.0)
+        trust = trust_map.get(row.source_id or "", 0.7)
+        location = location_match_score(row, user_region) if user_region else 0.0
+        score = compute_rank_score(
+            row,
+            user_interest=interest,
+            trending=trend,
+            location_match=location,
+            source_trust=trust,
+            now_ms=now,
         )
         scored.append((score, row))
     scored.sort(key=lambda item: (-item[0], -item[1].published_at_epoch_millis))
     return [row for _, row in scored]
+
+
+def location_match_score(article: ArticleRow, region: str) -> float:
+    if not region:
+        return 0.0
+    if article.region == region:
+        return 1.0
+    if article.region == "global":
+        return 0.35
+    return 0.0

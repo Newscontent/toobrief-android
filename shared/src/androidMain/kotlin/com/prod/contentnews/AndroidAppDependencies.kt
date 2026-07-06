@@ -18,6 +18,8 @@ import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.SearchArticlesUseCase
 import com.prod.contentnews.core.network.FakeNewsRemoteDataSource
+import com.prod.contentnews.core.device.DeviceIdProvider
+import com.prod.contentnews.core.network.KtorNewsAnalytics
 import com.prod.contentnews.core.network.KtorNewsRemoteDataSource
 import com.prod.contentnews.core.network.NewsRemoteDataSource
 
@@ -62,6 +64,16 @@ object AndroidDependencyGraph {
         useFakeRemote: Boolean,
         apiKey: String,
     ): AppDependencies {
+        val deviceIdProvider = DeviceIdProvider(appContext)
+        val newsAnalytics = if (useFakeRemote) {
+            NoOpNewsAnalytics
+        } else {
+            KtorNewsAnalytics(
+                baseUrl = apiBaseUrl,
+                apiKey = apiKey,
+                deviceIdProvider = { deviceIdProvider.deviceId() },
+            )
+        }
         val remoteDataSource: NewsRemoteDataSource = if (useFakeRemote) {
             FakeNewsRemoteDataSource()
         } else {
@@ -75,7 +87,10 @@ object AndroidDependencyGraph {
         val preferencesRepository = DataStoreUserPreferencesRepository(appContext)
         val articleRepository = RoomArticleRepository(
             articleDao = db.articleDao(),
-            remoteArticles = { preferences -> remoteDataSource.latestArticles(preferences) },
+            remoteArticles = { preferences, deviceId ->
+                remoteDataSource.latestArticles(preferences, deviceId)
+            },
+            deviceIdProvider = { deviceIdProvider.deviceId() },
         )
         val authRepository = createAuthRepository(appContext)
 
@@ -91,11 +106,12 @@ object AndroidDependencyGraph {
                 articleRepository = articleRepository,
                 preferencesRepository = preferencesRepository,
             ),
-            saveArticle = SaveArticleUseCase(articleRepository),
-            markArticleRead = MarkArticleReadUseCase(articleRepository),
+            saveArticle = SaveArticleUseCase(articleRepository, newsAnalytics),
+            markArticleRead = MarkArticleReadUseCase(articleRepository, newsAnalytics),
             refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
             preferencesRepository = preferencesRepository,
             authRepository = authRepository,
+            newsAnalytics = newsAnalytics,
         )
     }
 

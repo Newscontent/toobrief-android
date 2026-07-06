@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.map
 
 class RoomArticleRepository(
     private val articleDao: ArticleDao,
-    private val remoteArticles: suspend (UserNewsPreferences) -> List<Article>,
+    private val remoteArticles: suspend (UserNewsPreferences, String) -> List<Article>,
+    private val deviceIdProvider: suspend () -> String,
 ) : ArticleRepository {
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> =
         articleDao.feedArticles().map { entities ->
@@ -31,11 +32,14 @@ class RoomArticleRepository(
 
     override suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult {
         val existingIds = articleDao.getAllArticleIds().toSet()
-        val remote = remoteArticles(preferences)
+        val deviceId = deviceIdProvider()
+        val remote = remoteArticles(preferences, deviceId)
         val staleCutoff = kotlin.time.Clock.System.now().toEpochMilliseconds() - STALE_ARTICLE_MILLIS
         val newArticleCount = remote.count { article -> article.id !in existingIds }
         articleDao.syncFeedFromRemote(
-            remoteArticles = remote.map { article -> article.asEntity() },
+            remoteArticles = remote.mapIndexed { index, article ->
+                article.asEntity(feedRank = index)
+            },
             staleCutoffMillis = staleCutoff,
         )
         return FeedRefreshResult(

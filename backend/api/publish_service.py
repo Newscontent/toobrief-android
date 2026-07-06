@@ -9,7 +9,9 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ai_summary_service import enrich_article_metadata
+from ai_summary_service import enrich_article_metadata, enrich_article_tags_only
+from analytics_service import source_trust_scores, trending_by_cluster
+from breaking_news import maybe_notify_breaking_story
 from cluster_service import assign_cluster
 from dedup import canonicalize_url, is_duplicate_headline, normalize_headline
 from models import AdminActionRow, ArticleRow, RawArticleRow, now_ms
@@ -85,6 +87,9 @@ def publish_raw_articles(
             .all()
         ]
 
+        trust_map = source_trust_scores(session)
+        trend_map = trending_by_cluster(session)
+
         for raw in raw_rows:
             if is_duplicate_headline(raw.headline, existing_headlines):
                 raw.processed = True
@@ -124,13 +129,20 @@ def publish_raw_articles(
                     article.why_it_matters = why
                 quality = evaluate_article(article)
                 article.ai_confidence = confidence or quality.ai_confidence
+            elif article.license == "LicensedSummary":
+                confidence = enrich_article_tags_only(http, article)
+                article.ai_confidence = confidence or quality.ai_confidence
             else:
                 article.ai_confidence = quality.ai_confidence
 
+            trust = trust_map.get(article.source_id or "", 0.7)
+            trend = trend_map.get(article.cluster_id or "", 0.0)
+            article.rank_score = compute_rank_score(
+                article, source_trust=trust, trending=trend
+            )
             article.publish_status = (
                 "published" if quality.auto_publish else "pending_review"
             )
-            article.rank_score = compute_rank_score(article)
 
             existing = session.get(ArticleRow, article.id)
             if existing is None:
@@ -165,6 +177,8 @@ def publish_raw_articles(
                         recorded_at_epoch_millis=now_ms(),
                     )
                 )
+            elif article.publish_status == "published" and existing is None:
+                maybe_notify_breaking_story(session, article)
 
             existing_headlines.append(raw.headline)
             raw.processed = True

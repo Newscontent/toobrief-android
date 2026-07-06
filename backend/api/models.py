@@ -179,6 +179,20 @@ class NotificationRow(Base):
     created_at_epoch_millis = Column(BigInteger, nullable=False)
 
 
+class DeviceTokenRow(Base):
+    __tablename__ = "device_tokens"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    device_id = Column(String, nullable=False)
+    fcm_token = Column(String, nullable=False)
+    platform = Column(String, nullable=False, default="android")
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (
+        Index("ix_device_tokens_device_id", "device_id", unique=True),
+    )
+
+
 def create_session_factory(database_url: str):
     engine = create_engine(database_url, pool_pre_ping=True)
     Base.metadata.create_all(engine)

@@ -77,6 +77,7 @@ fun FeedRoute(
             observeTrustedFeed = dependencies.observeTrustedFeed,
             refreshNews = dependencies.refreshNews,
             saveArticle = dependencies.saveArticle,
+            newsAnalytics = dependencies.newsAnalytics,
         )
     }
     val articles by viewModel.feed.collectAsState()
@@ -197,7 +198,10 @@ fun FeedRoute(
                                         imageModel = article.heroImageModel(dependencies.apiBaseUrl),
                                         onOpen = { onOpenArticle(article.originalUrl) },
                                         onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
-                                        onShare = { uriHandler.openUri(article.originalUrl) },
+                                        onShare = {
+                                            viewModel.recordShare(article.id)
+                                            uriHandler.openUri(article.originalUrl)
+                                        },
                                         expandedLayout = expandedLayout,
                                         modifier = Modifier
                                             .fillMaxSize()

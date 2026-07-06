@@ -1,4 +1,12 @@
-from dataclasses import dataclass
+import json
+import logging
+import os
+from dataclasses import asdict, dataclass
+
+logger = logging.getLogger("trusted_news.ingest_status")
+
+REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
+INGEST_STATUS_KEY = "trusted_news:ingest_status"
 
 
 @dataclass
@@ -11,3 +19,61 @@ class IngestStatus:
 
 
 INGEST_STATUS = IngestStatus()
+
+_redis_client = None
+_redis_failed = False
+
+
+def _redis():
+    global _redis_client, _redis_failed
+    if _redis_failed:
+        return None
+    if _redis_client is not None:
+        return _redis_client
+    try:
+        import redis
+
+        _redis_client = redis.from_url(REDIS_URL, decode_responses=True, socket_timeout=2)
+        _redis_client.ping()
+        return _redis_client
+    except Exception as exc:
+        logger.warning("Ingest status Redis unavailable: %s", exc)
+        _redis_failed = True
+        return None
+
+
+def record_ingest_result(
+    *,
+    inserted: int,
+    feeds_ok: int,
+    feeds_failed: int,
+    error: str | None = None,
+    success_epoch_ms: int,
+) -> None:
+    INGEST_STATUS.last_success_epoch_ms = success_epoch_ms
+    INGEST_STATUS.last_inserted = inserted
+    INGEST_STATUS.last_feeds_ok = feeds_ok
+    INGEST_STATUS.last_feeds_failed = feeds_failed
+    INGEST_STATUS.last_error = error
+
+    client = _redis()
+    if client is None:
+        return
+    try:
+        client.set(INGEST_STATUS_KEY, json.dumps(asdict(INGEST_STATUS)))
+    except Exception:
+        pass
+
+
+def load_ingest_status() -> IngestStatus:
+    client = _redis()
+    if client is None:
+        return INGEST_STATUS
+    try:
+        raw = client.get(INGEST_STATUS_KEY)
+        if not raw:
+            return INGEST_STATUS
+        data = json.loads(raw)
+        return IngestStatus(**data)
+    except Exception:
+        return INGEST_STATUS

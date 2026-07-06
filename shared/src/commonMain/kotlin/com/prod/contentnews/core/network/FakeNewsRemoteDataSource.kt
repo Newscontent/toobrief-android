@@ -5,7 +5,10 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.UserNewsPreferences
 
 class FakeNewsRemoteDataSource : NewsRemoteDataSource {
-    override suspend fun latestArticles(preferences: UserNewsPreferences): List<Article> {
+    override suspend fun latestArticles(
+        preferences: UserNewsPreferences,
+        deviceId: String,
+    ): List<Article> {
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         return sampleArticles
             .mapIndexed { index, dto ->
