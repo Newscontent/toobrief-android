@@ -30,6 +30,9 @@ services:
     build:
       context: .
       dockerfile: api/Dockerfile
+      args:
+        GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+        API_DASHBOARD_REF: ${API_DASHBOARD_REF:-main}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -83,6 +86,9 @@ services:
     build:
       context: .
       dockerfile: api/Dockerfile
+      args:
+        GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+        API_DASHBOARD_REF: ${API_DASHBOARD_REF:-main}
     restart: unless-stopped
     command: celery -A celery_app.celery_app worker --loglevel=info --concurrency=2 --pool=threads
     depends_on:
@@ -115,6 +121,9 @@ services:
     build:
       context: .
       dockerfile: api/Dockerfile
+      args:
+        GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+        API_DASHBOARD_REF: ${API_DASHBOARD_REF:-main}
     restart: unless-stopped
     command: celery -A celery_app.celery_app beat --loglevel=info
     depends_on:
