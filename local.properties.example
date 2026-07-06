@@ -1,0 +1,20 @@
+## Copy to local.properties (gitignored). Do not commit secrets.
+
+sdk.dir=/path/to/Android/Sdk
+
+# Optional — backend API key (must match backend API_KEY if set)
+# NEWS_API_KEY=
+
+# Optional — Google Sign-In without committing google-services.json.
+# From Firebase Console → Project settings → Your apps → Android app:
+#   FIREBASE_APP_ID = mobilesdk_app_id
+#   FIREBASE_API_KEY = current_key from google-services.json
+#   FIREBASE_PROJECT_ID = project_id
+# From Firebase Console → Authentication → Sign-in method → Google → Web SDK configuration:
+#   GOOGLE_WEB_CLIENT_ID = Web client ID (ends with .apps.googleusercontent.com)
+#
+# Also add your debug SHA-1 fingerprint in Firebase Console (Project settings → Your apps).
+# GOOGLE_WEB_CLIENT_ID=
+# FIREBASE_APP_ID=
+# FIREBASE_API_KEY=
+# FIREBASE_PROJECT_ID=

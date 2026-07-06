@@ -616,7 +616,6 @@ def get_feed_api_alias(
         device_id=deviceId,
     )
 
-
 @app.get("/api/v1/feed/local", response_model=FeedResponse)
 def get_local_feed(
     cursor: Optional[str] = None,

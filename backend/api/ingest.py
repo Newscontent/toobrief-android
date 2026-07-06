@@ -35,6 +35,13 @@ SUMMARY_ENRICH_BUDGET = 40
 SUMMARY_BACKFILL_LIMIT = 60
 OG_USER_AGENT = "TrustedNewsBot/1.0 (+https://cubicalrants.cloud)"
 IMG_SRC_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.IGNORECASE)
+VIDEO_SRC_RE = re.compile(
+    r"""<(?:video|source)[^>]+src=["']([^"']+)["']""", re.IGNORECASE
+)
+YOUTUBE_RE = re.compile(
+    r"(?:youtube\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{6,})",
+    re.IGNORECASE,
+)
 OG_IMAGE_RE = re.compile(
     r'<meta[^>]+(?:property=["\']og:image(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']'
     r'|content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url)?["\'])',
@@ -562,6 +569,7 @@ def _api_article(
         category=_category_from_text(category),
         reading_time_minutes=_reading_time_minutes(clean_summary or clean_title),
         image_url=_normalize_image_url(image_url or "", clean_url),
+        video_url=_normalize_media_url(video_url or "", clean_url),
         license="LicensedSummary",
         language=language or _language(),
         region=region or _country(),
@@ -865,6 +873,71 @@ def _first_img_in_html(html: str, base_url: Optional[str]) -> Optional[str]:
     return _normalize_image_url(match.group(1), base_url)
 
 
+def _normalize_media_url(url: str, base_url: Optional[str] = None) -> Optional[str]:
+    return _normalize_image_url(url, base_url)
+
+
+def _is_direct_video_url(url: str) -> bool:
+    lowered = url.lower().split("?", 1)[0]
+    return lowered.endswith((".mp4", ".webm", ".mov", ".m3u8")) or ".m3u8" in url.lower()
+
+
+def _youtube_watch_url(html: str) -> Optional[str]:
+    match = YOUTUBE_RE.search(html or "")
+    if not match:
+        return None
+    return f"https://www.youtube.com/watch?v={match.group(1)}"
+
+
+def _video_url(entry) -> tuple[Optional[str], Optional[str]]:
+    """Extract video URL and mime type from RSS entry."""
+    base_url = getattr(entry, "link", None)
+    if getattr(entry, "media_content", None):
+        for media in entry.media_content:
+            media_type = str(media.get("type") or media.get("medium") or "")
+            if media_type.startswith("video/") or media.get("medium") == "video":
+                url = _normalize_image_url(media.get("url", ""), base_url)
+                if url:
+                    return url, media_type if "/" in media_type else "video/mp4"
+    if getattr(entry, "enclosures", None):
+        for enclosure in entry.enclosures:
+            enc_type = enclosure.get("type", "")
+            if enc_type.startswith("video"):
+                url = _normalize_image_url(enclosure.get("href", ""), base_url)
+                if url:
+                    return url, enc_type or "video/mp4"
+    html_parts: list[str] = []
+    if getattr(entry, "content", None):
+        for part in entry.content:
+            html_parts.append(part.get("value", ""))
+    html_parts.extend(
+        [
+            getattr(entry, "summary", None) or "",
+            getattr(entry, "description", None) or "",
+        ]
+    )
+    for html in html_parts:
+        match = VIDEO_SRC_RE.search(html)
+        if match:
+            url = _normalize_media_url(match.group(1), base_url)
+            if url and _is_direct_video_url(url):
+                return url, "video/mp4"
+        youtube = _youtube_watch_url(html)
+        if youtube:
+            return youtube, "video/youtube"
+    return None, None
+
+
+def _apply_media_fields(article: ArticleRow, entry) -> None:
+    video_url, video_mime = _video_url(entry)
+    if video_url:
+        article.video_url = video_url
+        article.video_mime_type = video_mime
+        article.media_type = "video"
+        if not article.poster_url:
+            article.poster_url = article.image_url
+
+
 def _image_url(entry) -> Optional[str]:
     base_url = getattr(entry, "link", None)
     if getattr(entry, "media_content", None):
@@ -920,36 +993,6 @@ def _image_url(entry) -> Optional[str]:
         if url:
             return url
     return None
-
-
-def _video_url(entry) -> tuple[Optional[str], Optional[str]]:
-    """Extract video URL and mime type from RSS entry."""
-    base_url = getattr(entry, "link", None)
-    if getattr(entry, "media_content", None):
-        for media in entry.media_content:
-            media_type = str(media.get("type") or media.get("medium") or "")
-            if media_type.startswith("video/") or media.get("medium") == "video":
-                url = _normalize_image_url(media.get("url", ""), base_url)
-                if url:
-                    return url, media_type if "/" in media_type else "video/mp4"
-    if getattr(entry, "enclosures", None):
-        for enclosure in entry.enclosures:
-            enc_type = enclosure.get("type", "")
-            if enc_type.startswith("video"):
-                url = _normalize_image_url(enclosure.get("href", ""), base_url)
-                if url:
-                    return url, enc_type or "video/mp4"
-    return None, None
-
-
-def _apply_media_fields(article: ArticleRow, entry) -> None:
-    video_url, video_mime = _video_url(entry)
-    if video_url:
-        article.video_url = video_url
-        article.video_mime_type = video_mime
-        article.media_type = "video"
-        if not article.poster_url:
-            article.poster_url = article.image_url
 
 
 def _fetch_og_image(client: httpx.Client, page_url: str) -> Optional[str]:
@@ -1122,7 +1165,6 @@ def ingest_all_feeds(session: Session) -> int:
     sync_sources_from_config(session)
     client = httpx.Client(timeout=30.0, follow_redirects=True)
     published = 0
-    inserted = 0
     feeds_ok = 0
     feeds_failed = 0
     deduped: dict[str, ArticleRow] = {}

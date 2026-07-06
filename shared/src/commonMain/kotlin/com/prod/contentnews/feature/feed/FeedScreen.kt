@@ -90,7 +90,7 @@ fun FeedRoute(
     val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(Unit) {
-        viewModel.refreshIfStale()
+        viewModel.refresh()
     }
 
     LaunchedEffect(refreshMessage) {
@@ -477,7 +477,7 @@ private fun ArticleHeroImage(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "News",
+                text = if (article.mediaType == "video") "Video" else "News",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
                     color = FeedCardInk,
