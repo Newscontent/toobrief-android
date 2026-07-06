@@ -7,6 +7,11 @@ api.cubicalrants.cloud {
 	reverse_proxy api:8000
 }
 
+admin.cubicalrants.cloud {
+	encode gzip
+	reverse_proxy api:8000
+}
+
 # Optional: health on root subdomain path during setup
 cubicalrants.cloud {
 	encode gzip

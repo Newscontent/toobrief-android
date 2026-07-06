@@ -1,0 +1,349 @@
+"""Admin dashboard API routes."""
+
+from collections import defaultdict
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel
+from sqlalchemy import desc, func
+
+from admin_auth import (
+    authenticate,
+    clear_session_cookie,
+    create_session_token,
+    require_admin,
+    set_session_cookie,
+)
+from admin_service import (
+    get_analytics,
+    get_dashboard_stats,
+    get_ingest_details,
+    list_articles,
+    list_notifications,
+    list_sources,
+    update_source,
+)
+from feed_cache import invalidate_feed_cache
+from models import AdminActionRow, ArticleRow, now_ms
+
+router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
+
+
+class AdminLoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class AdminArticleAction(BaseModel):
+    note: str = ""
+
+
+class AdminNotificationRequest(BaseModel):
+    title: str
+    body: str
+    articleId: Optional[str] = None
+    topic: str = "breaking"
+
+
+class PendingArticleDto(BaseModel):
+    id: str
+    headline: str
+    summary: str
+    publisherName: str
+    category: str
+    publishedAtEpochMillis: int
+    publishStatus: str
+    reasons: list[str] = []
+
+
+class PendingArticlesResponse(BaseModel):
+    articles: list[PendingArticleDto]
+    total: int
+
+
+class SourcePatchRequest(BaseModel):
+    enabled: Optional[bool] = None
+    trustScore: Optional[float] = None
+
+
+def _get_session_factory(request: Request):
+    return request.app.state.session_factory
+
+
+@router.post("/login")
+def admin_login(body: AdminLoginRequest, response: Response):
+    if not authenticate(body.username, body.password):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    token = create_session_token(body.username)
+    set_session_cookie(response, token)
+    return {"accepted": True, "username": body.username}
+
+
+@router.post("/logout")
+def admin_logout(response: Response, _: str = Depends(require_admin)):
+    clear_session_cookie(response)
+    return {"accepted": True}
+
+
+@router.get("/me")
+def admin_me(actor: str = Depends(require_admin)):
+    return {"username": actor, "role": "admin"}
+
+
+@router.get("/dashboard")
+def admin_dashboard(
+    request: Request,
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return get_dashboard_stats(session)
+
+
+@router.get("/articles")
+def admin_list_articles(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    pageSize: int = Query(default=30, ge=1, le=100),
+    publishStatus: str = Query(default=""),
+    category: str = Query(default=""),
+    search: str = Query(default=""),
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return list_articles(
+            session,
+            page=page,
+            page_size=pageSize,
+            publish_status=publishStatus,
+            category=category,
+            search=search,
+        )
+
+
+@router.get("/articles/pending", response_model=PendingArticlesResponse)
+def admin_pending_articles(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=200),
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        rows = (
+            session.query(ArticleRow)
+            .filter(ArticleRow.publish_status == "pending_review")
+            .order_by(desc(ArticleRow.published_at_epoch_millis))
+            .limit(limit)
+            .all()
+        )
+        article_ids = [row.id for row in rows]
+        actions = (
+            session.query(AdminActionRow)
+            .filter(AdminActionRow.article_id.in_(article_ids))
+            .filter(AdminActionRow.action == "queued_review")
+            .order_by(desc(AdminActionRow.recorded_at_epoch_millis))
+            .all()
+            if article_ids
+            else []
+        )
+        reasons_by_article: dict[str, list[str]] = defaultdict(list)
+        for action in actions:
+            if action.note:
+                reasons_by_article[action.article_id].extend(action.note.split(","))
+
+        articles = [
+            PendingArticleDto(
+                id=row.id,
+                headline=row.headline,
+                summary=row.summary,
+                publisherName=row.publisher_name,
+                category=row.category,
+                publishedAtEpochMillis=row.published_at_epoch_millis,
+                publishStatus=row.publish_status,
+                reasons=reasons_by_article.get(row.id, []),
+            )
+            for row in rows
+        ]
+        total = (
+            session.query(func.count(ArticleRow.id))
+            .filter(ArticleRow.publish_status == "pending_review")
+            .scalar()
+            or 0
+        )
+        return PendingArticlesResponse(articles=articles, total=total)
+
+
+@router.get("/sources")
+def admin_sources(request: Request, _: str = Depends(require_admin)):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return {"sources": list_sources(session)}
+
+
+@router.patch("/sources/{source_id}")
+def admin_patch_source(
+    source_id: str,
+    body: SourcePatchRequest,
+    request: Request,
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        try:
+            result = update_source(
+                session,
+                source_id,
+                enabled=body.enabled,
+                trust_score=body.trustScore,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+    invalidate_feed_cache()
+    return result
+
+
+@router.get("/ingest")
+def admin_ingest(request: Request, _: str = Depends(require_admin)):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return get_ingest_details(session)
+
+
+@router.post("/ingest/run")
+def admin_run_ingest(_: str = Depends(require_admin)):
+    from celery_app import celery_app
+
+    task = celery_app.send_task("tasks.run_ingest")
+    return {"accepted": True, "taskId": task.id}
+
+
+@router.get("/analytics")
+def admin_analytics(request: Request, _: str = Depends(require_admin)):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return get_analytics(session)
+
+
+@router.get("/notifications")
+def admin_notifications(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=200),
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return {"notifications": list_notifications(session, limit=limit)}
+
+
+def _admin_update_article(
+    request: Request,
+    article_id: str,
+    *,
+    action: str,
+    publish_status: Optional[str] = None,
+    editor_boost: Optional[float] = None,
+    actor: str,
+    note: str = "",
+) -> dict:
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        row = session.get(ArticleRow, article_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Article not found")
+        if publish_status is not None:
+            row.publish_status = publish_status
+        if editor_boost is not None:
+            row.editor_boost = editor_boost
+        session.add(
+            AdminActionRow(
+                article_id=article_id,
+                action=action,
+                actor=actor,
+                note=note,
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+    invalidate_feed_cache()
+    return {"accepted": True, "articleId": article_id, "action": action}
+
+
+@router.post("/articles/{article_id}/approve")
+def admin_approve_article(
+    article_id: str,
+    body: AdminArticleAction,
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    return _admin_update_article(
+        request,
+        article_id,
+        action="approve",
+        publish_status="published",
+        actor=actor,
+        note=body.note,
+    )
+
+
+@router.post("/articles/{article_id}/reject")
+def admin_reject_article(
+    article_id: str,
+    body: AdminArticleAction,
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    return _admin_update_article(
+        request,
+        article_id,
+        action="reject",
+        publish_status="rejected",
+        actor=actor,
+        note=body.note,
+    )
+
+
+@router.post("/articles/{article_id}/boost")
+def admin_boost_article(
+    article_id: str,
+    body: AdminArticleAction,
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    return _admin_update_article(
+        request,
+        article_id,
+        action="boost",
+        editor_boost=5.0,
+        actor=actor,
+        note=body.note,
+    )
+
+
+@router.post("/notifications/send")
+def admin_send_notification(
+    body: AdminNotificationRequest,
+    request: Request,
+    _: str = Depends(require_admin),
+):
+    from notification_service import queue_notification, send_fcm_to_topic
+
+    SessionLocal = _get_session_factory(request)
+    sent = False
+    with SessionLocal() as session:
+        row = queue_notification(
+            session,
+            title=body.title,
+            body=body.body,
+            article_id=body.articleId,
+        )
+        sent = send_fcm_to_topic(
+            body.topic,
+            body.title,
+            body.body,
+            {"articleId": body.articleId or ""},
+        )
+        if sent:
+            row.sent = True
+            session.commit()
+    return {"accepted": True, "sent": sent}

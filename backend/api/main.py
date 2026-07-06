@@ -3,16 +3,20 @@ import os
 import threading
 import time
 from collections import defaultdict, deque
+from pathlib import Path
 from typing import Optional
 
 import httpx
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import desc, func, or_, text
 from starlette.middleware.base import BaseHTTPMiddleware
+
+from admin_routes import router as admin_router
 
 from ingest import (
     OG_USER_AGENT,
@@ -26,7 +30,6 @@ from analytics_service import (
 )
 from ingest_status import load_ingest_status
 from models import (
-    AdminActionRow,
     ArticleRow,
     DeviceTokenRow,
     UserEventRow,
@@ -68,6 +71,7 @@ FEED_MAX_ARTICLES_PER_PUBLISHER = max(
 SessionLocal = create_session_factory(DATABASE_URL)
 
 app = FastAPI(title="Trusted News API", version="1.0.0")
+app.state.session_factory = SessionLocal
 
 _rate_buckets: dict[str, list[float]] = defaultdict(list)
 
@@ -75,6 +79,8 @@ _rate_buckets: dict[str, list[float]] = defaultdict(list)
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if request.url.path == "/health":
+            return await call_next(request)
+        if request.url.path.startswith("/api/v1/admin/login"):
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "unknown"
@@ -114,9 +120,12 @@ app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS if ALLOWED_ORIGINS != ["*"] else ["*"],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["*"],
+    allow_credentials=True,
 )
+
+app.include_router(admin_router)
 
 
 class ArticleDto(BaseModel):
@@ -171,37 +180,13 @@ class EventResponse(BaseModel):
     serverTimeEpochMillis: int
 
 
-class AdminArticleAction(BaseModel):
-    note: str = ""
-
-
-class AdminNotificationRequest(BaseModel):
-    title: str
-    body: str
-    articleId: Optional[str] = None
-    topic: str = "breaking"
-
-
 class DeviceRegisterRequest(BaseModel):
     deviceId: str
     fcmToken: str
     platform: str = "android"
 
 
-class PendingArticleDto(BaseModel):
-    id: str
-    headline: str
-    summary: str
-    publisherName: str
-    category: str
-    publishedAtEpochMillis: int
-    publishStatus: str
-    reasons: list[str] = []
-
-
-class PendingArticlesResponse(BaseModel):
-    articles: list[PendingArticleDto]
-    total: int
+ADMIN_STATIC_DIR = Path(__file__).parent / "static" / "admin"
 
 
 def _row_to_dto(row: ArticleRow) -> ArticleDto:
@@ -326,12 +311,16 @@ def require_api_key(request: Request) -> None:
     _verify_api_key(request)
 
 
-def require_admin_key(request: Request) -> None:
-    if not ADMIN_API_KEY:
-        return
-    provided = request.headers.get("X-API-Key", "").strip()
-    if provided != ADMIN_API_KEY:
-        raise HTTPException(status_code=401, detail="Invalid or missing admin API key")
+if ADMIN_STATIC_DIR.is_dir():
+    app.mount("/admin/assets", StaticFiles(directory=ADMIN_STATIC_DIR / "assets"), name="admin-assets")
+
+    @app.get("/admin")
+    @app.get("/admin/{path:path}")
+    def admin_spa(path: str = ""):
+        index = ADMIN_STATIC_DIR / "index.html"
+        if index.is_file():
+            return FileResponse(index)
+        raise HTTPException(status_code=404, detail="Admin UI not built")
 
 
 @app.on_event("startup")
@@ -810,158 +799,6 @@ def record_bookmark(payload: EventRequest, _: None = Depends(require_api_key)):
 @app.post("/api/v1/events/hide", response_model=EventResponse)
 def record_hide(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("hide", payload)
-
-
-def _admin_update_article(
-    article_id: str,
-    *,
-    action: str,
-    publish_status: Optional[str] = None,
-    editor_boost: Optional[float] = None,
-    actor: str = "admin",
-    note: str = "",
-) -> dict:
-    with SessionLocal() as session:
-        row = session.get(ArticleRow, article_id)
-        if row is None:
-            raise HTTPException(status_code=404, detail="Article not found")
-        if publish_status is not None:
-            row.publish_status = publish_status
-        if editor_boost is not None:
-            row.editor_boost = editor_boost
-        session.add(
-            AdminActionRow(
-                article_id=article_id,
-                action=action,
-                actor=actor,
-                note=note,
-                recorded_at_epoch_millis=now_ms(),
-            )
-        )
-        session.commit()
-    from feed_cache import invalidate_feed_cache
-
-    invalidate_feed_cache()
-    return {"accepted": True, "articleId": article_id, "action": action}
-
-
-@app.post("/api/v1/admin/articles/{article_id}/approve")
-def admin_approve_article(
-    article_id: str,
-    body: AdminArticleAction,
-    _: None = Depends(require_admin_key),
-):
-    return _admin_update_article(
-        article_id,
-        action="approve",
-        publish_status="published",
-        note=body.note,
-    )
-
-
-@app.post("/api/v1/admin/articles/{article_id}/reject")
-def admin_reject_article(
-    article_id: str,
-    body: AdminArticleAction,
-    _: None = Depends(require_admin_key),
-):
-    return _admin_update_article(
-        article_id,
-        action="reject",
-        publish_status="rejected",
-        note=body.note,
-    )
-
-
-@app.post("/api/v1/admin/articles/{article_id}/boost")
-def admin_boost_article(
-    article_id: str,
-    body: AdminArticleAction,
-    _: None = Depends(require_admin_key),
-):
-    return _admin_update_article(
-        article_id,
-        action="boost",
-        editor_boost=5.0,
-        note=body.note,
-    )
-
-
-@app.post("/api/v1/admin/notifications/send")
-def admin_send_notification(
-    body: AdminNotificationRequest,
-    _: None = Depends(require_admin_key),
-):
-    from notification_service import queue_notification, send_fcm_to_topic
-
-    sent = False
-    with SessionLocal() as session:
-        row = queue_notification(
-            session,
-            title=body.title,
-            body=body.body,
-            article_id=body.articleId,
-        )
-        sent = send_fcm_to_topic(
-            body.topic,
-            body.title,
-            body.body,
-            {"articleId": body.articleId or ""},
-        )
-        if sent:
-            row.sent = True
-            session.commit()
-    return {"accepted": True, "sent": sent}
-
-
-@app.get("/api/v1/admin/articles/pending", response_model=PendingArticlesResponse)
-def admin_pending_articles(
-    limit: int = Query(default=50, ge=1, le=200),
-    _: None = Depends(require_admin_key),
-):
-    with SessionLocal() as session:
-        rows = (
-            session.query(ArticleRow)
-            .filter(ArticleRow.publish_status == "pending_review")
-            .order_by(desc(ArticleRow.published_at_epoch_millis))
-            .limit(limit)
-            .all()
-        )
-        article_ids = [row.id for row in rows]
-        actions = (
-            session.query(AdminActionRow)
-            .filter(AdminActionRow.article_id.in_(article_ids))
-            .filter(AdminActionRow.action == "queued_review")
-            .order_by(desc(AdminActionRow.recorded_at_epoch_millis))
-            .all()
-            if article_ids
-            else []
-        )
-        reasons_by_article: dict[str, list[str]] = defaultdict(list)
-        for action in actions:
-            if action.note:
-                reasons_by_article[action.article_id].extend(action.note.split(","))
-
-        articles = [
-            PendingArticleDto(
-                id=row.id,
-                headline=row.headline,
-                summary=row.summary,
-                publisherName=row.publisher_name,
-                category=row.category,
-                publishedAtEpochMillis=row.published_at_epoch_millis,
-                publishStatus=row.publish_status,
-                reasons=reasons_by_article.get(row.id, []),
-            )
-            for row in rows
-        ]
-        total = (
-            session.query(func.count(ArticleRow.id))
-            .filter(ArticleRow.publish_status == "pending_review")
-            .scalar()
-            or 0
-        )
-        return PendingArticlesResponse(articles=articles, total=total)
 
 
 @app.post("/api/v1/devices/register")

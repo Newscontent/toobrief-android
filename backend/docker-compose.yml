@@ -27,7 +27,9 @@ services:
       retries: 5
 
   api:
-    build: ./api
+    build:
+      context: .
+      dockerfile: api/Dockerfile
     restart: unless-stopped
     depends_on:
       postgres:
@@ -46,6 +48,11 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       API_KEY: ${API_KEY:-}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:-}
+      ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-12}
+      ADMIN_COOKIE_SECURE: ${ADMIN_COOKIE_SECURE:-true}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ENABLED_NEWS_PROVIDERS: ${ENABLED_NEWS_PROVIDERS:-rss}
@@ -73,7 +80,9 @@ services:
       start_period: 40s
 
   worker:
-    build: ./api
+    build:
+      context: .
+      dockerfile: api/Dockerfile
     restart: unless-stopped
     command: celery -A celery_app.celery_app worker --loglevel=info --concurrency=2 --pool=threads
     depends_on:
@@ -103,7 +112,9 @@ services:
       NVIDIA_AI_MODEL: ${NVIDIA_AI_MODEL:-z-ai/glm-5.2}
 
   beat:
-    build: ./api
+    build:
+      context: .
+      dockerfile: api/Dockerfile
     restart: unless-stopped
     command: celery -A celery_app.celery_app beat --loglevel=info
     depends_on:
