@@ -17,6 +17,21 @@ class FakeNewsRemoteDataSource : NewsRemoteDataSource {
             }
             .sortedByDescending { article -> article.publishedAtEpochMillis }
     }
+
+    override suspend fun searchArticles(
+        query: String,
+        preferences: UserNewsPreferences,
+        deviceId: String,
+    ): List<Article> {
+        val needle = query.trim().lowercase()
+        if (needle.isBlank()) return emptyList()
+        return latestArticles(preferences, deviceId).filter { article ->
+            val haystack =
+                "${article.headline} ${article.summary} ${article.category.displayName} ${article.publisher.name}"
+                    .lowercase()
+            haystack.contains(needle)
+        }
+    }
 }
 
 private const val ONE_HOUR_MILLIS = 60L * 60L * 1_000L

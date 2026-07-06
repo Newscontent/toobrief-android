@@ -658,7 +658,10 @@ def _search_articles(
         try:
             rows = fts_query.all()
         except Exception:
+            rows = []
+        if not rows:
             like_needle = f"%{needle}%"
+            category_needle = f"%{needle.replace(' ', '')}%"
             rows = (
                 session.query(ArticleRow)
                 .filter(ArticleRow.publish_status == "published")
@@ -667,9 +670,10 @@ def _search_articles(
                         ArticleRow.headline.ilike(like_needle),
                         ArticleRow.summary.ilike(like_needle),
                         ArticleRow.publisher_name.ilike(like_needle),
+                        ArticleRow.category.ilike(category_needle),
                     )
                 )
-                .order_by(desc(ArticleRow.published_at_epoch_millis))
+                .order_by(desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis))
                 .all()
             )
         if language:

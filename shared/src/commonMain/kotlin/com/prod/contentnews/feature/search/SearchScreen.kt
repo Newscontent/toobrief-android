@@ -118,7 +118,11 @@ fun SearchRoute(
         item {
             SectionHeader(
                 title = if (query.isBlank()) "Latest for you" else "Results for \"$query\"",
-                subtitle = if (query.isBlank()) "Fresh stories already cached on this device." else "Matching stories from your trusted cache.",
+                subtitle = if (query.isBlank()) {
+                    "Fresh stories already cached on this device."
+                } else {
+                    "Searching trusted news on the server."
+                },
             )
         }
         items(results.take(24), key = { article -> article.id }) { article ->
@@ -392,7 +396,7 @@ private fun EmptyDiscoverState(query: String) {
             text = if (query.isBlank()) {
                 "Refresh the feed first, then Discover will show your latest trusted stories here."
             } else {
-                "No cached stories match \"$query\" yet. Try another topic or refresh the feed."
+                "No stories match \"$query\" right now. Try another topic or check your connection."
             },
             modifier = Modifier.padding(20.dp),
             style = MaterialTheme.typography.bodyLarge,

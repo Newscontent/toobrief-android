@@ -10,6 +10,12 @@ interface NewsRemoteDataSource {
         preferences: UserNewsPreferences = UserNewsPreferences(),
         deviceId: String = "anonymous",
     ): List<Article>
+
+    suspend fun searchArticles(
+        query: String,
+        preferences: UserNewsPreferences = UserNewsPreferences(),
+        deviceId: String = "anonymous",
+    ): List<Article>
 }
 
 @Serializable

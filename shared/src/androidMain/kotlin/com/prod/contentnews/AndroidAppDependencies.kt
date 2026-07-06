@@ -90,6 +90,9 @@ object AndroidDependencyGraph {
             remoteArticles = { preferences, deviceId ->
                 remoteDataSource.latestArticles(preferences, deviceId)
             },
+            remoteSearch = { query, preferences, deviceId ->
+                remoteDataSource.searchArticles(query, preferences, deviceId)
+            },
             deviceIdProvider = { deviceIdProvider.deviceId() },
         )
         val authRepository = createAuthRepository(appContext)
