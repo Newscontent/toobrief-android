@@ -1,0 +1,60 @@
+"""Firebase Cloud Messaging for breaking news (optional)."""
+
+import json
+import logging
+import os
+from typing import Optional
+
+import httpx
+
+from models import NotificationRow, now_ms
+
+logger = logging.getLogger("trusted_news.notifications")
+
+FCM_SERVER_KEY = os.getenv("FCM_SERVER_KEY", "").strip()
+FCM_ENABLED = bool(FCM_SERVER_KEY)
+
+
+def queue_notification(
+    session,
+    *,
+    title: str,
+    body: str,
+    article_id: Optional[str] = None,
+) -> NotificationRow:
+    row = NotificationRow(
+        title=title,
+        body=body,
+        article_id=article_id,
+        sent=False,
+        created_at_epoch_millis=now_ms(),
+    )
+    session.add(row)
+    session.commit()
+    return row
+
+
+def send_fcm_to_topic(topic: str, title: str, body: str, data: dict | None = None) -> bool:
+    if not FCM_ENABLED:
+        logger.info("FCM disabled; would notify topic=%s title=%s", topic, title)
+        return False
+    payload = {
+        "to": f"/topics/{topic}",
+        "notification": {"title": title, "body": body},
+        "data": data or {},
+    }
+    try:
+        response = httpx.post(
+            "https://fcm.googleapis.com/fcm/send",
+            headers={
+                "Authorization": f"key={FCM_SERVER_KEY}",
+                "Content-Type": "application/json",
+            },
+            content=json.dumps(payload),
+            timeout=15.0,
+        )
+        response.raise_for_status()
+        return True
+    except Exception as exc:
+        logger.warning("FCM send failed: %s", exc)
+        return False

@@ -13,7 +13,17 @@ import httpx
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
+from ingest_status import INGEST_STATUS
 from models import ArticleRow
+from api_usage import log_api_usage
+from dedup import canonicalize_url, is_duplicate_headline, normalize_headline
+from publish_service import publish_raw_articles, save_raw_article
+from source_service import (
+    get_api_key,
+    record_source_error,
+    record_source_success,
+    sync_sources_from_config,
+)
 from summarize import enrich_licensed_summary, is_weak_summary, to_sixty_words
 
 WORD_RE = re.compile(r"\w+")
@@ -453,9 +463,8 @@ def _language() -> str:
     return os.getenv("NEWS_PROVIDER_LANGUAGE", "en").strip().lower() or "en"
 
 
-def _provider_key(provider: ApiProvider) -> Optional[str]:
-    value = os.getenv(provider.env_key, "").strip()
-    return value or None
+def _provider_key(session: Session, provider: ApiProvider) -> Optional[str]:
+    return get_api_key(session, provider.name)
 
 
 def _provider_home_url(url: str) -> str:
@@ -770,11 +779,11 @@ PROVIDER_FETCHERS = {
 
 
 def _article_id(url: str) -> str:
-    return hashlib.sha256(url.encode("utf-8")).hexdigest()[:32]
+    return hashlib.sha256(canonicalize_url(url).encode("utf-8")).hexdigest()[:32]
 
 
 def _normalize_headline(headline: str) -> str:
-    return re.sub(r"\W+", " ", headline.lower()).strip()[:120]
+    return normalize_headline(headline)
 
 
 def _reading_time_minutes(text: str) -> int:
@@ -1067,9 +1076,8 @@ def backfill_weak_summaries(
 def ingest_all_feeds(session: Session) -> int:
     import logging
 
-    from ingest_status import INGEST_STATUS
-
     logger = logging.getLogger("trusted_news.ingest")
+    sync_sources_from_config(session)
     client = httpx.Client(timeout=30.0, follow_redirects=True)
     inserted = 0
     feeds_ok = 0
@@ -1086,7 +1094,7 @@ def ingest_all_feeds(session: Session) -> int:
         configured_api_providers = [
             name
             for name in api_provider_names
-            if API_PROVIDERS.get(name) and _provider_key(API_PROVIDERS[name])
+            if API_PROVIDERS.get(name) and _provider_key(session, API_PROVIDERS[name])
         ]
         per_api_article_limit = max(
             20,
@@ -1103,8 +1111,13 @@ def ingest_all_feeds(session: Session) -> int:
             per_api_article_limit,
         )
 
-        def collect_article(article: ArticleRow) -> None:
+        def collect_article(article: ArticleRow, *, source_id: str) -> None:
             nonlocal og_fetches_remaining, summary_enrich_remaining
+            article.source_id = source_id
+            if is_duplicate_headline(
+                article.headline, [row.headline for row in deduped.values()]
+            ):
+                return
             if (
                 not article.image_url
                 and article.license == "LicensedSummary"
@@ -1142,13 +1155,40 @@ def ingest_all_feeds(session: Session) -> int:
 
         if "rss" in enabled:
             for source in FEED_SOURCES:
+                source_id = f"rss:{source.publisher_id}"
+                started = time.time()
                 try:
                     response = client.get(source.url)
                     response.raise_for_status()
                     parsed = feedparser.parse(response.content)
                     feeds_ok += 1
+                    entry_count = 0
+                    for entry in parsed.entries[:rss_entry_limit]:
+                        article = _entry_to_article(source, entry)
+                        if article is not None:
+                            collect_article(article, source_id=source_id)
+                            entry_count += 1
+                    latency = int((time.time() - started) * 1000)
+                    log_api_usage(
+                        session,
+                        source_id=source_id,
+                        provider="rss",
+                        articles_fetched=entry_count,
+                        latency_ms=latency,
+                    )
+                    record_source_success(session, source_id, entry_count)
                 except Exception as exc:
                     feeds_failed += 1
+                    latency = int((time.time() - started) * 1000)
+                    log_api_usage(
+                        session,
+                        source_id=source_id,
+                        provider="rss",
+                        success=False,
+                        error_message=str(exc),
+                        latency_ms=latency,
+                    )
+                    record_source_error(session, source_id)
                     logger.warning(
                         "Feed failed %s (%s): %s",
                         source.publisher_name,
@@ -1157,19 +1197,15 @@ def ingest_all_feeds(session: Session) -> int:
                     )
                     continue
 
-                for entry in parsed.entries[:rss_entry_limit]:
-                    article = _entry_to_article(source, entry)
-                    if article is not None:
-                        collect_article(article)
-
         for provider_name in sorted(enabled - {"rss"}):
             provider = API_PROVIDERS.get(provider_name)
             fetcher = PROVIDER_FETCHERS.get(provider_name)
+            source_id = f"api:{provider_name}"
             if provider is None or fetcher is None:
                 feeds_failed += 1
                 logger.warning("Unknown news provider configured: %s", provider_name)
                 continue
-            api_key = _provider_key(provider)
+            api_key = _provider_key(session, provider)
             if not api_key:
                 feeds_failed += 1
                 logger.warning(
@@ -1178,12 +1214,22 @@ def ingest_all_feeds(session: Session) -> int:
                     provider.env_key,
                 )
                 continue
+            started = time.time()
             try:
                 provider_articles = fetcher(
                     client, api_key, per_api_article_limit, provider_request_limit
                 )
                 for article in provider_articles:
-                    collect_article(article)
+                    collect_article(article, source_id=source_id)
+                latency = int((time.time() - started) * 1000)
+                log_api_usage(
+                    session,
+                    source_id=source_id,
+                    provider=provider_name,
+                    articles_fetched=len(provider_articles),
+                    latency_ms=latency,
+                )
+                record_source_success(session, source_id, len(provider_articles))
                 feeds_ok += 1
                 logger.info(
                     "Provider %s returned %s articles",
@@ -1192,37 +1238,33 @@ def ingest_all_feeds(session: Session) -> int:
                 )
             except Exception as exc:
                 feeds_failed += 1
+                latency = int((time.time() - started) * 1000)
+                log_api_usage(
+                    session,
+                    source_id=source_id,
+                    provider=provider_name,
+                    success=False,
+                    error_message=str(exc),
+                    latency_ms=latency,
+                )
+                record_source_error(session, source_id)
                 logger.warning("Provider %s failed: %s", provider.label, exc)
 
         for article in deduped.values():
-            existing = session.get(ArticleRow, article.id)
-            if existing is None:
-                session.add(article)
-                inserted += 1
-            else:
-                existing.headline = article.headline
-                if article.license == "MetadataOnly":
-                    existing.summary = ""
-                else:
-                    existing.summary = article.summary
-                existing.published_at_epoch_millis = article.published_at_epoch_millis
-                if article.image_url:
-                    existing.image_url = article.image_url
-                elif (
-                    existing.image_url is None
-                    and article.license == "LicensedSummary"
-                    and og_fetches_remaining > 0
-                ):
-                    og_url = _fetch_og_image(client, article.original_url)
-                    og_fetches_remaining -= 1
-                    if og_url:
-                        existing.image_url = og_url
-                existing.category = article.category
-                existing.license = article.license
-                existing.language = article.language
-                existing.region = article.region
-
+            source_id = article.source_id or f"rss:{article.publisher_id}"
+            provider = (
+                "rss"
+                if source_id.startswith("rss:")
+                else source_id.split(":", 1)[1]
+            )
+            save_raw_article(
+                session,
+                article,
+                source_id=source_id,
+                provider=provider,
+            )
         session.commit()
+        inserted = publish_raw_articles(session, client)
         backfill_missing_images(session, client)
         backfill_weak_summaries(session, client)
         _prune_stale_articles(session)

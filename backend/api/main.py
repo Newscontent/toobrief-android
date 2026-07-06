@@ -20,7 +20,16 @@ from ingest import (
     resolve_article_image_url,
 )
 from ingest_status import INGEST_STATUS
-from models import ArticleRow, create_session_factory
+from models import (
+    AdminActionRow,
+    ArticleRow,
+    UserEventRow,
+    create_session_factory,
+    now_ms,
+)
+from feed_cache import cache_key, get_cached, set_cached
+from ranking_service import sort_articles_for_feed
+from source_service import sync_sources_from_config
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 logging.basicConfig(
@@ -34,6 +43,12 @@ DATABASE_URL = os.getenv(
     "postgresql://news:news@postgres:5432/trusted_news",
 )
 API_KEY = os.getenv("API_KEY", "").strip()
+ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", API_KEY).strip()
+USE_CELERY_INGEST = os.getenv("USE_CELERY_INGEST", "true").lower() in {
+    "1",
+    "true",
+    "yes",
+}
 ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv("ALLOWED_ORIGINS", "*").split(",")
@@ -139,6 +154,28 @@ class UserStateSyncResponse(BaseModel):
     serverTimeEpochMillis: int
 
 
+class EventRequest(BaseModel):
+    articleId: str
+    deviceId: str = "anonymous"
+    metadata: dict = {}
+
+
+class EventResponse(BaseModel):
+    accepted: bool
+    serverTimeEpochMillis: int
+
+
+class AdminArticleAction(BaseModel):
+    note: str = ""
+
+
+class AdminNotificationRequest(BaseModel):
+    title: str
+    body: str
+    articleId: Optional[str] = None
+    topic: str = "breaking"
+
+
 def _row_to_dto(row: ArticleRow) -> ArticleDto:
     return ArticleDto(
         id=row.id,
@@ -159,16 +196,16 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
 
 
 def _apply_filters(
-    query,
+    query_or_rows,
     hidden_categories: set[str],
     blocked_publishers: set[str],
     blocked_keywords: set[str],
 ):
+    rows = query_or_rows.all() if hasattr(query_or_rows, "all") else list(query_or_rows)
     if hidden_categories:
-        query = query.filter(~ArticleRow.category.in_(hidden_categories))
+        rows = [row for row in rows if row.category not in hidden_categories]
     if blocked_publishers:
-        query = query.filter(~ArticleRow.publisher_id.in_(blocked_publishers))
-    rows = query.all()
+        rows = [row for row in rows if row.publisher_id not in blocked_publishers]
     if not blocked_keywords:
         return rows
     filtered = []
@@ -261,35 +298,48 @@ def require_api_key(request: Request) -> None:
     _verify_api_key(request)
 
 
+def require_admin_key(request: Request) -> None:
+    if not ADMIN_API_KEY:
+        return
+    provided = request.headers.get("X-API-Key", "").strip()
+    if provided != ADMIN_API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid or missing admin API key")
+
+
 @app.on_event("startup")
 def startup() -> None:
     logger.info("Starting Trusted News API")
+    with SessionLocal() as session:
+        sync_sources_from_config(session)
 
-    scheduler = BackgroundScheduler()
-    scheduler.add_job(
-        lambda: _scheduled_ingest(),
-        "interval",
-        minutes=int(os.getenv("INGEST_INTERVAL_MINUTES", "10")),
-        id="rss_ingest",
-        replace_existing=True,
-    )
-    scheduler.start()
-    app.state.scheduler = scheduler
-    logger.info("Background ingest scheduler started")
+    if USE_CELERY_INGEST:
+        logger.info("Ingest delegated to Celery (USE_CELERY_INGEST=true)")
+    else:
+        scheduler = BackgroundScheduler()
+        scheduler.add_job(
+            lambda: _scheduled_ingest(),
+            "interval",
+            minutes=int(os.getenv("INGEST_INTERVAL_MINUTES", "10")),
+            id="rss_ingest",
+            replace_existing=True,
+        )
+        scheduler.start()
+        app.state.scheduler = scheduler
+        logger.info("Background ingest scheduler started")
 
-    def run_initial_ingest() -> None:
-        try:
-            with SessionLocal() as session:
-                ingest_all_feeds(session)
-        except Exception:
-            logger.exception("Initial background ingest failed")
+        def run_initial_ingest() -> None:
+            try:
+                with SessionLocal() as session:
+                    ingest_all_feeds(session)
+            except Exception:
+                logger.exception("Initial background ingest failed")
 
-    threading.Thread(
-        target=run_initial_ingest,
-        name="initial-ingest",
-        daemon=True,
-    ).start()
-    logger.info("Initial ingest running in background")
+        threading.Thread(
+            target=run_initial_ingest,
+            name="initial-ingest",
+            daemon=True,
+        ).start()
+        logger.info("Initial ingest running in background")
 
 
 def _scheduled_ingest() -> None:
@@ -341,6 +391,73 @@ def health():
     return JSONResponse(status_code=200 if db_ok else 503, content=body)
 
 
+def _build_feed_response(
+    *,
+    cursor: Optional[str],
+    page_size: int,
+    hidden_categories: str,
+    blocked_publisher_ids: str,
+    blocked_keywords: str,
+    language: str,
+    region: str,
+    category: str,
+    local: bool,
+) -> FeedResponse:
+    cache_id = cache_key(
+        "feed",
+        cursor=cursor or "",
+        pageSize=str(page_size),
+        hiddenCategories=hidden_categories,
+        blockedPublisherIds=blocked_publisher_ids,
+        blockedKeywords=blocked_keywords,
+        language=language,
+        region=region,
+        category=category,
+        local=str(local),
+    )
+    cached = get_cached(cache_id)
+    if cached is not None:
+        return FeedResponse(**cached)
+
+    hidden = {value for value in hidden_categories.split(",") if value}
+    blocked_publishers = {value for value in blocked_publisher_ids.split(",") if value}
+    blocked_kw = {value for value in blocked_keywords.split(",") if value}
+
+    with SessionLocal() as session:
+        cutoff_ms = int((time.time() - 30 * 24 * 60 * 60) * 1000)
+        query = (
+            session.query(ArticleRow)
+            .filter(ArticleRow.published_at_epoch_millis >= cutoff_ms)
+            .filter(ArticleRow.publish_status == "published")
+        )
+        if language:
+            query = query.filter(ArticleRow.language == language)
+        if region or local:
+            target_region = region or "in"
+            query = query.filter(ArticleRow.region.in_([target_region, "global"]))
+        if category:
+            query = query.filter(ArticleRow.category == category)
+        rows = query.order_by(
+            desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis)
+        ).all()
+        rows = _apply_filters(rows, hidden, blocked_publishers, blocked_kw)
+        rows = sort_articles_for_feed(rows)
+        mixed_rows = _mix_publisher_diverse(
+            rows,
+            limit=len(rows),
+            max_per_publisher=FEED_MAX_ARTICLES_PER_PUBLISHER,
+        )
+        page, next_cursor = _paginate_rows(mixed_rows, cursor, page_size)
+
+        response = FeedResponse(
+            articles=[_row_to_dto(row) for row in page],
+            nextCursor=next_cursor,
+            generatedAtEpochMillis=int(time.time() * 1000),
+        )
+        set_cached(cache_id, response.model_dump())
+        return response
+
+
 @app.get("/v1/feed", response_model=FeedResponse)
 def get_feed(
     request: Request,
@@ -351,41 +468,100 @@ def get_feed(
     blockedKeywords: str = Query(default=""),
     language: str = Query(default=""),
     region: str = Query(default=""),
+    category: str = Query(default=""),
+    local: bool = Query(default=False),
     _: None = Depends(require_api_key),
 ):
-    hidden = {value for value in hiddenCategories.split(",") if value}
-    blocked_publishers = {value for value in blockedPublisherIds.split(",") if value}
-    blocked_keywords = {value for value in blockedKeywords.split(",") if value}
+    return _build_feed_response(
+        cursor=cursor,
+        page_size=pageSize,
+        hidden_categories=hiddenCategories,
+        blocked_publisher_ids=blockedPublisherIds,
+        blocked_keywords=blockedKeywords,
+        language=language,
+        region=region,
+        category=category,
+        local=local,
+    )
 
-    with SessionLocal() as session:
-        cutoff_ms = int((time.time() - 30 * 24 * 60 * 60) * 1000)
-        query = (
-            session.query(ArticleRow)
-            .filter(ArticleRow.published_at_epoch_millis >= cutoff_ms)
-            .order_by(desc(ArticleRow.published_at_epoch_millis))
-        )
-        if language:
-            query = query.filter(ArticleRow.language == language)
-        if region:
-            query = query.filter(ArticleRow.region.in_([region, "global"]))
-        rows = _apply_filters(query, hidden, blocked_publishers, blocked_keywords)
-        mixed_rows = _mix_publisher_diverse(
-            rows,
-            limit=len(rows),
-            max_per_publisher=FEED_MAX_ARTICLES_PER_PUBLISHER,
-        )
-        page, next_cursor = _paginate_rows(mixed_rows, cursor, pageSize)
 
-        return FeedResponse(
-            articles=[_row_to_dto(row) for row in page],
-            nextCursor=next_cursor,
-            generatedAtEpochMillis=int(time.time() * 1000),
-        )
+@app.get("/api/v1/feed", response_model=FeedResponse)
+def get_feed_api_alias(
+    cursor: Optional[str] = None,
+    pageSize: int = Query(default=30, ge=1, le=100),
+    hiddenCategories: str = Query(default=""),
+    blockedPublisherIds: str = Query(default=""),
+    blockedKeywords: str = Query(default=""),
+    language: str = Query(default=""),
+    region: str = Query(default=""),
+    category: str = Query(default=""),
+    local: bool = Query(default=False),
+    _: None = Depends(require_api_key),
+):
+    return _build_feed_response(
+        cursor=cursor,
+        page_size=pageSize,
+        hidden_categories=hiddenCategories,
+        blocked_publisher_ids=blockedPublisherIds,
+        blocked_keywords=blockedKeywords,
+        language=language,
+        region=region,
+        category=category,
+        local=local,
+    )
+
+
+@app.get("/api/v1/feed/local", response_model=FeedResponse)
+def get_local_feed(
+    cursor: Optional[str] = None,
+    pageSize: int = Query(default=30, ge=1, le=100),
+    hiddenCategories: str = Query(default=""),
+    blockedPublisherIds: str = Query(default=""),
+    blockedKeywords: str = Query(default=""),
+    language: str = Query(default=""),
+    region: str = Query(default="in"),
+    _: None = Depends(require_api_key),
+):
+    return _build_feed_response(
+        cursor=cursor,
+        page_size=pageSize,
+        hidden_categories=hiddenCategories,
+        blocked_publisher_ids=blockedPublisherIds,
+        blocked_keywords=blockedKeywords,
+        language=language,
+        region=region,
+        category="",
+        local=True,
+    )
+
+
+@app.get("/api/v1/feed/category/{category_name}", response_model=FeedResponse)
+def get_category_feed(
+    category_name: str,
+    cursor: Optional[str] = None,
+    pageSize: int = Query(default=30, ge=1, le=100),
+    hiddenCategories: str = Query(default=""),
+    blockedPublisherIds: str = Query(default=""),
+    blockedKeywords: str = Query(default=""),
+    language: str = Query(default=""),
+    region: str = Query(default=""),
+    _: None = Depends(require_api_key),
+):
+    return _build_feed_response(
+        cursor=cursor,
+        page_size=pageSize,
+        hidden_categories=hiddenCategories,
+        blocked_publisher_ids=blockedPublisherIds,
+        blocked_keywords=blockedKeywords,
+        language=language,
+        region=region,
+        category=category_name,
+        local=False,
+    )
 
 
 @app.get("/v1/search", response_model=FeedResponse)
 def search(
-    request: Request,
     q: str = Query(min_length=1),
     cursor: Optional[str] = None,
     pageSize: int = Query(default=30, ge=1, le=100),
@@ -395,34 +571,103 @@ def search(
     region: str = Query(default=""),
     _: None = Depends(require_api_key),
 ):
-    hidden = {value for value in hiddenCategories.split(",") if value}
-    blocked_publishers = {value for value in blockedPublisherIds.split(",") if value}
-    needle = f"%{q.strip()}%"
+    return _search_articles(
+        q=q,
+        cursor=cursor,
+        page_size=pageSize,
+        hidden_categories=hiddenCategories,
+        blocked_publisher_ids=blockedPublisherIds,
+        language=language,
+        region=region,
+    )
+
+
+def _search_articles(
+    *,
+    q: str,
+    cursor: Optional[str],
+    page_size: int,
+    hidden_categories: str,
+    blocked_publisher_ids: str,
+    language: str,
+    region: str,
+) -> FeedResponse:
+    hidden = {value for value in hidden_categories.split(",") if value}
+    blocked_publishers = {value for value in blocked_publisher_ids.split(",") if value}
+    needle = q.strip()
 
     with SessionLocal() as session:
-        query = (
+        fts_query = (
             session.query(ArticleRow)
+            .filter(ArticleRow.publish_status == "published")
             .filter(
-                or_(
-                    ArticleRow.headline.ilike(needle),
-                    ArticleRow.summary.ilike(needle),
-                    ArticleRow.publisher_name.ilike(needle),
-                )
+                text(
+                    "search_vector @@ plainto_tsquery('english', :query)"
+                ).bindparams(query=needle)
             )
-            .order_by(desc(ArticleRow.published_at_epoch_millis))
+            .order_by(desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis))
         )
+        try:
+            rows = fts_query.all()
+        except Exception:
+            like_needle = f"%{needle}%"
+            rows = (
+                session.query(ArticleRow)
+                .filter(ArticleRow.publish_status == "published")
+                .filter(
+                    or_(
+                        ArticleRow.headline.ilike(like_needle),
+                        ArticleRow.summary.ilike(like_needle),
+                        ArticleRow.publisher_name.ilike(like_needle),
+                    )
+                )
+                .order_by(desc(ArticleRow.published_at_epoch_millis))
+                .all()
+            )
         if language:
-            query = query.filter(ArticleRow.language == language)
+            rows = [row for row in rows if row.language == language]
         if region:
-            query = query.filter(ArticleRow.region.in_([region, "global"]))
-        rows = _apply_filters(query, hidden, blocked_publishers, set())
-        page, next_cursor = _paginate_rows(rows, cursor, pageSize)
+            rows = [row for row in rows if row.region in {region, "global"}]
+        rows = _apply_filters(rows, hidden, blocked_publishers, set())
+        rows = sort_articles_for_feed(rows)
+        page, next_cursor = _paginate_rows(rows, cursor, page_size)
 
         return FeedResponse(
             articles=[_row_to_dto(row) for row in page],
             nextCursor=next_cursor,
             generatedAtEpochMillis=int(time.time() * 1000),
         )
+
+
+@app.get("/api/v1/search", response_model=FeedResponse)
+def search_api_alias(
+    q: str = Query(min_length=1),
+    cursor: Optional[str] = None,
+    pageSize: int = Query(default=30, ge=1, le=100),
+    hiddenCategories: str = Query(default=""),
+    blockedPublisherIds: str = Query(default=""),
+    language: str = Query(default=""),
+    region: str = Query(default=""),
+    _: None = Depends(require_api_key),
+):
+    return _search_articles(
+        q=q,
+        cursor=cursor,
+        page_size=pageSize,
+        hidden_categories=hiddenCategories,
+        blocked_publisher_ids=blockedPublisherIds,
+        language=language,
+        region=region,
+    )
+
+
+@app.get("/api/v1/articles/{article_id}", response_model=ArticleDto)
+def get_article(article_id: str, _: None = Depends(require_api_key)):
+    with SessionLocal() as session:
+        row = session.get(ArticleRow, article_id)
+        if row is None or row.publish_status != "published":
+            raise HTTPException(status_code=404, detail="Article not found")
+        return _row_to_dto(row)
 
 
 @app.get("/v1/articles/{article_id}/image")
@@ -464,3 +709,140 @@ def sync_user_state(request: UserStateSyncRequest, _: None = Depends(require_api
         accepted=True,
         serverTimeEpochMillis=int(time.time() * 1000),
     )
+
+
+def _record_event(event_type: str, payload: EventRequest) -> EventResponse:
+    with SessionLocal() as session:
+        session.add(
+            UserEventRow(
+                device_id=payload.deviceId,
+                article_id=payload.articleId,
+                event_type=event_type,
+                metadata_json=str(payload.metadata),
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+    return EventResponse(accepted=True, serverTimeEpochMillis=now_ms())
+
+
+@app.post("/api/v1/events/view", response_model=EventResponse)
+def record_view(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("view", payload)
+
+
+@app.post("/api/v1/events/share", response_model=EventResponse)
+def record_share(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("share", payload)
+
+
+@app.post("/api/v1/events/bookmark", response_model=EventResponse)
+def record_bookmark(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("bookmark", payload)
+
+
+@app.post("/api/v1/events/hide", response_model=EventResponse)
+def record_hide(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("hide", payload)
+
+
+def _admin_update_article(
+    article_id: str,
+    *,
+    action: str,
+    publish_status: Optional[str] = None,
+    editor_boost: Optional[float] = None,
+    actor: str = "admin",
+    note: str = "",
+) -> dict:
+    with SessionLocal() as session:
+        row = session.get(ArticleRow, article_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Article not found")
+        if publish_status is not None:
+            row.publish_status = publish_status
+        if editor_boost is not None:
+            row.editor_boost = editor_boost
+        session.add(
+            AdminActionRow(
+                article_id=article_id,
+                action=action,
+                actor=actor,
+                note=note,
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+    from feed_cache import invalidate_feed_cache
+
+    invalidate_feed_cache()
+    return {"accepted": True, "articleId": article_id, "action": action}
+
+
+@app.post("/api/v1/admin/articles/{article_id}/approve")
+def admin_approve_article(
+    article_id: str,
+    body: AdminArticleAction,
+    _: None = Depends(require_admin_key),
+):
+    return _admin_update_article(
+        article_id,
+        action="approve",
+        publish_status="published",
+        note=body.note,
+    )
+
+
+@app.post("/api/v1/admin/articles/{article_id}/reject")
+def admin_reject_article(
+    article_id: str,
+    body: AdminArticleAction,
+    _: None = Depends(require_admin_key),
+):
+    return _admin_update_article(
+        article_id,
+        action="reject",
+        publish_status="rejected",
+        note=body.note,
+    )
+
+
+@app.post("/api/v1/admin/articles/{article_id}/boost")
+def admin_boost_article(
+    article_id: str,
+    body: AdminArticleAction,
+    _: None = Depends(require_admin_key),
+):
+    return _admin_update_article(
+        article_id,
+        action="boost",
+        editor_boost=5.0,
+        note=body.note,
+    )
+
+
+@app.post("/api/v1/admin/notifications/send")
+def admin_send_notification(
+    body: AdminNotificationRequest,
+    _: None = Depends(require_admin_key),
+):
+    from notification_service import queue_notification, send_fcm_to_topic
+
+    sent = False
+    with SessionLocal() as session:
+        row = queue_notification(
+            session,
+            title=body.title,
+            body=body.body,
+            article_id=body.articleId,
+        )
+        sent = send_fcm_to_topic(
+            body.topic,
+            body.title,
+            body.body,
+            {"articleId": body.articleId or ""},
+        )
+        if sent:
+            row.sent = True
+            session.commit()
+    return {"accepted": True, "sent": sent}

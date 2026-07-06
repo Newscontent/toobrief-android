@@ -14,17 +14,38 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   api:
     build: ./api
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      USE_CELERY_INGEST: ${USE_CELERY_INGEST:-true}
+      FEED_CACHE_ENABLED: ${FEED_CACHE_ENABLED:-true}
+      FEED_CACHE_TTL_SECONDS: ${FEED_CACHE_TTL_SECONDS:-90}
       INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       API_KEY: ${API_KEY:-}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ENABLED_NEWS_PROVIDERS: ${ENABLED_NEWS_PROVIDERS:-rss}
@@ -39,6 +60,8 @@ services:
       CURRENTS_API_KEY: ${CURRENTS_API_KEY:-}
       MEDIASTACK_API_KEY: ${MEDIASTACK_API_KEY:-}
       NEWSAPI_API_KEY: ${NEWSAPI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -47,6 +70,49 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+
+  worker:
+    build: ./api
+    restart: unless-stopped
+    command: celery -A celery_app.celery_app worker --loglevel=info --concurrency=2 --pool=threads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENABLED_NEWS_PROVIDERS: ${ENABLED_NEWS_PROVIDERS:-rss}
+      NEWS_PROVIDER_TARGET_ARTICLES: ${NEWS_PROVIDER_TARGET_ARTICLES:-150}
+      NEWS_PROVIDER_REQUEST_LIMIT: ${NEWS_PROVIDER_REQUEST_LIMIT:-4}
+      NEWS_PROVIDER_COUNTRY: ${NEWS_PROVIDER_COUNTRY:-in}
+      NEWS_PROVIDER_LANGUAGE: ${NEWS_PROVIDER_LANGUAGE:-en}
+      RSS_ENTRIES_PER_SOURCE: ${RSS_ENTRIES_PER_SOURCE:-15}
+      NEWSDATA_API_KEY: ${NEWSDATA_API_KEY:-}
+      GNEWS_API_KEY: ${GNEWS_API_KEY:-}
+      CURRENTS_API_KEY: ${CURRENTS_API_KEY:-}
+      MEDIASTACK_API_KEY: ${MEDIASTACK_API_KEY:-}
+      NEWSAPI_API_KEY: ${NEWSAPI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
+  beat:
+    build: ./api
+    restart: unless-stopped
+    command: celery -A celery_app.celery_app beat --loglevel=info
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
 
   caddy:
     profiles: ["with-caddy"]
@@ -64,5 +130,6 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:
   caddy_data:
   caddy_config:
