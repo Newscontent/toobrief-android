@@ -6,7 +6,7 @@ from celery import Celery
 
 broker_url = os.getenv("CELERY_BROKER_URL", os.getenv("REDIS_URL", "redis://redis:6379/0"))
 result_backend = os.getenv("CELERY_RESULT_BACKEND", broker_url)
-ingest_minutes = max(1, int(os.getenv("INGEST_INTERVAL_MINUTES", "10")))
+ingest_minutes = max(1, int(os.getenv("INGEST_INTERVAL_MINUTES", "3")))
 
 celery_app = Celery(
     "trusted_news",
@@ -32,7 +32,7 @@ celery_app.conf.beat_schedule = {
     },
     "publish-raw-articles": {
         "task": "tasks.publish_pending_raw",
-        "schedule": 300.0,
+        "schedule": 120.0,
     },
     "recompute-rank-scores": {
         "task": "tasks.recompute_rankings",

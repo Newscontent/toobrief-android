@@ -5,6 +5,21 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.UserNewsPreferences
 
 class FakeNewsRemoteDataSource : NewsRemoteDataSource {
+    override suspend fun fetchFeedPage(
+        cursor: String?,
+        preferences: UserNewsPreferences,
+        deviceId: String,
+        pageSize: Int,
+    ): FeedPageResult {
+        val all = latestArticles(preferences, deviceId)
+        val start = cursor?.let { id -> all.indexOfFirst { it.id == id } + 1 }?.coerceAtLeast(0) ?: 0
+        val page = all.drop(start).take(pageSize)
+        val next = if (start + pageSize < all.size) page.lastOrNull()?.id else null
+        return FeedPageResult(articles = page, nextCursor = next)
+    }
+
+    override suspend fun syncUserState(deviceId: String, preferences: UserNewsPreferences) = Unit
+
     override suspend fun latestArticles(
         preferences: UserNewsPreferences,
         deviceId: String,

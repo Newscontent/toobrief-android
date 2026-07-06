@@ -20,10 +20,15 @@ data class ArticleEntity(
     val category: NewsCategory,
     val readingTimeMinutes: Int,
     val imageUrl: String?,
+    val thumbnailUrl: String? = null,
     val isSaved: Boolean,
     val isRead: Boolean,
     val trustSignals: String,
     val feedRank: Int = 0,
+    val mediaType: String = "image",
+    val videoUrl: String? = null,
+    val videoMimeType: String? = null,
+    val posterUrl: String? = null,
 )
 
 fun ArticleEntity.asExternalModel(): Article =
@@ -41,9 +46,14 @@ fun ArticleEntity.asExternalModel(): Article =
         category = category,
         readingTimeMinutes = readingTimeMinutes,
         imageUrl = imageUrl,
+        thumbnailUrl = thumbnailUrl ?: imageUrl,
         isSaved = isSaved,
         isRead = isRead,
         trustSignals = trustSignals.toTrustSignals(),
+        mediaType = mediaType,
+        videoUrl = videoUrl,
+        videoMimeType = videoMimeType,
+        posterUrl = posterUrl ?: imageUrl,
     )
 
 fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.feedRank ?: 0): ArticleEntity =
@@ -59,10 +69,15 @@ fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.
         category = category,
         readingTimeMinutes = readingTimeMinutes,
         imageUrl = imageUrl,
+        thumbnailUrl = thumbnailUrl ?: imageUrl,
         isSaved = existing?.isSaved ?: isSaved,
         isRead = existing?.isRead ?: isRead,
         trustSignals = trustSignals.toStorageString(),
-        feedRank = existing?.feedRank ?: 0,
+        feedRank = feedRank,
+        mediaType = mediaType,
+        videoUrl = videoUrl,
+        videoMimeType = videoMimeType,
+        posterUrl = posterUrl ?: imageUrl,
     )
 
 private fun List<TrustSignal>.toStorageString(): String =

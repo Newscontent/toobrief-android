@@ -6,6 +6,10 @@ import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 
 class KtorNewsRemoteDataSource(
@@ -15,43 +19,24 @@ class KtorNewsRemoteDataSource(
     private val httpClient: io.ktor.client.HttpClient = createNewsHttpClient(apiKey),
     private val fallback: NewsRemoteDataSource = FakeNewsRemoteDataSource(),
 ) : NewsRemoteDataSource {
-    override suspend fun latestArticles(
+    override suspend fun fetchFeedPage(
+        cursor: String?,
         preferences: UserNewsPreferences,
         deviceId: String,
-    ): List<Article> {
+        pageSize: Int,
+    ): FeedPageResult {
         val normalizedBase = baseUrl.trimEnd('/')
         if (normalizedBase.isBlank()) {
-            return if (allowFakeFallback) fallback.latestArticles(preferences) else emptyList()
+            val articles = if (allowFakeFallback) {
+                fallback.latestArticles(preferences, deviceId)
+            } else {
+                emptyList()
+            }
+            return FeedPageResult(articles = articles, nextCursor = null)
         }
         return runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
-                if (apiKey.isNotBlank()) {
-                    header("X-API-Key", apiKey)
-                }
-                parameter("pageSize", 100)
-                parameter("refreshAt", kotlin.time.Clock.System.now().toEpochMilliseconds())
-                if (preferences.hiddenCategories.isNotEmpty()) {
-                    parameter(
-                        "hiddenCategories",
-                        preferences.hiddenCategories.joinToString(",") { category -> category.name },
-                    )
-                }
-                if (preferences.blockedPublisherIds.isNotEmpty()) {
-                    parameter(
-                        "blockedPublisherIds",
-                        preferences.blockedPublisherIds.joinToString(","),
-                    )
-                }
-                if (preferences.blockedKeywords.isNotEmpty()) {
-                    parameter(
-                        "blockedKeywords",
-                        preferences.blockedKeywords.joinToString(","),
-                    )
-                }
-                parameter("language", preferences.language.languageTag)
-                if (deviceId.isNotBlank()) {
-                    parameter("deviceId", deviceId)
-                }
+                applyFeedParams(preferences, deviceId, pageSize, cursor)
             }
             when (response.status.value) {
                 401 -> error(
@@ -63,13 +48,43 @@ class KtorNewsRemoteDataSource(
             if (!response.status.isSuccess()) {
                 error("Feed request failed: ${response.status}")
             }
-            response.body<FeedResponseDto>().articles
-                .map { dto -> dto.asExternalModel() }
+            val body = response.body<FeedResponseDto>()
+            FeedPageResult(
+                articles = body.articles.map { dto -> dto.asExternalModel() },
+                nextCursor = body.nextCursor,
+            )
         }.getOrElse { error ->
             if (allowFakeFallback) {
-                fallback.latestArticles(preferences, deviceId)
+                FeedPageResult(
+                    articles = fallback.latestArticles(preferences, deviceId),
+                    nextCursor = null,
+                )
             } else {
                 throw error
+            }
+        }
+    }
+
+    override suspend fun syncUserState(deviceId: String, preferences: UserNewsPreferences) {
+        val normalizedBase = baseUrl.trimEnd('/')
+        if (normalizedBase.isBlank() || deviceId.isBlank()) return
+        runCatching {
+            httpClient.post("$normalizedBase/v1/sync") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                contentType(ContentType.Application.Json)
+                setBody(
+                    UserSyncRequestDto(
+                        deviceId = deviceId,
+                        favoriteTopics = preferences.favoriteTopics.toList(),
+                        hiddenCategories = preferences.hiddenCategories.map { it.name },
+                        blockedPublisherIds = preferences.blockedPublisherIds.toList(),
+                        blockedKeywords = preferences.blockedKeywords.toList(),
+                        language = preferences.language.languageTag,
+                        region = "global",
+                    ),
+                )
             }
         }
     }
@@ -124,6 +139,43 @@ class KtorNewsRemoteDataSource(
             } else {
                 throw error
             }
+        }
+    }
+
+    private fun io.ktor.client.request.HttpRequestBuilder.applyFeedParams(
+        preferences: UserNewsPreferences,
+        deviceId: String,
+        pageSize: Int,
+        cursor: String?,
+    ) {
+        if (apiKey.isNotBlank()) {
+            header("X-API-Key", apiKey)
+        }
+        parameter("pageSize", pageSize)
+        if (!cursor.isNullOrBlank()) {
+            parameter("cursor", cursor)
+        }
+        if (preferences.hiddenCategories.isNotEmpty()) {
+            parameter(
+                "hiddenCategories",
+                preferences.hiddenCategories.joinToString(",") { category -> category.name },
+            )
+        }
+        if (preferences.blockedPublisherIds.isNotEmpty()) {
+            parameter(
+                "blockedPublisherIds",
+                preferences.blockedPublisherIds.joinToString(","),
+            )
+        }
+        if (preferences.blockedKeywords.isNotEmpty()) {
+            parameter(
+                "blockedKeywords",
+                preferences.blockedKeywords.joinToString(","),
+            )
+        }
+        parameter("language", preferences.language.languageTag)
+        if (deviceId.isNotBlank()) {
+            parameter("deviceId", deviceId)
         }
     }
 }

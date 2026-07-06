@@ -9,6 +9,7 @@ from ingest import ingest_all_feeds
 from models import ArticleRow, create_session_factory
 from publish_service import publish_raw_articles
 from analytics_service import source_trust_scores, trending_by_cluster
+from cluster_service import cluster_source_count_normalized
 from ranking_service import compute_rank_score
 from source_service import sync_sources_from_config
 
@@ -37,10 +38,11 @@ def run_ingest(self) -> dict:
 @celery_app.task(name="tasks.publish_pending_raw")
 def publish_pending_raw() -> dict:
     with SessionLocal() as session:
-        published = publish_raw_articles(session, limit=500)
+        result = publish_raw_articles(session, limit=500)
+    published = result.get("published", 0) if isinstance(result, dict) else result
     if published:
         invalidate_feed_cache()
-    return {"published": published}
+    return result if isinstance(result, dict) else {"published": published}
 
 
 @celery_app.task(name="tasks.recompute_rankings")
@@ -56,11 +58,16 @@ def recompute_rankings() -> dict:
         trust_map = source_trust_scores(session)
         trend_map = trending_by_cluster(session)
         for row in rows:
+            cluster_count = cluster_source_count_normalized(session, row.cluster_id or "")
             row.rank_score = compute_rank_score(
                 row,
                 source_trust=trust_map.get(row.source_id or "", 0.7),
                 trending=trend_map.get(row.cluster_id or "", 0.0),
+                cluster_source_count=cluster_count,
+                store_components=True,
             )
             updated += 1
         session.commit()
+    if updated:
+        invalidate_feed_cache()
     return {"updated": updated}

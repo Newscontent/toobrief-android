@@ -8,6 +8,7 @@ import com.prod.contentnews.core.domain.MarkArticleReadUseCase
 import com.prod.contentnews.core.domain.ObserveArticleUseCase
 import com.prod.contentnews.core.domain.ObserveSavedArticlesUseCase
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
+import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.SearchArticlesUseCase
@@ -38,6 +39,7 @@ fun createIosAppDependencies(): AppDependencies {
         saveArticle = SaveArticleUseCase(articleRepository),
         markArticleRead = MarkArticleReadUseCase(articleRepository),
         refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
+        loadMoreFeed = LoadMoreFeedUseCase(articleRepository, preferencesRepository),
         preferencesRepository = preferencesRepository,
         authRepository = authRepository,
     )

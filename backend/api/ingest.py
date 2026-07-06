@@ -20,6 +20,8 @@ from dedup import canonicalize_url, is_duplicate_headline, normalize_headline
 from publish_service import publish_raw_articles, save_raw_article
 from source_service import (
     get_api_key,
+    get_enabled_rss_feeds,
+    is_api_provider_enabled,
     record_source_error,
     record_source_success,
     sync_sources_from_config,
@@ -533,6 +535,7 @@ def _api_article(
     published_at: Optional[str],
     category: object = None,
     image_url: Optional[str] = None,
+    video_url: Optional[str] = None,
     language: Optional[str] = None,
     region: Optional[str] = None,
     publisher_home_url: Optional[str] = None,
@@ -547,7 +550,7 @@ def _api_article(
     clean_summary = _to_sixty_words(_strip_html(summary or ""))
     source_name = (publisher_name or provider_name).strip() or provider_name
     home_url = publisher_home_url or _provider_home_url(clean_url)
-    return ArticleRow(
+    article = ArticleRow(
         id=_article_id(clean_url),
         headline=clean_title,
         summary=clean_summary,
@@ -563,6 +566,12 @@ def _api_article(
         language=language or _language(),
         region=region or _country(),
     )
+    if video_url:
+        article.video_url = video_url
+        article.video_mime_type = "video/mp4"
+        article.media_type = "video"
+        article.poster_url = article.image_url
+    return article
 
 
 def _fetch_newsdata(
@@ -595,6 +604,7 @@ def _fetch_newsdata(
                 published_at=item.get("pubDate"),
                 category=item.get("category"),
                 image_url=item.get("image_url"),
+                video_url=item.get("video_url"),
                 language=item.get("language") or _language(),
                 region=_country(),
             )
@@ -912,6 +922,36 @@ def _image_url(entry) -> Optional[str]:
     return None
 
 
+def _video_url(entry) -> tuple[Optional[str], Optional[str]]:
+    """Extract video URL and mime type from RSS entry."""
+    base_url = getattr(entry, "link", None)
+    if getattr(entry, "media_content", None):
+        for media in entry.media_content:
+            media_type = str(media.get("type") or media.get("medium") or "")
+            if media_type.startswith("video/") or media.get("medium") == "video":
+                url = _normalize_image_url(media.get("url", ""), base_url)
+                if url:
+                    return url, media_type if "/" in media_type else "video/mp4"
+    if getattr(entry, "enclosures", None):
+        for enclosure in entry.enclosures:
+            enc_type = enclosure.get("type", "")
+            if enc_type.startswith("video"):
+                url = _normalize_image_url(enclosure.get("href", ""), base_url)
+                if url:
+                    return url, enc_type or "video/mp4"
+    return None, None
+
+
+def _apply_media_fields(article: ArticleRow, entry) -> None:
+    video_url, video_mime = _video_url(entry)
+    if video_url:
+        article.video_url = video_url
+        article.video_mime_type = video_mime
+        article.media_type = "video"
+        if not article.poster_url:
+            article.poster_url = article.image_url
+
+
 def _fetch_og_image(client: httpx.Client, page_url: str) -> Optional[str]:
     try:
         response = client.get(
@@ -1014,7 +1054,7 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
     if source.license == "MetadataOnly":
         summary = ""
 
-    return ArticleRow(
+    article = ArticleRow(
         id=_article_id(link),
         headline=title.strip(),
         summary=summary,
@@ -1030,6 +1070,8 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
         language=source.language,
         region=source.region,
     )
+    _apply_media_fields(article, entry)
+    return article
 
 
 def backfill_weak_summaries(
@@ -1079,12 +1121,16 @@ def ingest_all_feeds(session: Session) -> int:
     logger = logging.getLogger("trusted_news.ingest")
     sync_sources_from_config(session)
     client = httpx.Client(timeout=30.0, follow_redirects=True)
+    published = 0
     inserted = 0
     feeds_ok = 0
     feeds_failed = 0
     deduped: dict[str, ArticleRow] = {}
     og_fetches_remaining = OG_FETCH_BUDGET
     summary_enrich_remaining = SUMMARY_ENRICH_BUDGET
+    articles_fetched = 0
+    duplicates_removed = 0
+    provider_fetch_counts: dict[str, int] = {}
     try:
         enabled = _enabled_providers()
         provider_target = _provider_target_articles()
@@ -1113,10 +1159,19 @@ def ingest_all_feeds(session: Session) -> int:
 
         def collect_article(article: ArticleRow, *, source_id: str) -> None:
             nonlocal og_fetches_remaining, summary_enrich_remaining
+            nonlocal articles_fetched, duplicates_removed
             article.source_id = source_id
+            articles_fetched += 1
+            provider = (
+                "rss"
+                if source_id.startswith("rss:")
+                else source_id.split(":", 1)[1]
+            )
+            provider_fetch_counts[provider] = provider_fetch_counts.get(provider, 0) + 1
             if is_duplicate_headline(
                 article.headline, [row.headline for row in deduped.values()]
             ):
+                duplicates_removed += 1
                 return
             if (
                 not article.image_url
@@ -1146,6 +1201,8 @@ def ingest_all_feeds(session: Session) -> int:
                     )
             headline_key = _normalize_headline(article.headline)
             existing = deduped.get(headline_key)
+            if existing is not None:
+                duplicates_removed += 1
             if (
                 existing is None
                 or article.published_at_epoch_millis
@@ -1154,7 +1211,7 @@ def ingest_all_feeds(session: Session) -> int:
                 deduped[headline_key] = article
 
         if "rss" in enabled:
-            for source in FEED_SOURCES:
+            for source in get_enabled_rss_feeds(session):
                 source_id = f"rss:{source.publisher_id}"
                 started = time.time()
                 try:
@@ -1198,6 +1255,9 @@ def ingest_all_feeds(session: Session) -> int:
                     continue
 
         for provider_name in sorted(enabled - {"rss"}):
+            if not is_api_provider_enabled(session, provider_name):
+                logger.info("Skipping disabled API provider: %s", provider_name)
+                continue
             provider = API_PROVIDERS.get(provider_name)
             fetcher = PROVIDER_FETCHERS.get(provider_name)
             source_id = f"api:{provider_name}"
@@ -1264,23 +1324,34 @@ def ingest_all_feeds(session: Session) -> int:
                 provider=provider,
             )
         session.commit()
-        inserted = publish_raw_articles(session, client)
+        publish_result = publish_raw_articles(session, client)
+        published = publish_result.get("published", 0) if isinstance(publish_result, dict) else publish_result
+        pending_review = publish_result.get("pending_review", 0) if isinstance(publish_result, dict) else 0
         backfill_missing_images(session, client)
         backfill_weak_summaries(session, client)
         _prune_stale_articles(session)
         record_ingest_result(
-            inserted=inserted,
+            inserted=published,
             feeds_ok=feeds_ok,
             feeds_failed=feeds_failed,
             error=None,
             success_epoch_ms=int(time.time() * 1000),
+            fetched=articles_fetched,
+            duplicates_removed=duplicates_removed,
+            raw_staged=len(deduped),
+            published=published,
+            pending_review=pending_review,
+            provider_fetch_counts=provider_fetch_counts,
         )
         logger.info(
-            "Ingest complete: inserted=%s feeds_ok=%s feeds_failed=%s articles=%s",
-            inserted,
+            "Ingest complete: published=%s raw_staged=%s fetched=%s dup_removed=%s "
+            "feeds_ok=%s feeds_failed=%s",
+            published,
+            len(deduped),
+            articles_fetched,
+            duplicates_removed,
             feeds_ok,
             feeds_failed,
-            len(deduped),
         )
     except Exception as exc:
         record_ingest_result(
@@ -1289,12 +1360,16 @@ def ingest_all_feeds(session: Session) -> int:
             feeds_failed=feeds_failed,
             error=str(exc),
             success_epoch_ms=int(time.time() * 1000),
+            fetched=articles_fetched,
+            duplicates_removed=duplicates_removed,
+            raw_staged=len(deduped),
+            provider_fetch_counts=provider_fetch_counts,
         )
         logger.exception("Ingest failed")
         raise
     finally:
         client.close()
-    return inserted
+    return published
 
 
 def _prune_stale_articles(session: Session, days: int = 45) -> None:

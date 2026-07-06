@@ -1,5 +1,7 @@
 """Server-side feed ranking."""
 
+import json
+import os
 import time
 
 from models import ArticleRow
@@ -10,6 +12,24 @@ SENSITIVE_DOWNRANK = {
     "War",
     "Religion",
 }
+
+DEFAULT_WEIGHTS = {
+    "freshness": 0.40,
+    "importance": 0.30,
+    "trending": 0.20,
+    "personalization": 0.10,
+}
+
+
+def _load_weights() -> dict[str, float]:
+    raw = os.getenv("RANKING_WEIGHTS", "").strip()
+    if not raw:
+        return DEFAULT_WEIGHTS
+    try:
+        parsed = json.loads(raw)
+        return {**DEFAULT_WEIGHTS, **parsed}
+    except json.JSONDecodeError:
+        return DEFAULT_WEIGHTS
 
 
 def _freshness_score(published_at_ms: int, now_ms: int) -> float:
@@ -25,6 +45,23 @@ def _freshness_score(published_at_ms: int, now_ms: int) -> float:
     return 0.2
 
 
+def compute_importance_score(
+    article: ArticleRow,
+    *,
+    source_trust: float = 0.7,
+    quality_score: float = 0.8,
+    cluster_source_count: float = 0.0,
+) -> float:
+    trust = max(0.0, min(1.0, source_trust))
+    quality = max(0.0, min(1.0, quality_score))
+    cluster = max(0.0, min(1.0, cluster_source_count))
+    boost = max(0.0, min(1.0, (article.editor_boost or 0.0) / 10.0))
+    stored = article.importance_score
+    if stored is not None:
+        return max(0.0, min(1.0, stored))
+    return 0.4 * trust + 0.3 * quality + 0.2 * cluster + 0.1 * boost
+
+
 def compute_rank_score(
     article: ArticleRow,
     *,
@@ -32,28 +69,46 @@ def compute_rank_score(
     trending: float = 0.0,
     location_match: float = 0.0,
     source_trust: float = 0.7,
+    quality_score: float = 0.8,
+    cluster_source_count: float = 0.0,
     now_ms: int | None = None,
+    store_components: bool = False,
 ) -> float:
     now = now_ms or int(time.time() * 1000)
+    weights = _load_weights()
     freshness = _freshness_score(article.published_at_epoch_millis, now)
-    trust = max(0.0, min(1.0, source_trust))
+    importance = compute_importance_score(
+        article,
+        source_trust=source_trust,
+        quality_score=quality_score,
+        cluster_source_count=cluster_source_count,
+    )
     trend = max(0.0, min(1.0, trending))
-    location = max(0.0, min(1.0, location_match))
-    interest = max(0.0, min(1.0, user_interest))
-    boost = max(0.0, min(1.0, (article.editor_boost or 0.0) / 10.0))
+    personalization = max(0.0, min(1.0, user_interest))
+    # Location folded into personalization when region is set
+    if location_match > 0:
+        personalization = min(1.0, personalization + 0.25 * location_match)
 
     score = (
-        0.30 * freshness
-        + 0.20 * trust
-        + 0.20 * trend
-        + 0.15 * location
-        + 0.10 * interest
-        + 0.05 * boost
+        weights["freshness"] * freshness
+        + weights["importance"] * importance
+        + weights["trending"] * trend
+        + weights["personalization"] * personalization
     )
     if article.category in SENSITIVE_DOWNRANK:
         score *= 0.9
     if article.ai_confidence is not None and article.ai_confidence < 0.6:
         score *= 0.85
+
+    if store_components:
+        article.rank_components = json.dumps(
+            {
+                "freshness": round(freshness * 100, 2),
+                "importance": round(importance * 100, 2),
+                "trending": round(trend * 100, 2),
+                "personalization": round(personalization * 100, 2),
+            }
+        )
     return round(score, 4)
 
 
@@ -64,14 +119,19 @@ def sort_articles_for_feed(
     trending_by_cluster: dict[str, float] | None = None,
     source_trust_by_id: dict[str, float] | None = None,
     user_region: str = "",
+    topic_affinity: dict[str, float] | None = None,
 ) -> list[ArticleRow]:
     interests = user_interest_by_category or {}
+    topic_boost = topic_affinity or {}
     trending = trending_by_cluster or {}
     trust_map = source_trust_by_id or {}
     now = int(time.time() * 1000)
     scored: list[tuple[float, ArticleRow]] = []
     for row in rows:
         interest = interests.get(row.category, 0.0)
+        for topic, weight in topic_boost.items():
+            if topic.lower() in row.headline.lower():
+                interest = min(1.0, interest + weight * 0.3)
         trend = trending.get(row.cluster_id or "", 0.0)
         trust = trust_map.get(row.source_id or "", 0.7)
         location = location_match_score(row, user_region) if user_region else 0.0
@@ -81,7 +141,6 @@ def sort_articles_for_feed(
             trending=trend,
             location_match=location,
             source_trust=trust,
-            now_ms=now,
         )
         scored.append((score, row))
     scored.sort(key=lambda item: (-item[0], -item[1].published_at_epoch_millis))

@@ -12,9 +12,17 @@ data class Article(
     val category: NewsCategory,
     val readingTimeMinutes: Int,
     val imageUrl: String? = null,
+    val thumbnailUrl: String? = null,
     val isSaved: Boolean = false,
     val isRead: Boolean = false,
     val trustSignals: List<TrustSignal> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val whyItMatters: String? = null,
+    val mediaType: String = "image",
+    val videoUrl: String? = null,
+    val videoMimeType: String? = null,
+    val videoDurationMs: Long? = null,
+    val posterUrl: String? = null,
 )
 
 data class Publisher(
@@ -83,6 +91,7 @@ data class UserNewsPreferences(
     val language: AppLanguage = AppLanguage.English,
     val themeMode: AppThemeMode = AppThemeMode.System,
     val textSize: TextSizePreference = TextSizePreference.Default,
+    val videoWifiOnly: Boolean = false,
 )
 
 @Serializable

@@ -37,7 +37,6 @@ def sync_sources_from_config(session: Session) -> None:
         else:
             row.name = feed.publisher_name
             row.feed_url = feed.url
-            row.enabled = True
         row.updated_at_epoch_millis = now
         row.category_hint = feed.category
         row.license_mode = feed.license
@@ -63,11 +62,41 @@ def sync_sources_from_config(session: Session) -> None:
         else:
             row.name = provider.label
             row.env_key = provider.env_key
+            if not api_key:
+                row.enabled = False
         row.api_key = api_key or None
-        row.enabled = bool(api_key)
         row.updated_at_epoch_millis = now
 
     session.commit()
+
+
+def get_enabled_rss_feeds(session: Session) -> list:
+    """Return FEED_SOURCES entries that are enabled in the sources table."""
+    from ingest import FEED_SOURCES
+
+    enabled_ids: set[str] = set()
+    rows = (
+        session.query(SourceRow.id)
+        .filter(SourceRow.source_type == "rss")
+        .filter(SourceRow.enabled.is_(True))
+        .all()
+    )
+    enabled_ids = {row.id for row in rows}
+    if not enabled_ids:
+        return list(FEED_SOURCES)
+    return [
+        feed
+        for feed in FEED_SOURCES
+        if f"rss:{feed.publisher_id}" in enabled_ids
+    ]
+
+
+def is_api_provider_enabled(session: Session, provider_name: str) -> bool:
+    source_id = f"api:{provider_name}"
+    row = session.get(SourceRow, source_id)
+    if row is None:
+        return False
+    return bool(row.enabled)
 
 
 def get_api_key(session: Session, provider_name: str) -> Optional[str]:

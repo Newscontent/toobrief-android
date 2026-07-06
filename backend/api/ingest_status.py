@@ -1,7 +1,7 @@
 import json
 import logging
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 logger = logging.getLogger("trusted_news.ingest_status")
 
@@ -16,6 +16,12 @@ class IngestStatus:
     last_feeds_ok: int = 0
     last_feeds_failed: int = 0
     last_error: str | None = None
+    fetched: int = 0
+    duplicates_removed: int = 0
+    raw_staged: int = 0
+    published: int = 0
+    pending_review: int = 0
+    provider_fetch_counts: dict[str, int] = field(default_factory=dict)
 
 
 INGEST_STATUS = IngestStatus()
@@ -49,12 +55,24 @@ def record_ingest_result(
     feeds_failed: int,
     error: str | None = None,
     success_epoch_ms: int,
+    fetched: int = 0,
+    duplicates_removed: int = 0,
+    raw_staged: int = 0,
+    published: int = 0,
+    pending_review: int = 0,
+    provider_fetch_counts: dict[str, int] | None = None,
 ) -> None:
     INGEST_STATUS.last_success_epoch_ms = success_epoch_ms
     INGEST_STATUS.last_inserted = inserted
     INGEST_STATUS.last_feeds_ok = feeds_ok
     INGEST_STATUS.last_feeds_failed = feeds_failed
     INGEST_STATUS.last_error = error
+    INGEST_STATUS.fetched = fetched
+    INGEST_STATUS.duplicates_removed = duplicates_removed
+    INGEST_STATUS.raw_staged = raw_staged
+    INGEST_STATUS.published = published
+    INGEST_STATUS.pending_review = pending_review
+    INGEST_STATUS.provider_fetch_counts = provider_fetch_counts or {}
 
     client = _redis()
     if client is None:
@@ -74,6 +92,8 @@ def load_ingest_status() -> IngestStatus:
         if not raw:
             return INGEST_STATUS
         data = json.loads(raw)
+        if "provider_fetch_counts" not in data:
+            data["provider_fetch_counts"] = {}
         return IngestStatus(**data)
     except Exception:
         return INGEST_STATUS

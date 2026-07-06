@@ -1,5 +1,7 @@
 package com.prod.contentnews
 
+import com.prod.contentnews.core.auth.AuthRepository
+import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.MarkArticleReadUseCase
 import com.prod.contentnews.core.domain.ObserveArticleUseCase
 import com.prod.contentnews.core.domain.ObserveSavedArticlesUseCase
@@ -8,7 +10,8 @@ import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.SearchArticlesUseCase
 import com.prod.contentnews.core.domain.UserPreferencesRepository
-import com.prod.contentnews.core.auth.AuthRepository
+import com.prod.contentnews.core.network.NewsAnalytics
+import com.prod.contentnews.core.network.NoOpNewsAnalytics
 
 data class AppDependencies(
     val apiBaseUrl: String,
@@ -19,6 +22,7 @@ data class AppDependencies(
     val saveArticle: SaveArticleUseCase,
     val markArticleRead: MarkArticleReadUseCase,
     val refreshNews: RefreshNewsUseCase,
+    val loadMoreFeed: LoadMoreFeedUseCase,
     val preferencesRepository: UserPreferencesRepository,
     val authRepository: AuthRepository,
     val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,

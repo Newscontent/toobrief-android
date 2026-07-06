@@ -81,6 +81,18 @@ class RefreshNewsUseCase(
     }
 }
 
+class LoadMoreFeedUseCase(
+    private val articleRepository: ArticleRepository,
+    private val preferencesRepository: UserPreferencesRepository,
+) {
+    suspend operator fun invoke(): FeedLoadMoreResult {
+        val preferences = preferencesRepository.preferences.first()
+        return articleRepository.loadMore(preferences)
+    }
+
+    fun hasMore(): Boolean = articleRepository.hasMoreFeed()
+}
+
 private fun Article.matchesUserControls(preferences: UserNewsPreferences): Boolean {
     if (category in preferences.hiddenCategories) return false
     if (publisher.id in preferences.blockedPublisherIds) return false

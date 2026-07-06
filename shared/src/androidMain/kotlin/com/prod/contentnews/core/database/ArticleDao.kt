@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY feedRank ASC, publishedAtEpochMillis DESC, id DESC LIMIT 100")
+    @Query("SELECT * FROM articles ORDER BY feedRank ASC, publishedAtEpochMillis DESC, id DESC LIMIT 500")
     fun feedArticles(): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE isSaved = 1 ORDER BY publishedAtEpochMillis DESC, id DESC")
@@ -46,6 +46,14 @@ interface ArticleDao {
 
     @Query("DELETE FROM articles WHERE isSaved = 0 AND publishedAtEpochMillis < :cutoffMillis")
     suspend fun deleteStaleUnsavedArticles(cutoffMillis: Long)
+
+    @Query("SELECT COALESCE(MAX(feedRank), -1) FROM articles")
+    suspend fun maxFeedRank(): Int
+
+    @Transaction
+    suspend fun appendFeedArticles(remoteArticles: List<ArticleEntity>) {
+        mergeRemoteArticles(remoteArticles)
+    }
 
     @Transaction
     suspend fun syncFeedFromRemote(remoteArticles: List<ArticleEntity>, staleCutoffMillis: Long) {

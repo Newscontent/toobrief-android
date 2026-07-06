@@ -1,15 +1,31 @@
 package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.serialization.Serializable
 
-import com.prod.contentnews.core.model.UserNewsPreferences
+data class FeedPageResult(
+    val articles: List<Article>,
+    val nextCursor: String?,
+)
 
 interface NewsRemoteDataSource {
     suspend fun latestArticles(
         preferences: UserNewsPreferences = UserNewsPreferences(),
         deviceId: String = "anonymous",
-    ): List<Article>
+    ): List<Article> = fetchFeedPage(null, preferences, deviceId).articles
+
+    suspend fun fetchFeedPage(
+        cursor: String?,
+        preferences: UserNewsPreferences = UserNewsPreferences(),
+        deviceId: String = "anonymous",
+        pageSize: Int = FEED_PAGE_SIZE,
+    ): FeedPageResult
+
+    suspend fun syncUserState(
+        deviceId: String,
+        preferences: UserNewsPreferences,
+    ) = Unit
 
     suspend fun searchArticles(
         query: String,
@@ -17,6 +33,8 @@ interface NewsRemoteDataSource {
         deviceId: String = "anonymous",
     ): List<Article>
 }
+
+const val FEED_PAGE_SIZE = 20
 
 @Serializable
 data class BackendArticleDto(
@@ -31,9 +49,17 @@ data class BackendArticleDto(
     val category: String,
     val readingTimeMinutes: Int,
     val imageUrl: String? = null,
+    val thumbnailUrl: String? = null,
     val license: ContentLicense = ContentLicense.LicensedSummary,
     val language: String = "en",
     val region: String = "global",
+    val tags: List<String> = emptyList(),
+    val whyItMatters: String? = null,
+    val mediaType: String = "image",
+    val videoUrl: String? = null,
+    val videoMimeType: String? = null,
+    val videoDurationMs: Int? = null,
+    val posterUrl: String? = null,
 )
 
 @Serializable
@@ -41,6 +67,17 @@ data class FeedResponseDto(
     val articles: List<BackendArticleDto>,
     val nextCursor: String? = null,
     val generatedAtEpochMillis: Long,
+)
+
+@Serializable
+data class UserSyncRequestDto(
+    val deviceId: String,
+    val favoriteTopics: List<String> = emptyList(),
+    val hiddenCategories: List<String> = emptyList(),
+    val blockedPublisherIds: List<String> = emptyList(),
+    val blockedKeywords: List<String> = emptyList(),
+    val language: String = "en",
+    val region: String = "global",
 )
 
 @Serializable

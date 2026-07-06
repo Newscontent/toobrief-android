@@ -25,9 +25,11 @@ from ingest import (
 )
 from analytics_service import (
     source_trust_scores,
+    topic_affinity_by_device,
     trending_by_cluster,
     user_interest_by_device,
 )
+from feed_diversity import apply_cluster_dedup, apply_topic_diversity
 from ingest_status import load_ingest_status
 from models import (
     ArticleRow,
@@ -35,10 +37,12 @@ from models import (
     UserEventRow,
     create_session_factory,
     now_ms,
+    tags_from_json,
 )
 from feed_cache import cache_key, get_cached, set_cached
 from ranking_service import sort_articles_for_feed
 from source_service import sync_sources_from_config
+from user_profile_service import upsert_user_profile
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 logging.basicConfig(
@@ -67,6 +71,8 @@ RATE_LIMIT_PER_MINUTE = max(1, int(os.getenv("RATE_LIMIT_PER_MINUTE", "120")))
 FEED_MAX_ARTICLES_PER_PUBLISHER = max(
     1, int(os.getenv("FEED_MAX_ARTICLES_PER_PUBLISHER", "2"))
 )
+FEED_PAGE_SIZE_DEFAULT = max(1, min(100, int(os.getenv("FEED_PAGE_SIZE_DEFAULT", "20"))))
+FEED_DB_TOP_K = max(100, int(os.getenv("FEED_DB_TOP_K", "500")))
 
 SessionLocal = create_session_factory(DATABASE_URL)
 
@@ -140,9 +146,17 @@ class ArticleDto(BaseModel):
     category: str
     readingTimeMinutes: int
     imageUrl: Optional[str] = None
+    thumbnailUrl: Optional[str] = None
     license: str
     language: str = "en"
     region: str = "global"
+    tags: list[str] = []
+    whyItMatters: Optional[str] = None
+    mediaType: str = "image"
+    videoUrl: Optional[str] = None
+    videoMimeType: Optional[str] = None
+    videoDurationMs: Optional[int] = None
+    posterUrl: Optional[str] = None
 
 
 class FeedResponse(BaseModel):
@@ -152,6 +166,7 @@ class FeedResponse(BaseModel):
 
 
 class UserStateSyncRequest(BaseModel):
+    deviceId: str = ""
     savedArticleIds: list[str] = []
     readArticleIds: list[str] = []
     hiddenCategories: list[str] = []
@@ -202,9 +217,17 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         category=row.category,
         readingTimeMinutes=int(row.reading_time_minutes),
         imageUrl=row.image_url,
+        thumbnailUrl=getattr(row, "thumbnail_url", None) or row.image_url,
         license=row.license,
         language=getattr(row, "language", None) or "en",
         region=getattr(row, "region", None) or "global",
+        tags=tags_from_json(getattr(row, "tags", None)),
+        whyItMatters=getattr(row, "why_it_matters", None),
+        mediaType=getattr(row, "media_type", None) or "image",
+        videoUrl=getattr(row, "video_url", None),
+        videoMimeType=getattr(row, "video_mime_type", None),
+        videoDurationMs=getattr(row, "video_duration_ms", None),
+        posterUrl=getattr(row, "poster_url", None) or row.image_url,
     )
 
 
@@ -342,12 +365,26 @@ def startup() -> None:
 
     if USE_CELERY_INGEST:
         logger.info("Ingest delegated to Celery (USE_CELERY_INGEST=true)")
+
+        def run_initial_ingest() -> None:
+            try:
+                with SessionLocal() as session:
+                    ingest_all_feeds(session)
+            except Exception:
+                logger.exception("Initial background ingest failed")
+
+        threading.Thread(
+            target=run_initial_ingest,
+            name="initial-ingest",
+            daemon=True,
+        ).start()
+        logger.info("Initial ingest running in background")
     else:
         scheduler = BackgroundScheduler()
         scheduler.add_job(
             lambda: _scheduled_ingest(),
             "interval",
-            minutes=int(os.getenv("INGEST_INTERVAL_MINUTES", "10")),
+            minutes=int(os.getenv("INGEST_INTERVAL_MINUTES", "3")),
             id="rss_ingest",
             replace_existing=True,
         )
@@ -415,6 +452,12 @@ def health():
             "feedsOk": ingest_status.last_feeds_ok,
             "feedsFailed": ingest_status.last_feeds_failed,
             "lastError": ingest_status.last_error,
+            "fetched": ingest_status.fetched,
+            "duplicatesRemoved": ingest_status.duplicates_removed,
+            "rawStaged": ingest_status.raw_staged,
+            "published": ingest_status.published,
+            "pendingReview": ingest_status.pending_review,
+            "providerFetchCounts": ingest_status.provider_fetch_counts,
         },
     }
     return JSONResponse(status_code=200 if db_ok else 503, content=body)
@@ -432,7 +475,10 @@ def _build_feed_response(
     category: str,
     local: bool,
     device_id: str = "",
+    content_type: str = "all",
+    ranking_variant: str = "",
 ) -> FeedResponse:
+    personalized = bool(device_id and device_id != "anonymous")
     cache_id = cache_key(
         "feed",
         cursor=cursor or "",
@@ -445,10 +491,13 @@ def _build_feed_response(
         category=category,
         local=str(local),
         deviceId=device_id or "anonymous",
+        contentType=content_type,
+        rankingVariant=ranking_variant or "default",
     )
-    cached = get_cached(cache_id)
-    if cached is not None:
-        return FeedResponse(**cached)
+    if not personalized:
+        cached = get_cached(cache_id)
+        if cached is not None:
+            return FeedResponse(**cached)
 
     hidden = {value for value in hidden_categories.split(",") if value}
     blocked_publishers = {value for value in blocked_publisher_ids.split(",") if value}
@@ -470,9 +519,14 @@ def _build_feed_response(
             query = query.filter(ArticleRow.category == category)
         rows = query.order_by(
             desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis)
-        ).all()
+        ).limit(FEED_DB_TOP_K).all()
         rows = _apply_filters(rows, hidden, blocked_publishers, blocked_kw)
+        if content_type == "image":
+            rows = [row for row in rows if (row.media_type or "image") != "video"]
+        elif content_type == "video":
+            rows = [row for row in rows if row.media_type == "video" and row.video_url]
         interests = user_interest_by_device(session, device_id)
+        topic_affinity = topic_affinity_by_device(session, device_id)
         trending = trending_by_cluster(session)
         trust_scores = source_trust_scores(session)
         rows = sort_articles_for_feed(
@@ -481,12 +535,15 @@ def _build_feed_response(
             trending_by_cluster=trending,
             source_trust_by_id=trust_scores,
             user_region=region or ("in" if local else ""),
+            topic_affinity=topic_affinity,
         )
+        rows = apply_cluster_dedup(rows)
         mixed_rows = _mix_publisher_diverse(
             rows,
             limit=len(rows),
             max_per_publisher=FEED_MAX_ARTICLES_PER_PUBLISHER,
         )
+        mixed_rows = apply_topic_diversity(mixed_rows, limit=len(mixed_rows))
         page, next_cursor = _paginate_rows(mixed_rows, cursor, page_size)
 
         response = FeedResponse(
@@ -494,7 +551,8 @@ def _build_feed_response(
             nextCursor=next_cursor,
             generatedAtEpochMillis=int(time.time() * 1000),
         )
-        set_cached(cache_id, response.model_dump())
+        if not personalized:
+            set_cached(cache_id, response.model_dump())
         return response
 
 
@@ -502,7 +560,7 @@ def _build_feed_response(
 def get_feed(
     request: Request,
     cursor: Optional[str] = None,
-    pageSize: int = Query(default=30, ge=1, le=100),
+    pageSize: int = Query(default=FEED_PAGE_SIZE_DEFAULT, ge=1, le=100),
     hiddenCategories: str = Query(default=""),
     blockedPublisherIds: str = Query(default=""),
     blockedKeywords: str = Query(default=""),
@@ -511,6 +569,8 @@ def get_feed(
     category: str = Query(default=""),
     local: bool = Query(default=False),
     deviceId: str = Query(default=""),
+    contentType: str = Query(default="all"),
+    rankingVariant: str = Query(default=""),
     _: None = Depends(require_api_key),
 ):
     return _build_feed_response(
@@ -524,6 +584,8 @@ def get_feed(
         category=category,
         local=local,
         device_id=deviceId,
+        content_type=contentType,
+        ranking_variant=rankingVariant,
     )
 
 
@@ -764,6 +826,19 @@ def article_image(article_id: str, _: None = Depends(require_api_key)):
 
 @app.post("/v1/sync", response_model=UserStateSyncResponse)
 def sync_user_state(request: UserStateSyncRequest, _: None = Depends(require_api_key)):
+    device_id = request.deviceId.strip()
+    if device_id:
+        with SessionLocal() as session:
+            upsert_user_profile(
+                session,
+                device_id=device_id,
+                favorite_topics=request.favoriteTopics,
+                hidden_categories=request.hiddenCategories,
+                blocked_publisher_ids=request.blockedPublisherIds,
+                blocked_keywords=request.blockedKeywords,
+                language=request.language,
+                region=request.region,
+            )
     return UserStateSyncResponse(
         accepted=True,
         serverTimeEpochMillis=int(time.time() * 1000),
@@ -771,13 +846,15 @@ def sync_user_state(request: UserStateSyncRequest, _: None = Depends(require_api
 
 
 def _record_event(event_type: str, payload: EventRequest) -> EventResponse:
+    import json
+
     with SessionLocal() as session:
         session.add(
             UserEventRow(
                 device_id=payload.deviceId,
                 article_id=payload.articleId,
                 event_type=event_type,
-                metadata_json=str(payload.metadata),
+                metadata_json=json.dumps(payload.metadata),
                 recorded_at_epoch_millis=now_ms(),
             )
         )
@@ -803,6 +880,30 @@ def record_bookmark(payload: EventRequest, _: None = Depends(require_api_key)):
 @app.post("/api/v1/events/hide", response_model=EventResponse)
 def record_hide(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("hide", payload)
+
+
+@app.post("/api/v1/events/video_view", response_model=EventResponse)
+def record_video_view(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("video_view", payload)
+
+
+@app.post("/api/v1/feed/impression", response_model=EventResponse)
+def record_impression(payload: EventRequest, _: None = Depends(require_api_key)):
+    from analytics_service import log_feed_impression
+
+    position = int(payload.metadata.get("position", 0))
+    dwell_ms = payload.metadata.get("durationMs") or payload.metadata.get("dwellMs")
+    with SessionLocal() as session:
+        log_feed_impression(
+            session,
+            device_id=payload.deviceId,
+            article_id=payload.articleId,
+            position=position,
+            event_type="impression",
+            dwell_ms=int(dwell_ms) if dwell_ms else None,
+            ranking_variant=str(payload.metadata.get("rankingVariant") or ""),
+        )
+    return EventResponse(accepted=True, serverTimeEpochMillis=now_ms())
 
 
 @app.post("/api/v1/devices/register")

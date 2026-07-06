@@ -1,0 +1,16 @@
+package com.prod.contentnews.feature.feed
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.prod.contentnews.core.model.Article
+
+@Composable
+actual fun ArticleHeroMedia(
+    article: Article,
+    imageModel: String?,
+    apiBaseUrl: String,
+    isActive: Boolean,
+    modifier: Modifier,
+) {
+    // iOS stub — image/video playback not implemented.
+}

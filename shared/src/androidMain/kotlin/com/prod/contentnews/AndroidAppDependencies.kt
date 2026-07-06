@@ -21,6 +21,7 @@ import com.prod.contentnews.core.network.FakeNewsRemoteDataSource
 import com.prod.contentnews.core.device.DeviceIdProvider
 import com.prod.contentnews.core.network.KtorNewsAnalytics
 import com.prod.contentnews.core.network.KtorNewsRemoteDataSource
+import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import com.prod.contentnews.core.network.NewsRemoteDataSource
 
 object AndroidDependencyGraph {
@@ -87,11 +88,14 @@ object AndroidDependencyGraph {
         val preferencesRepository = DataStoreUserPreferencesRepository(appContext)
         val articleRepository = RoomArticleRepository(
             articleDao = db.articleDao(),
-            remoteArticles = { preferences, deviceId ->
-                remoteDataSource.latestArticles(preferences, deviceId)
+            remoteFeedPage = { cursor, preferences, deviceId, pageSize ->
+                remoteDataSource.fetchFeedPage(cursor, preferences, deviceId, pageSize)
             },
             remoteSearch = { query, preferences, deviceId ->
                 remoteDataSource.searchArticles(query, preferences, deviceId)
+            },
+            remoteSync = { deviceId, preferences ->
+                remoteDataSource.syncUserState(deviceId, preferences)
             },
             deviceIdProvider = { deviceIdProvider.deviceId() },
         )
@@ -112,6 +116,7 @@ object AndroidDependencyGraph {
             saveArticle = SaveArticleUseCase(articleRepository, newsAnalytics),
             markArticleRead = MarkArticleReadUseCase(articleRepository, newsAnalytics),
             refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
+            loadMoreFeed = LoadMoreFeedUseCase(articleRepository, preferencesRepository),
             preferencesRepository = preferencesRepository,
             authRepository = authRepository,
             newsAnalytics = newsAnalytics,

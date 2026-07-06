@@ -1,6 +1,7 @@
 package com.prod.contentnews.core.data
 
 import com.prod.contentnews.core.domain.ArticleRepository
+import com.prod.contentnews.core.domain.FeedLoadMoreResult
 import com.prod.contentnews.core.domain.FeedRefreshResult
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.Article
@@ -22,9 +23,11 @@ class InMemoryArticleRepository(
     private val mutex = Mutex()
     private val articles = MutableStateFlow<List<Article>>(emptyList())
 
+    private var hasMoreFeed = false
+
     suspend fun ensureLoaded() {
         if (articles.value.isEmpty()) {
-            refresh()
+            refresh(UserNewsPreferences())
         }
     }
 
@@ -51,10 +54,14 @@ class InMemoryArticleRepository(
     override fun article(id: String): Flow<Article?> =
         articles.map { list -> list.firstOrNull { it.id == id } }
 
+    override fun hasMoreFeed(): Boolean = hasMoreFeed
+
     override suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult {
         mutex.withLock {
             val existingIds = articles.value.map { it.id }.toSet()
-            val remote = remoteDataSource.latestArticles(preferences)
+            val page = remoteDataSource.fetchFeedPage(null, preferences, "ios", 20)
+            hasMoreFeed = !page.nextCursor.isNullOrBlank()
+            val remote = page.articles
             val existingById = articles.value.associateBy { it.id }
             articles.value = remote.map { article ->
                 val existing = existingById[article.id]
@@ -68,6 +75,10 @@ class InMemoryArticleRepository(
                 totalSynced = remote.size,
             )
         }
+    }
+
+    override suspend fun loadMore(preferences: UserNewsPreferences): FeedLoadMoreResult {
+        return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
     }
 
     override suspend fun setSaved(articleId: String, saved: Boolean) {

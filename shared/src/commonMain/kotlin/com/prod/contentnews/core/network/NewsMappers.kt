@@ -23,6 +23,7 @@ fun BackendArticleDto.asExternalModel(): Article {
         category = category.toNewsCategoryOrFallback(),
         readingTimeMinutes = readingTimeMinutes,
         imageUrl = imageUrl,
+        thumbnailUrl = thumbnailUrl ?: imageUrl,
         trustSignals = listOf(
             TrustSignal(
                 label = "Source",
@@ -37,6 +38,13 @@ fun BackendArticleDto.asExternalModel(): Article {
                 detail = "$language / $region",
             ),
         ),
+        tags = tags,
+        whyItMatters = whyItMatters,
+        mediaType = mediaType,
+        videoUrl = videoUrl,
+        videoMimeType = videoMimeType,
+        videoDurationMs = videoDurationMs?.toLong(),
+        posterUrl = posterUrl ?: imageUrl,
     )
 }
 
@@ -50,7 +58,7 @@ private fun String.toNewsCategoryOrFallback(): NewsCategory =
             "bollywood" -> NewsCategory.Bollywood
             "sports", "cricket" -> NewsCategory.Sports
             "schemes", "government" -> NewsCategory.GovernmentSchemes
-            "jobs" -> NewsCategory.Jobs
+            "jobs" -> NewsCategory.LocalJobs
             "local jobs" -> NewsCategory.LocalJobs
             else -> NewsCategory.Technology
         }

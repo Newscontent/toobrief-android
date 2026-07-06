@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import time
 from typing import Optional
 
@@ -9,18 +10,28 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ai_summary_service import enrich_article_metadata, enrich_article_tags_only
+from ai_summary_service import enrich_article_metadata, enrich_article_tags_only, enrich_licensed_article
 from analytics_service import source_trust_scores, trending_by_cluster
 from breaking_news import maybe_notify_breaking_story
-from cluster_service import assign_cluster
-from dedup import canonicalize_url, is_duplicate_headline, normalize_headline
-from models import AdminActionRow, ArticleRow, RawArticleRow, now_ms
+from cluster_service import (
+    assign_cluster,
+    cluster_source_count_normalized,
+    is_cluster_duplicate,
+)
+from dedup import canonicalize_url, is_duplicate_headline
+from models import AdminActionRow, ArticleClusterRow, ArticleRow, RawArticleRow, now_ms
 from quality_service import evaluate_article
-from ranking_service import compute_rank_score
+from ranking_service import compute_importance_score, compute_rank_score
 
 logger = logging.getLogger("trusted_news.publish")
 
 STALE_RAW_DAYS = 7
+AI_ENRICHMENT_ENABLED = os.getenv("AI_ENRICHMENT_ENABLED", "true").lower() in {
+    "1",
+    "true",
+    "yes",
+}
+OG_PUBLISH_BACKFILL_LIMIT = max(10, int(os.getenv("OG_PUBLISH_BACKFILL_LIMIT", "30")))
 
 
 def save_raw_article(
@@ -49,7 +60,15 @@ def save_raw_article(
         license=article.license,
         language=article.language,
         region=article.region,
-        payload_json=json.dumps({"headline": article.headline}),
+        payload_json=json.dumps(
+            {
+                "headline": article.headline,
+                "media_type": getattr(article, "media_type", None) or "image",
+                "video_url": getattr(article, "video_url", None),
+                "video_mime_type": getattr(article, "video_mime_type", None),
+                "poster_url": getattr(article, "poster_url", None),
+            }
+        ),
         processed=False,
         fetched_at_epoch_millis=now_ms(),
     )
@@ -59,15 +78,27 @@ def save_raw_article(
     return row
 
 
+def _cluster_headlines(session: Session) -> list[str]:
+    clusters = (
+        session.query(ArticleClusterRow.canonical_headline)
+        .order_by(ArticleClusterRow.updated_at_epoch_millis.desc())
+        .limit(500)
+        .all()
+    )
+    return [headline for (headline,) in clusters if headline]
+
+
 def publish_raw_articles(
     session: Session,
     client: Optional[httpx.Client] = None,
     limit: int = 500,
-) -> int:
+) -> dict[str, int]:
     """Process unprocessed raw articles into published/pending articles."""
     own_client = client is None
     http = client or httpx.Client(timeout=30.0, follow_redirects=True)
     published = 0
+    pending_review = 0
+    og_backfill_remaining = OG_PUBLISH_BACKFILL_LIMIT
     try:
         raw_rows = (
             session.query(RawArticleRow)
@@ -77,8 +108,9 @@ def publish_raw_articles(
             .all()
         )
         if not raw_rows:
-            return 0
+            return {"published": 0, "pending_review": 0}
 
+        cluster_headlines = _cluster_headlines(session)
         existing_headlines = [
             row.headline
             for row in session.query(ArticleRow.headline)
@@ -86,17 +118,23 @@ def publish_raw_articles(
             .limit(1000)
             .all()
         ]
+        compare_headlines = cluster_headlines + existing_headlines
 
         trust_map = source_trust_scores(session)
         trend_map = trending_by_cluster(session)
 
         for raw in raw_rows:
-            if is_duplicate_headline(raw.headline, existing_headlines):
+            if is_duplicate_headline(raw.headline, compare_headlines):
                 raw.processed = True
                 continue
 
             words = len((raw.summary or raw.headline).split())
             reading_minutes = max(1, min(10, round(words / 200) or 1))
+            payload = {}
+            try:
+                payload = json.loads(raw.payload_json or "{}")
+            except json.JSONDecodeError:
+                payload = {}
             article = ArticleRow(
                 id=raw.id,
                 headline=raw.headline,
@@ -114,9 +152,27 @@ def publish_raw_articles(
                 region=raw.region,
                 source_id=raw.source_id,
                 canonical_url=raw.canonical_url,
+                media_type=str(payload.get("media_type") or "image"),
+                video_url=payload.get("video_url"),
+                video_mime_type=payload.get("video_mime_type"),
+                poster_url=payload.get("poster_url"),
             )
 
             assign_cluster(session, article)
+            if is_cluster_duplicate(session, article):
+                raw.processed = True
+                continue
+
+            if (
+                not article.image_url
+                and article.license == "LicensedSummary"
+                and og_backfill_remaining > 0
+            ):
+                from ingest import resolve_article_image_url
+
+                og_backfill_remaining -= 1
+                resolve_article_image_url(session, http, article)
+
             quality = evaluate_article(article)
 
             if article.license == "MetadataOnly":
@@ -129,6 +185,10 @@ def publish_raw_articles(
                     article.why_it_matters = why
                 quality = evaluate_article(article)
                 article.ai_confidence = confidence or quality.ai_confidence
+            elif article.license == "LicensedSummary" and AI_ENRICHMENT_ENABLED:
+                confidence = enrich_licensed_article(http, article)
+                article.ai_confidence = confidence or quality.ai_confidence
+                quality = evaluate_article(article)
             elif article.license == "LicensedSummary":
                 confidence = enrich_article_tags_only(http, article)
                 article.ai_confidence = confidence or quality.ai_confidence
@@ -137,8 +197,20 @@ def publish_raw_articles(
 
             trust = trust_map.get(article.source_id or "", 0.7)
             trend = trend_map.get(article.cluster_id or "", 0.0)
+            cluster_count = cluster_source_count_normalized(session, article.cluster_id or "")
+            article.importance_score = compute_importance_score(
+                article,
+                source_trust=trust,
+                quality_score=quality.score,
+                cluster_source_count=cluster_count,
+            )
             article.rank_score = compute_rank_score(
-                article, source_trust=trust, trending=trend
+                article,
+                source_trust=trust,
+                trending=trend,
+                quality_score=quality.score,
+                cluster_source_count=cluster_count,
+                store_components=True,
             )
             article.publish_status = (
                 "published" if quality.auto_publish else "pending_review"
@@ -147,23 +219,33 @@ def publish_raw_articles(
             existing = session.get(ArticleRow, article.id)
             if existing is None:
                 session.add(article)
-                published += 1
+                if article.publish_status == "published":
+                    published += 1
+                else:
+                    pending_review += 1
             else:
                 for field in (
                     "headline",
                     "summary",
                     "published_at_epoch_millis",
                     "image_url",
+                    "thumbnail_url",
                     "category",
                     "cluster_id",
                     "publish_status",
                     "rank_score",
+                    "importance_score",
+                    "rank_components",
                     "ai_confidence",
                     "why_it_matters",
                     "location",
                     "tags",
                     "canonical_url",
                     "source_id",
+                    "media_type",
+                    "video_url",
+                    "video_mime_type",
+                    "poster_url",
                 ):
                     setattr(existing, field, getattr(article, field))
 
@@ -178,9 +260,11 @@ def publish_raw_articles(
                     )
                 )
             elif article.publish_status == "published" and existing is None:
-                maybe_notify_breaking_story(session, article)
+                importance = (article.importance_score or 0.0) * 100
+                if importance >= 90:
+                    maybe_notify_breaking_story(session, article)
 
-            existing_headlines.append(raw.headline)
+            compare_headlines.append(raw.headline)
             raw.processed = True
             try:
                 session.execute(
@@ -201,11 +285,15 @@ def publish_raw_articles(
 
         session.commit()
         _prune_old_raw(session)
-        logger.info("Published %s articles from raw pipeline", published)
+        logger.info(
+            "Published %s articles, %s pending review from raw pipeline",
+            published,
+            pending_review,
+        )
     finally:
         if own_client:
             http.close()
-    return published
+    return {"published": published, "pending_review": pending_review}
 
 
 def _prune_old_raw(session: Session) -> None:

@@ -1,19 +1,26 @@
 package com.prod.contentnews.core.database
 
 import com.prod.contentnews.core.domain.ArticleRepository
+import com.prod.contentnews.core.domain.FeedLoadMoreResult
 import com.prod.contentnews.core.domain.FeedRefreshResult
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.network.FeedPageResult
+import com.prod.contentnews.core.network.FEED_PAGE_SIZE
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 
 class RoomArticleRepository(
     private val articleDao: ArticleDao,
-    private val remoteArticles: suspend (UserNewsPreferences, String) -> List<Article>,
+    private val remoteFeedPage: suspend (String?, UserNewsPreferences, String, Int) -> FeedPageResult,
     private val remoteSearch: suspend (String, UserNewsPreferences, String) -> List<Article>,
+    private val remoteSync: suspend (String, UserNewsPreferences) -> Unit,
     private val deviceIdProvider: suspend () -> String,
 ) : ArticleRepository {
+    private var nextCursor: String? = null
+    private var hasMore: Boolean = true
+
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> =
         articleDao.feedArticles().map { entities ->
             entities.map { entity -> entity.asExternalModel() }
@@ -51,26 +58,51 @@ class RoomArticleRepository(
     override fun article(id: String): Flow<Article?> =
         articleDao.article(id).map { entity -> entity?.asExternalModel() }
 
+    override fun hasMoreFeed(): Boolean = hasMore
+
     override suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult {
         val existingIds = articleDao.getAllArticleIds().toSet()
         val deviceId = deviceIdProvider()
-        val remote = remoteArticles(preferences, deviceId)
+        remoteSync(deviceId, preferences)
+        val page = remoteFeedPage(null, preferences, deviceId, FEED_PAGE_SIZE)
+        nextCursor = page.nextCursor
+        hasMore = !page.nextCursor.isNullOrBlank()
         val staleCutoff = kotlin.time.Clock.System.now().toEpochMilliseconds() - STALE_ARTICLE_MILLIS
-        val newArticleCount = remote.count { article -> article.id !in existingIds }
+        val newArticleCount = page.articles.count { article -> article.id !in existingIds }
         articleDao.syncFeedFromRemote(
-            remoteArticles = remote.mapIndexed { index, article ->
+            remoteArticles = page.articles.mapIndexed { index, article ->
                 article.asEntity(feedRank = index)
             },
             staleCutoffMillis = staleCutoff,
         )
         return FeedRefreshResult(
             newArticleCount = newArticleCount,
-            totalSynced = remote.size,
+            totalSynced = page.articles.size,
         )
     }
 
-    private companion object {
-        const val STALE_ARTICLE_MILLIS = 30L * 24L * 60L * 60L * 1_000L
+    override suspend fun loadMore(preferences: UserNewsPreferences): FeedLoadMoreResult {
+        val cursor = nextCursor
+        if (!hasMore || cursor.isNullOrBlank()) {
+            return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
+        }
+        val deviceId = deviceIdProvider()
+        val page = remoteFeedPage(cursor, preferences, deviceId, FEED_PAGE_SIZE)
+        nextCursor = page.nextCursor
+        hasMore = !page.nextCursor.isNullOrBlank()
+        if (page.articles.isEmpty()) {
+            return FeedLoadMoreResult(appendedCount = 0, hasMore = hasMore)
+        }
+        val startRank = articleDao.maxFeedRank() + 1
+        articleDao.appendFeedArticles(
+            page.articles.mapIndexed { index, article ->
+                article.asEntity(feedRank = startRank + index)
+            },
+        )
+        return FeedLoadMoreResult(
+            appendedCount = page.articles.size,
+            hasMore = hasMore,
+        )
     }
 
     override suspend fun setSaved(articleId: String, saved: Boolean) {
@@ -79,5 +111,9 @@ class RoomArticleRepository(
 
     override suspend fun markRead(articleId: String) {
         articleDao.markRead(articleId)
+    }
+
+    private companion object {
+        const val STALE_ARTICLE_MILLIS = 30L * 24L * 60L * 60L * 1_000L
     }
 }

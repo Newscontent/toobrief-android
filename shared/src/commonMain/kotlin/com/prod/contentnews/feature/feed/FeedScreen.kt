@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.SubcomposeAsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.ui.theme.FeedAccent
@@ -60,7 +59,6 @@ import com.prod.contentnews.ui.theme.FeedCardSurface
 import com.prod.contentnews.ui.theme.FeedTapBar
 import com.prod.contentnews.ui.theme.FeedTopicMuted
 import com.prod.contentnews.util.heroImageModel
-import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
 
@@ -76,6 +74,7 @@ fun FeedRoute(
         FeedViewModel(
             observeTrustedFeed = dependencies.observeTrustedFeed,
             refreshNews = dependencies.refreshNews,
+            loadMoreFeed = dependencies.loadMoreFeed,
             saveArticle = dependencies.saveArticle,
             newsAnalytics = dependencies.newsAnalytics,
         )
@@ -83,6 +82,7 @@ fun FeedRoute(
     val articles by viewModel.feed.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val scrollToTopSignal by viewModel.scrollToTopSignal.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
     val refreshMessage by viewModel.refreshMessage.collectAsState()
@@ -165,8 +165,15 @@ fun FeedRoute(
                         }
                     }
                     else -> {
-                        val pagerState = rememberPagerState(pageCount = { articles.size + 1 })
+                        val extraPages = if (viewModel.hasMoreFeed || isLoadingMore) 1 else 1
+                        val pagerState = rememberPagerState(pageCount = { articles.size + extraPages })
                         val lastPage = articles.size
+
+                        LaunchedEffect(pagerState.settledPage, articles.size) {
+                            val article = articles.getOrNull(pagerState.settledPage)
+                            viewModel.onVisibleArticleChanged(article?.id)
+                            viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
+                        }
 
                         LaunchedEffect(scrollToTopSignal, articles.firstOrNull()?.id, articles.size, selectedTopic) {
                             when {
@@ -180,22 +187,34 @@ fun FeedRoute(
 
                         VerticalPager(
                             state = pagerState,
+                            beyondViewportPageCount = 1,
                             modifier = Modifier.fillMaxSize(),
                         ) { page ->
                             when {
                                 page == lastPage -> {
-                                    AllCaughtUpCard(
-                                        onRefresh = viewModel::refresh,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                                    )
+                                    if (isLoadingMore) {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            CircularProgressIndicator()
+                                        }
+                                    } else {
+                                        AllCaughtUpCard(
+                                            onRefresh = viewModel::refresh,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                        )
+                                    }
                                 }
                                 else -> {
                                     val article = articles.getOrNull(page) ?: articles.last()
                                     InshortsArticleCard(
                                         article = article,
                                         imageModel = article.heroImageModel(dependencies.apiBaseUrl),
+                                        apiBaseUrl = dependencies.apiBaseUrl,
+                                        isActive = pagerState.settledPage == page,
                                         onOpen = { onOpenArticle(article.originalUrl) },
                                         onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
                                         onShare = {
@@ -297,6 +316,8 @@ private fun AllCaughtUpCard(
 fun InshortsArticleCard(
     article: Article,
     imageModel: String?,
+    apiBaseUrl: String,
+    isActive: Boolean,
     onOpen: () -> Unit,
     onSavedChange: (Boolean) -> Unit,
     onShare: () -> Unit,
@@ -321,7 +342,10 @@ fun InshortsArticleCard(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             ArticleHeroImage(
+                article = article,
                 imageModel = imageModel,
+                apiBaseUrl = apiBaseUrl,
+                isActive = isActive,
                 headline = article.headline,
                 categoryLabel = article.category.displayName,
                 publisherLabel = article.publisher.name,
@@ -422,7 +446,10 @@ private const val FULL_FEED_COPY_TARGET_CHARS = 520
 
 @Composable
 private fun ArticleHeroImage(
+    article: Article,
     imageModel: String?,
+    apiBaseUrl: String,
+    isActive: Boolean,
     headline: String,
     categoryLabel: String,
     publisherLabel: String,
@@ -432,37 +459,14 @@ private fun ArticleHeroImage(
     imageContentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
-    val imageRequest = rememberHeroImageRequest(imageModel)
     Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
-        if (imageRequest == null) {
-            CategoryImagePlaceholder(
-                categoryLabel = categoryLabel,
-                publisherLabel = publisherLabel,
-            )
-        } else {
-            SubcomposeAsyncImage(
-                model = imageRequest,
-                contentDescription = headline,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = imageContentScale,
-                loading = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                },
-                error = {
-                    CategoryImagePlaceholder(
-                        categoryLabel = categoryLabel,
-                        publisherLabel = publisherLabel,
-                    )
-                },
-            )
-        }
+        ArticleHeroMedia(
+            article = article,
+            imageModel = imageModel,
+            apiBaseUrl = apiBaseUrl,
+            isActive = isActive,
+            modifier = Modifier.fillMaxSize(),
+        )
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

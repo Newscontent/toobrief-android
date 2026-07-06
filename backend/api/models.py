@@ -46,6 +46,15 @@ class ArticleRow(Base):
     editor_boost = Column(Float, nullable=False, default=0.0)
     source_id = Column(String, nullable=True)
     canonical_url = Column(String, nullable=True)
+    importance_score = Column(Float, nullable=True)
+    rank_components = Column(Text, nullable=True)
+    media_type = Column(String, nullable=False, default="image")
+    video_url = Column(String, nullable=True)
+    video_mime_type = Column(String, nullable=True)
+    video_duration_ms = Column(Integer, nullable=True)
+    poster_url = Column(String, nullable=True)
+    thumbnail_url = Column(String, nullable=True)
+    image_aspect_ratio = Column(Float, nullable=True)
 
     __table_args__ = (
         Index("ix_articles_published_at", "published_at_epoch_millis"),
@@ -179,6 +188,36 @@ class NotificationRow(Base):
     created_at_epoch_millis = Column(BigInteger, nullable=False)
 
 
+class UserProfileRow(Base):
+    __tablename__ = "user_profiles"
+
+    device_id = Column(String, primary_key=True)
+    favorite_topics = Column(Text, nullable=True)
+    hidden_categories = Column(Text, nullable=True)
+    blocked_publisher_ids = Column(Text, nullable=True)
+    blocked_keywords = Column(Text, nullable=True)
+    language = Column(String, nullable=False, default="en")
+    region = Column(String, nullable=False, default="global")
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+
+
+class FeedImpressionRow(Base):
+    __tablename__ = "feed_impressions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    device_id = Column(String, nullable=False)
+    article_id = Column(String, nullable=False)
+    position = Column(Integer, nullable=False, default=0)
+    event_type = Column(String, nullable=False)
+    dwell_ms = Column(Integer, nullable=True)
+    ranking_variant = Column(String, nullable=True)
+    recorded_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (
+        Index("ix_feed_impressions_device_time", "device_id", "recorded_at_epoch_millis"),
+    )
+
+
 class DeviceTokenRow(Base):
     __tablename__ = "device_tokens"
 
@@ -197,6 +236,8 @@ def create_session_factory(database_url: str):
     engine = create_engine(database_url, pool_pre_ping=True)
     Base.metadata.create_all(engine)
     _ensure_article_metadata_columns(engine)
+    _ensure_user_profiles_table(engine)
+    _ensure_feed_impressions_table(engine)
     _ensure_indexes(engine)
     _ensure_search_vector(engine)
     return sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -216,6 +257,15 @@ def _ensure_article_metadata_columns(engine) -> None:
         "editor_boost": "DOUBLE PRECISION NOT NULL DEFAULT 0",
         "source_id": "VARCHAR",
         "canonical_url": "VARCHAR",
+        "importance_score": "DOUBLE PRECISION",
+        "rank_components": "TEXT",
+        "media_type": "VARCHAR NOT NULL DEFAULT 'image'",
+        "video_url": "VARCHAR",
+        "video_mime_type": "VARCHAR",
+        "video_duration_ms": "INTEGER",
+        "poster_url": "VARCHAR",
+        "thumbnail_url": "VARCHAR",
+        "image_aspect_ratio": "DOUBLE PRECISION",
     }
     inspector = inspect(engine)
     if "articles" not in inspector.get_table_names():
@@ -227,6 +277,58 @@ def _ensure_article_metadata_columns(engine) -> None:
                 connection.execute(
                     text(f"ALTER TABLE articles ADD COLUMN {name} {ddl}")
                 )
+
+
+def _ensure_user_profiles_table(engine) -> None:
+    inspector = inspect(engine)
+    if "user_profiles" in inspector.get_table_names():
+        return
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS user_profiles (
+                    device_id VARCHAR PRIMARY KEY,
+                    favorite_topics TEXT,
+                    hidden_categories TEXT,
+                    blocked_publisher_ids TEXT,
+                    blocked_keywords TEXT,
+                    language VARCHAR NOT NULL DEFAULT 'en',
+                    region VARCHAR NOT NULL DEFAULT 'global',
+                    updated_at_epoch_millis BIGINT NOT NULL
+                )
+                """
+            )
+        )
+
+
+def _ensure_feed_impressions_table(engine) -> None:
+    inspector = inspect(engine)
+    if "feed_impressions" in inspector.get_table_names():
+        return
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS feed_impressions (
+                    id SERIAL PRIMARY KEY,
+                    device_id VARCHAR NOT NULL,
+                    article_id VARCHAR NOT NULL,
+                    position INTEGER NOT NULL DEFAULT 0,
+                    event_type VARCHAR NOT NULL,
+                    dwell_ms INTEGER,
+                    ranking_variant VARCHAR,
+                    recorded_at_epoch_millis BIGINT NOT NULL
+                )
+                """
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_feed_impressions_device_time "
+                "ON feed_impressions (device_id, recorded_at_epoch_millis)"
+            )
+        )
 
 
 def _ensure_indexes(engine) -> None:

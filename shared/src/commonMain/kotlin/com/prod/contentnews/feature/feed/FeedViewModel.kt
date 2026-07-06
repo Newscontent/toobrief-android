@@ -2,9 +2,14 @@ package com.prod.contentnews.feature.feed
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
+import com.prod.contentnews.core.network.NewsAnalytics
+import com.prod.contentnews.core.network.NoOpNewsAnalytics
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,15 +20,18 @@ import kotlinx.coroutines.launch
 class FeedViewModel(
     observeTrustedFeed: ObserveTrustedFeedUseCase,
     private val refreshNews: RefreshNewsUseCase,
+    private val loadMoreFeed: LoadMoreFeedUseCase,
     private val saveArticle: SaveArticleUseCase,
-    private val newsAnalytics: com.prod.contentnews.core.network.NewsAnalytics =
-        com.prod.contentnews.core.network.NoOpNewsAnalytics,
+    private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
 ) : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading = _isLoading.asStateFlow()
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing = _isRefreshing.asStateFlow()
+
+    private val _isLoadingMore = MutableStateFlow(false)
+    val isLoadingMore = _isLoadingMore.asStateFlow()
 
     private val _scrollToTopSignal = MutableStateFlow(0)
     val scrollToTopSignal = _scrollToTopSignal.asStateFlow()
@@ -37,7 +45,12 @@ class FeedViewModel(
     private val _selectedTopic = MutableStateFlow("My Feed")
     val selectedTopic = _selectedTopic.asStateFlow()
 
+    private val _activeVideoArticleId = MutableStateFlow<String?>(null)
+    val activeVideoArticleId = _activeVideoArticleId.asStateFlow()
+
     private var lastRefreshEpochMillis = 0L
+    private var viewTrackingJob: Job? = null
+    private var lastTrackedArticleId: String? = null
 
     private val allArticles = observeTrustedFeed().stateIn(
         scope = viewModelScope,
@@ -52,6 +65,9 @@ class FeedViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
     )
+
+    val hasMoreFeed: Boolean
+        get() = loadMoreFeed.hasMore()
 
     init {
         refresh()
@@ -116,6 +132,30 @@ class FeedViewModel(
         }
     }
 
+    fun loadMoreIfNeeded(currentIndex: Int, totalCount: Int) {
+        if (!hasMoreFeed || _isLoadingMore.value) return
+        if (currentIndex < totalCount - 3) return
+        viewModelScope.launch {
+            _isLoadingMore.value = true
+            runCatching { loadMoreFeed() }
+            _isLoadingMore.value = false
+        }
+    }
+
+    fun onVisibleArticleChanged(articleId: String?) {
+        _activeVideoArticleId.value = articleId
+        if (articleId.isNullOrBlank() || articleId == lastTrackedArticleId) return
+        viewTrackingJob?.cancel()
+        val trackedId = articleId
+        viewTrackingJob = viewModelScope.launch {
+            delay(VIEW_DWELL_MS)
+            if (_activeVideoArticleId.value == trackedId) {
+                lastTrackedArticleId = trackedId
+                newsAnalytics.recordView(trackedId, VIEW_DWELL_MS)
+            }
+        }
+    }
+
     fun setSaved(articleId: String, saved: Boolean) {
         viewModelScope.launch {
             saveArticle(articleId, saved)
@@ -130,5 +170,6 @@ class FeedViewModel(
 
     private companion object {
         const val STALE_FEED_MILLIS = 5L * 60L * 1_000L
+        const val VIEW_DWELL_MS = 2_000L
     }
 }

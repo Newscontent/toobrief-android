@@ -101,6 +101,12 @@ def get_dashboard_stats(session: Session) -> dict:
             "feedsOk": ingest.last_feeds_ok,
             "feedsFailed": ingest.last_feeds_failed,
             "lastError": ingest.last_error,
+            "fetched": ingest.fetched,
+            "duplicatesRemoved": ingest.duplicates_removed,
+            "rawStaged": ingest.raw_staged,
+            "published": ingest.published,
+            "pendingReview": ingest.pending_review,
+            "providerFetchCounts": ingest.provider_fetch_counts,
         },
         "recentApiUsage": [
             {
@@ -225,6 +231,12 @@ def get_ingest_details(session: Session) -> dict:
             "feedsOk": ingest.last_feeds_ok,
             "feedsFailed": ingest.last_feeds_failed,
             "lastError": ingest.last_error,
+            "fetched": ingest.fetched,
+            "duplicatesRemoved": ingest.duplicates_removed,
+            "rawStaged": ingest.raw_staged,
+            "published": ingest.published,
+            "pendingReview": ingest.pending_review,
+            "providerFetchCounts": ingest.provider_fetch_counts,
         },
         "apiUsage": [
             {

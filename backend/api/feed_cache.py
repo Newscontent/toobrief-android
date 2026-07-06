@@ -9,7 +9,7 @@ from typing import Any, Optional
 logger = logging.getLogger("trusted_news.feed_cache")
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
-FEED_CACHE_TTL_SECONDS = max(30, int(os.getenv("FEED_CACHE_TTL_SECONDS", "90")))
+FEED_CACHE_TTL_SECONDS = max(30, int(os.getenv("FEED_CACHE_TTL_SECONDS", "30")))
 FEED_CACHE_ENABLED = os.getenv("FEED_CACHE_ENABLED", "true").lower() in {
     "1",
     "true",
