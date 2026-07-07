@@ -52,7 +52,10 @@ fun NotificationSettingsRoute(
     modifier: Modifier = Modifier,
 ) {
     val viewModel: SettingsViewModel = viewModel {
-        SettingsViewModel(preferencesRepository = dependencies.preferencesRepository)
+        SettingsViewModel(
+            preferencesRepository = dependencies.preferencesRepository,
+            authRepository = dependencies.authRepository,
+        )
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
     val topics = LaunchCatalog.supportedCategories.map { it.displayName }
