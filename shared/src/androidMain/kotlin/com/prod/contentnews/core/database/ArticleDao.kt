@@ -58,7 +58,6 @@ interface ArticleDao {
     @Transaction
     suspend fun syncFeedFromRemote(remoteArticles: List<ArticleEntity>, staleCutoffMillis: Long) {
         deleteStaleUnsavedArticles(staleCutoffMillis)
-        deleteAllUnsavedArticles()
         mergeRemoteArticles(remoteArticles)
     }
 

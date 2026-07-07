@@ -5,6 +5,11 @@ import com.prod.contentnews.core.model.NewsCategory
 
 internal fun filterArticlesByTopic(articles: List<Article>, topic: String): List<Article> {
     if (topic == "My Feed") return articles
+    if (topic == "Videos") {
+        return articles.filter { article ->
+            article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+        }
+    }
     val categories = topicCategories(topic)
     if (categories.isEmpty()) return articles
     return articles.filter { article -> article.category in categories }
@@ -44,7 +49,7 @@ private fun topicCategories(topic: String): Set<NewsCategory> =
         else -> emptySet()
     }
 
-internal val feedTopicLabels: List<String> = listOf(
+internal val allFeedTopicLabels: List<String> = listOf(
     "My Feed",
     "AI",
     "Tech",
@@ -57,4 +62,22 @@ internal val feedTopicLabels: List<String> = listOf(
     "Finance",
     "Schemes",
     "Jobs",
+    "Videos",
 )
+
+/** Personalized strip: My Feed + up to 7 favorite topics + Videos (+ More if many favorites). */
+internal fun buildFeedTopicLabels(favoriteTopics: Set<String>, showAllTopics: Boolean): List<String> {
+    if (showAllTopics) return allFeedTopicLabels
+    val defaults = listOf("Tech", "Sports", "Bollywood", "Finance", "AI")
+    val picks = favoriteTopics.filter { it != "My Feed" }.take(7)
+    val topics = if (picks.size >= 3) picks else defaults
+    return buildList {
+        add("My Feed")
+        addAll(topics)
+        add("Videos")
+        if (favoriteTopics.size > 7) add("More")
+    }
+}
+
+/** @deprecated Use [buildFeedTopicLabels] with preferences. */
+internal val feedTopicLabels: List<String> = allFeedTopicLabels

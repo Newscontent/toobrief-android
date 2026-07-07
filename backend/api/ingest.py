@@ -935,7 +935,7 @@ def _apply_media_fields(article: ArticleRow, entry) -> None:
         article.video_mime_type = video_mime
         article.media_type = "video"
         if not article.poster_url:
-            article.poster_url = article.image_url
+            article.poster_url = article.image_url or article.thumbnail_url
 
 
 def _image_url(entry) -> Optional[str]:
@@ -1114,6 +1114,8 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
         region=source.region,
     )
     _apply_media_fields(article, entry)
+    if article.image_url and not article.thumbnail_url:
+        article.thumbnail_url = article.image_url
     return article
 
 

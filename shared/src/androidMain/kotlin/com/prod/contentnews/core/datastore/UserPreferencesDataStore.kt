@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -12,6 +13,7 @@ import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import java.io.IOException
@@ -49,6 +51,14 @@ class DataStoreUserPreferencesRepository(
                 language = preferences[PreferenceKeys.language].toEnumOrDefault(AppLanguage.English),
                 themeMode = preferences[PreferenceKeys.themeMode].toEnumOrDefault(AppThemeMode.System),
                 textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
+                hasCompletedOnboarding = preferences[PreferenceKeys.hasCompletedOnboarding] ?: false,
+                region = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.Global),
+                notificationsEnabled = preferences[PreferenceKeys.notificationsEnabled] ?: true,
+                notificationTopics = preferences[PreferenceKeys.notificationTopics].orEmpty(),
+                recentSearches = preferences[PreferenceKeys.recentSearches]
+                    ?.split("|")
+                    ?.filter { term -> term.isNotBlank() }
+                    .orEmpty(),
             )
         }
 
@@ -92,6 +102,50 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.hasCompletedOnboarding] = completed
+        }
+    }
+
+    override suspend fun setRegion(region: NewsRegion) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.region] = region.name
+        }
+    }
+
+    override suspend fun setNotificationsEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.notificationsEnabled] = enabled
+        }
+    }
+
+    override suspend fun setNotificationTopic(topic: String, enabled: Boolean) {
+        val normalized = topic.trim()
+        if (normalized.isNotEmpty()) {
+            updateSet(PreferenceKeys.notificationTopics, normalized, enabled)
+        }
+    }
+
+    override suspend fun addRecentSearch(query: String) {
+        val normalized = query.trim()
+        if (normalized.isBlank()) return
+        dataStore.edit { preferences ->
+            val current = preferences[PreferenceKeys.recentSearches]
+                ?.split("|")
+                ?.filter { term -> term.isNotBlank() }
+                .orEmpty()
+            val updated = listOf(normalized) + current.filter { term -> term != normalized }
+            preferences[PreferenceKeys.recentSearches] = updated.take(10).joinToString("|")
+        }
+    }
+
+    override suspend fun clearRecentSearches() {
+        dataStore.edit { preferences ->
+            preferences.remove(PreferenceKeys.recentSearches)
+        }
+    }
+
     private suspend fun updateSet(key: Preferences.Key<Set<String>>, value: String, enabled: Boolean) {
         dataStore.edit { preferences ->
             val current = preferences[key].orEmpty()
@@ -108,6 +162,11 @@ private object PreferenceKeys {
     val language = stringPreferencesKey("language")
     val themeMode = stringPreferencesKey("theme_mode")
     val textSize = stringPreferencesKey("text_size")
+    val hasCompletedOnboarding = booleanPreferencesKey("has_completed_onboarding")
+    val region = stringPreferencesKey("region")
+    val notificationsEnabled = booleanPreferencesKey("notifications_enabled")
+    val notificationTopics = stringSetPreferencesKey("notification_topics")
+    val recentSearches = stringPreferencesKey("recent_searches")
 }
 
 private fun String.toCategoryOrNull(): NewsCategory? =

@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
@@ -55,6 +55,7 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 
@@ -63,6 +64,16 @@ fun SettingsRoute(
     dependencies: AppDependencies,
     modifier: Modifier = Modifier,
 ) {
+    var showNotificationSettings by remember { mutableStateOf(false) }
+    if (showNotificationSettings) {
+        NotificationSettingsRoute(
+            dependencies = dependencies,
+            onBack = { showNotificationSettings = false },
+            modifier = modifier,
+        )
+        return
+    }
+
     val viewModel: SettingsViewModel = viewModel {
         SettingsViewModel(
             preferencesRepository = dependencies.preferencesRepository,
@@ -192,6 +203,31 @@ fun SettingsRoute(
                     title = "Reading style",
                     value = "${preferences.themeMode.name} / ${preferences.textSize.name}",
                     modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        item {
+            SettingsPanel(
+                icon = Icons.Filled.Notifications,
+                title = "Notification",
+                subtitle = if (preferences.notificationsEnabled) "On" else "Off",
+            ) {
+                FilledTonalButton(onClick = { showNotificationSettings = true }) {
+                    Text("Manage notification preferences")
+                }
+            }
+        }
+        item {
+            SettingsPanel(
+                icon = Icons.Filled.Language,
+                title = "Region",
+                subtitle = "Headlines for ${preferences.region.displayName}",
+            ) {
+                OptionPills(
+                    values = NewsRegion.entries.toList(),
+                    selected = preferences.region,
+                    label = { region -> region.displayName },
+                    onSelected = viewModel::setRegion,
                 )
             }
         }

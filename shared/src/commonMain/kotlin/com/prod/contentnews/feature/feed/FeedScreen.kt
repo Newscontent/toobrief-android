@@ -37,6 +37,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,16 +51,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.LocalPlatformContext
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.ui.theme.FeedAccent
-import com.prod.contentnews.ui.theme.FeedCanvas
-import com.prod.contentnews.ui.theme.FeedCardInk
 import com.prod.contentnews.ui.theme.FeedCardMuted
-import com.prod.contentnews.ui.theme.FeedCardSurface
 import com.prod.contentnews.ui.theme.FeedTapBar
+import com.prod.contentnews.ui.theme.FeedTapBarDark
 import com.prod.contentnews.ui.theme.FeedTopicMuted
+import com.prod.contentnews.ui.theme.feedCanvasColor
+import com.prod.contentnews.ui.theme.relativeLuminance
+import com.prod.contentnews.ui.theme.feedCardInkColor
+import com.prod.contentnews.ui.theme.feedCardSurfaceColor
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.size.Size
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
@@ -85,12 +96,27 @@ fun FeedRoute(
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val scrollToTopSignal by viewModel.scrollToTopSignal.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
+    val loadErrorMessage by viewModel.loadErrorMessage.collectAsState()
     val refreshMessage by viewModel.refreshMessage.collectAsState()
     val selectedTopic by viewModel.selectedTopic.collectAsState()
+    val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
+    var showAllFeedTopics by remember { mutableStateOf(false) }
+    val feedTopics = remember(preferences.favoriteTopics, showAllFeedTopics) {
+        buildFeedTopicLabels(preferences.favoriteTopics, showAllFeedTopics)
+    }
     val uriHandler = LocalUriHandler.current
+    val feedCanvas = feedCanvasColor()
+    val feedCardSurface = feedCardSurfaceColor()
+    val feedCardInk = feedCardInkColor()
+    val feedTapBar = if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) FeedTapBarDark else FeedTapBar
 
     LaunchedEffect(Unit) {
         viewModel.refresh()
+    }
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshIfStale()
+        onPauseOrDispose { }
     }
 
     LaunchedEffect(refreshMessage) {
@@ -103,7 +129,7 @@ fun FeedRoute(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(FeedCanvas),
+            .background(feedCanvas),
     ) {
         PullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -114,7 +140,7 @@ fun FeedRoute(
                 refreshMessage?.let { message ->
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = FeedTapBar,
+                        color = feedTapBar,
                     ) {
                         Text(
                             text = message,
@@ -126,10 +152,17 @@ fun FeedRoute(
                 }
 
                 FeedTopicStrip(
-                    topics = feedTopicLabels,
+                    topics = feedTopics,
                     selectedTopic = selectedTopic,
-                    onTopicSelected = viewModel::selectTopic,
+                    onTopicSelected = { topic ->
+                        if (topic == "More") {
+                            showAllFeedTopics = true
+                        } else {
+                            viewModel.selectTopic(topic)
+                        }
+                    },
                     expandedLayout = expandedLayout,
+                    feedCanvas = feedCanvas,
                 )
 
                 when {
@@ -149,7 +182,8 @@ fun FeedRoute(
                             Text(
                                 text = when {
                                     loadError -> {
-                                        "Can't reach the news server. Check your connection and pull down to retry."
+                                        loadErrorMessage
+                                            ?: "Can't reach the news server. Check your connection and pull down to retry."
                                     }
                                     selectedTopic != "My Feed" -> {
                                         "No stories in $selectedTopic right now. Try another topic or pull down to refresh."
@@ -185,9 +219,34 @@ fun FeedRoute(
                             }
                         }
 
+                        LaunchedEffect(pagerState.settledPage) {
+                            val page = pagerState.settledPage
+                            if (page > 0 && page % 8 == 7) {
+                                viewModel.recordAdImpression("feed_native_slot")
+                            }
+                        }
+
+                        val platformContext = LocalPlatformContext.current
+                        LaunchedEffect(pagerState.settledPage, articles.size, dependencies.apiBaseUrl) {
+                            val imageLoader = SingletonImageLoader.get(platformContext)
+                            val prefetchStart = pagerState.settledPage + 1
+                            val prefetchEnd = (pagerState.settledPage + 2).coerceAtMost(articles.lastIndex)
+                            for (index in prefetchStart..prefetchEnd) {
+                                val article = articles.getOrNull(index) ?: continue
+                                val model = article.heroImageModel(dependencies.apiBaseUrl) ?: continue
+                                val sized = if (model.contains("?")) "$model&w=720" else "$model?w=720"
+                                imageLoader.enqueue(
+                                    ImageRequest.Builder(platformContext)
+                                        .data(sized)
+                                        .size(Size(720, 480))
+                                        .build(),
+                                )
+                            }
+                        }
+
                         VerticalPager(
                             state = pagerState,
-                            beyondViewportPageCount = 1,
+                            beyondViewportPageCount = 2,
                             modifier = Modifier.fillMaxSize(),
                         ) { page ->
                             when {
@@ -222,6 +281,9 @@ fun FeedRoute(
                                             uriHandler.openUri(article.originalUrl)
                                         },
                                         expandedLayout = expandedLayout,
+                                        feedCardSurface = feedCardSurface,
+                                        feedCardInk = feedCardInk,
+                                        feedTapBar = feedTapBar,
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -243,11 +305,12 @@ private fun FeedTopicStrip(
     onTopicSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
+    feedCanvas: Color,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(FeedCanvas)
+            .background(feedCanvas)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -277,10 +340,12 @@ private fun AllCaughtUpCard(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val feedCardSurface = feedCardSurfaceColor()
+    val feedCardInk = feedCardInkColor()
     Card(
         modifier = modifier.fillMaxSize(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = FeedCardSurface),
+        colors = CardDefaults.cardColors(containerColor = feedCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
@@ -294,7 +359,7 @@ private fun AllCaughtUpCard(
                 text = "You're all caught up",
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.Bold,
-                    color = FeedCardInk,
+                    color = feedCardInk,
                 ),
                 textAlign = TextAlign.Center,
             )
@@ -323,21 +388,25 @@ fun InshortsArticleCard(
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
+    feedCardSurface: Color = feedCardSurfaceColor(),
+    feedCardInk: Color = feedCardInkColor(),
+    feedTapBar: Color = FeedTapBar,
 ) {
     val headlineSize = if (expandedLayout) 30.sp else 20.sp
     val headlineLineHeight = if (expandedLayout) 38.sp else 26.sp
     val bodySize = if (expandedLayout) 23.sp else 16.sp
     val bodyLineHeight = if (expandedLayout) 35.sp else 25.sp
     val metaSize = if (expandedLayout) 16.sp else 12.sp
-    val imageSectionWeight = if (expandedLayout) 1.15f else 0.95f
-    val textSectionWeight = if (expandedLayout) 0.65f else 0.72f
+    // ~16:10 phone hero, ~16:9 tablet hero via weight ratio
+    val imageSectionWeight = 1.0f
+    val textSectionWeight = if (expandedLayout) 0.78f else 0.6f
 
     Card(
         modifier = modifier
             .fillMaxSize()
             .clickable(onClick = onOpen),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = FeedCardSurface),
+        colors = CardDefaults.cardColors(containerColor = feedCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -352,6 +421,8 @@ fun InshortsArticleCard(
                 isSaved = article.isSaved,
                 onSavedChange = onSavedChange,
                 onShare = onShare,
+                feedCardSurface = feedCardSurface,
+                feedCardInk = feedCardInk,
                 imageContentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -369,7 +440,7 @@ fun InshortsArticleCard(
                         fontWeight = FontWeight.Bold,
                         fontSize = headlineSize,
                         lineHeight = headlineLineHeight,
-                        color = FeedCardInk,
+                        color = feedCardInk,
                     ),
                     maxLines = if (expandedLayout) 4 else 3,
                     overflow = TextOverflow.Ellipsis,
@@ -401,7 +472,7 @@ fun InshortsArticleCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TapToReadBar(onClick = onOpen)
+            TapToReadBar(onClick = onOpen, barColor = feedTapBar)
         }
     }
 }
@@ -456,6 +527,8 @@ private fun ArticleHeroImage(
     isSaved: Boolean,
     onSavedChange: (Boolean) -> Unit,
     onShare: () -> Unit,
+    feedCardSurface: Color,
+    feedCardInk: Color,
     imageContentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
@@ -471,7 +544,7 @@ private fun ArticleHeroImage(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(FeedCardSurface)
+                .background(feedCardSurface)
                 .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -480,7 +553,7 @@ private fun ArticleHeroImage(
                 text = if (article.mediaType == "video") "Video" else "News",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    color = FeedCardInk,
+                    color = feedCardInk,
                     letterSpacing = (-0.5).sp,
                 ),
             )
@@ -492,7 +565,7 @@ private fun ArticleHeroImage(
                     Icon(
                         imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = if (isSaved) "Saved" else "Save",
-                        tint = FeedCardInk,
+                        tint = feedCardInk,
                     )
                 }
                 IconButton(
@@ -502,7 +575,7 @@ private fun ArticleHeroImage(
                     Icon(
                         imageVector = Icons.Outlined.Share,
                         contentDescription = "Share",
-                        tint = FeedCardInk,
+                        tint = feedCardInk,
                     )
                 }
             }
@@ -546,12 +619,12 @@ private fun CategoryImagePlaceholder(
 }
 
 @Composable
-private fun TapToReadBar(onClick: () -> Unit) {
+private fun TapToReadBar(onClick: () -> Unit, barColor: Color = FeedTapBar) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
-            .background(FeedTapBar)
+            .background(barColor)
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

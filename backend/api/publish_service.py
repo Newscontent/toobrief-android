@@ -7,7 +7,7 @@ import time
 from typing import Optional
 
 import httpx
-from sqlalchemy import text
+from sqlalchemy import desc, text
 from sqlalchemy.orm import Session
 
 from ai_summary_service import enrich_article_metadata, enrich_article_tags_only, enrich_licensed_article
@@ -294,6 +294,37 @@ def publish_raw_articles(
         if own_client:
             http.close()
     return {"published": published, "pending_review": pending_review}
+
+
+def auto_approve_stale_pending(
+    session: Session,
+    *,
+    max_age_hours: int = 2,
+    min_score: float = 0.70,
+    limit: int = 200,
+) -> int:
+    """Publish pending_review articles older than max_age_hours when quality is acceptable."""
+    from quality_service import evaluate_article
+
+    cutoff = now_ms() - max_age_hours * 60 * 60 * 1000
+    rows = (
+        session.query(ArticleRow)
+        .filter(ArticleRow.publish_status == "pending_review")
+        .filter(ArticleRow.published_at_epoch_millis < cutoff)
+        .order_by(desc(ArticleRow.published_at_epoch_millis))
+        .limit(limit)
+        .all()
+    )
+    approved = 0
+    for row in rows:
+        quality = evaluate_article(row)
+        if quality.score >= min_score and row.headline and row.original_url.startswith("http"):
+            row.publish_status = "published"
+            row.ai_confidence = quality.ai_confidence
+            approved += 1
+    if approved:
+        session.commit()
+    return approved
 
 
 def _prune_old_raw(session: Session) -> None:

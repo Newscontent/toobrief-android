@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okio.Path.Companion.toOkioPath
 
 class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -28,7 +29,10 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         SingletonImageLoader.setSafe { context -> newImageLoader(context) }
         if (BuildConfig.ENABLE_FIREBASE) {
-            initializeFirebase()
+            runCatching { initializeFirebase() }
+                .onFailure { error ->
+                    android.util.Log.w("ContentNewsApp", "Firebase init skipped", error)
+                }
         }
         appContainer = AppContainer.getInstance(this)
     }
@@ -58,17 +62,11 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    override fun newImageLoader(context: Context): ImageLoader =
-        ImageLoader.Builder(context)
+    override fun newImageLoader(context: Context): ImageLoader {
+        val builder = ImageLoader.Builder(context)
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizePercent(context, 0.25)
-                    .build()
-            }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(context.cacheDir.resolve("image_cache").toOkioPath())
-                    .maxSizeBytes(256L * 1024L * 1024L)
                     .build()
             }
             .components {
@@ -79,7 +77,21 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
                 )
             }
             .crossfade(false)
-            .build()
+
+        runCatching {
+            val cacheDir = context.cacheDir.resolve("image_cache").apply { mkdirs() }
+            builder.diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.toOkioPath())
+                    .maxSizeBytes(256L * 1024L * 1024L)
+                    .build()
+            }
+        }.onFailure { error ->
+            android.util.Log.w("ContentNewsApp", "Disk image cache disabled", error)
+        }
+
+        return builder.build()
+    }
 
     companion object {
         fun from(context: Context): ContentNewsApplication =

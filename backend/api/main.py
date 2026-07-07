@@ -23,6 +23,7 @@ from ingest import (
     ingest_all_feeds,
     resolve_article_image_url,
 )
+from category_images import category_placeholder_url, publisher_favicon_url
 from analytics_service import (
     source_trust_scores,
     topic_affinity_by_device,
@@ -39,7 +40,7 @@ from models import (
     now_ms,
     tags_from_json,
 )
-from feed_cache import cache_key, get_cached, set_cached
+from feed_cache import cache_key, get_cached, invalidate_feed_cache, set_cached
 from ranking_service import sort_articles_for_feed
 from source_service import sync_sources_from_config
 from user_profile_service import upsert_user_profile
@@ -388,6 +389,13 @@ def startup() -> None:
             id="rss_ingest",
             replace_existing=True,
         )
+        scheduler.add_job(
+            lambda: _scheduled_auto_approve(),
+            "interval",
+            minutes=int(os.getenv("AUTO_APPROVE_INTERVAL_MINUTES", "30")),
+            id="auto_approve_pending",
+            replace_existing=True,
+        )
         scheduler.start()
         app.state.scheduler = scheduler
         logger.info("Background ingest scheduler started")
@@ -413,6 +421,19 @@ def _scheduled_ingest() -> None:
             ingest_all_feeds(session)
     except Exception:
         logger.exception("Scheduled ingest failed")
+
+
+def _scheduled_auto_approve() -> None:
+    try:
+        from publish_service import auto_approve_stale_pending
+
+        with SessionLocal() as session:
+            approved = auto_approve_stale_pending(session)
+        if approved:
+            invalidate_feed_cache()
+            logger.info("Auto-approved %s stale pending articles", approved)
+    except Exception:
+        logger.exception("Scheduled auto-approve failed")
 
 
 @app.get("/health")
@@ -791,7 +812,11 @@ def get_article(article_id: str, _: None = Depends(require_api_key)):
 
 
 @app.get("/v1/articles/{article_id}/image")
-def article_image(article_id: str, _: None = Depends(require_api_key)):
+def article_image(
+    article_id: str,
+    w: int = Query(default=720, ge=240, le=1440),
+    _: None = Depends(require_api_key),
+):
     with SessionLocal() as session:
         row = session.get(ArticleRow, article_id)
         if row is None:
@@ -800,7 +825,9 @@ def article_image(article_id: str, _: None = Depends(require_api_key)):
         with httpx.Client(timeout=20.0, follow_redirects=True) as client:
             image_url = resolve_article_image_url(session, client, row)
             if not image_url:
-                raise HTTPException(status_code=404, detail="No image available")
+                image_url = publisher_favicon_url(row.publisher_home_url)
+            if not image_url:
+                image_url = category_placeholder_url(row.category, width=w)
 
             try:
                 image_response = client.get(

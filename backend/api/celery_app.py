@@ -38,4 +38,8 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.recompute_rankings",
         "schedule": 900.0,
     },
+    "auto-approve-stale-pending": {
+        "task": "tasks.auto_approve_stale_pending",
+        "schedule": 1800.0,
+    },
 }

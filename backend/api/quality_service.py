@@ -1,17 +1,18 @@
 """Quality checks and auto-publish vs admin-review rules."""
 
+import os
 import re
 from dataclasses import dataclass
 
 from models import ArticleRow
 
+AUTO_PUBLISH_MODE = os.getenv("AUTO_PUBLISH_MODE", "balanced").strip().lower()
+AUTO_PUBLISH_THRESHOLD = float(os.getenv("AUTO_PUBLISH_THRESHOLD", "0.75"))
+
 SENSITIVE_CATEGORIES = {
-    "GovernmentPolicies",
     "Crime",
     "War",
     "Religion",
-    "Healthcare",
-    "Finance",
 }
 
 CLICKBAIT_PATTERNS = (
@@ -62,11 +63,11 @@ def evaluate_article(article: ArticleRow) -> QualityResult:
         reasons.append("sensitive_category")
 
     ai_confidence = max(0.0, min(1.0, score))
-    auto_publish = (
-        score >= 0.85
-        and "sensitive_category" not in reasons
-        and "invalid_url" not in reasons
-        and "short_headline" not in reasons
+    blocks_auto = {"invalid_url", "short_headline"}
+    if AUTO_PUBLISH_MODE != "aggressive":
+        blocks_auto.add("sensitive_category")
+    auto_publish = score >= AUTO_PUBLISH_THRESHOLD and not any(
+        reason in reasons for reason in blocks_auto
     )
     if not auto_publish and "sensitive_category" in reasons:
         reasons.append("needs_admin_review")

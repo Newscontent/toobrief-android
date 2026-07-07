@@ -15,11 +15,22 @@ val CivicGreen40 = Color(0xFF1E7D3F)
 val WarmGold40 = Color(0xFF9B6200)
 val AlertRed40 = Color(0xFFB3261E)
 
-/** Inshorts-style feed canvas — always dark regardless of app theme. */
-val FeedCanvas = Color(0xFF000000)
+val BrandRed = Color(0xFFE53935)
+val BrandRedSoft = Color(0xFFFFEBEE)
+val BrandPinkChip = Color(0xFFFCE4EC)
+
+/** Feed outer canvas — light surfaces in light mode, near-black in dark mode. */
+val FeedCanvasLight = Color(0xFFF5F5F5)
+val FeedCanvasDark = Color(0xFF121212)
 val FeedCardSurface = Color(0xFFFFFFFF)
+val FeedCardSurfaceDark = Color(0xFF1E1E1E)
 val FeedCardInk = Color(0xFF111111)
+val FeedCardInkDark = Color(0xFFF5F5F5)
 val FeedCardMuted = Color(0xFF6B7280)
 val FeedTopicMuted = Color(0xFF9CA3AF)
-val FeedAccent = Color(0xFF2196F3)
+val FeedAccent = BrandRed
 val FeedTapBar = Color(0xFF1C4559)
+val FeedTapBarDark = Color(0xFF263238)
+
+/** @deprecated Use feedCanvasColor() composable for theme-aware canvas. */
+val FeedCanvas = FeedCanvasDark

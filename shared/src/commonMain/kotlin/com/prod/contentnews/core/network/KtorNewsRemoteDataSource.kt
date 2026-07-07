@@ -60,7 +60,10 @@ class KtorNewsRemoteDataSource(
                     nextCursor = null,
                 )
             } else {
-                throw error
+                throw IllegalStateException(
+                    "Feed request failed for $normalizedBase/v1/feed: ${error.message ?: error::class.simpleName}",
+                    error,
+                )
             }
         }
     }
@@ -82,7 +85,7 @@ class KtorNewsRemoteDataSource(
                         blockedPublisherIds = preferences.blockedPublisherIds.toList(),
                         blockedKeywords = preferences.blockedKeywords.toList(),
                         language = preferences.language.languageTag,
-                        region = "global",
+                        region = preferences.region.code,
                     ),
                 )
             }
@@ -119,7 +122,7 @@ class KtorNewsRemoteDataSource(
                     )
                 }
                 parameter("language", preferences.language.languageTag)
-                parameter("region", preferences.region)
+                parameter("region", preferences.region.code)
             }
             when (response.status.value) {
                 401 -> error(
@@ -174,6 +177,7 @@ class KtorNewsRemoteDataSource(
             )
         }
         parameter("language", preferences.language.languageTag)
+        parameter("region", preferences.region.code)
         if (deviceId.isNotBlank()) {
             parameter("deviceId", deviceId)
         }

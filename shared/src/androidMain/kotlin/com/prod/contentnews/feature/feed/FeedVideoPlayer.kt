@@ -31,12 +31,26 @@ fun FeedVideoPlayer(
 ) {
     val context = LocalContext.current
     val player = remember(videoUrl) {
-        ExoPlayer.Builder(context).build().apply {
-            volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
-            setMediaItem(MediaItem.fromUri(videoUrl))
-            prepare()
+        runCatching {
+            ExoPlayer.Builder(context).build().apply {
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ONE
+                setMediaItem(MediaItem.fromUri(videoUrl))
+                prepare()
+            }
+        }.getOrNull()
+    }
+
+    if (player == null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator()
         }
+        return
     }
 
     DisposableEffect(player) {

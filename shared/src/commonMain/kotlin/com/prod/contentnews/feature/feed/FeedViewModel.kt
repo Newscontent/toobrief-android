@@ -39,6 +39,9 @@ class FeedViewModel(
     private val _loadError = MutableStateFlow(false)
     val loadError = _loadError.asStateFlow()
 
+    private val _loadErrorMessage = MutableStateFlow<String?>(null)
+    val loadErrorMessage = _loadErrorMessage.asStateFlow()
+
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage = _refreshMessage.asStateFlow()
 
@@ -70,7 +73,7 @@ class FeedViewModel(
         get() = loadMoreFeed.hasMore()
 
     init {
-        refresh()
+        // Initial refresh is triggered from FeedRoute on first composition.
     }
 
     fun selectTopic(topic: String) {
@@ -102,7 +105,13 @@ class FeedViewModel(
             val refreshResult = runCatching { refreshNews() }
             lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val hasCachedArticles = allArticles.value.isNotEmpty()
+            val failureDetail = refreshResult.exceptionOrNull()?.message.orEmpty()
             _loadError.value = refreshResult.isFailure && !hasCachedArticles
+            _loadErrorMessage.value = if (refreshResult.isFailure && !hasCachedArticles) {
+                formatFeedLoadError(failureDetail)
+            } else {
+                null
+            }
             when {
                 refreshResult.isSuccess -> {
                     val result = refreshResult.getOrThrow()
@@ -113,11 +122,10 @@ class FeedViewModel(
                     _scrollToTopSignal.value += 1
                 }
                 hasCachedArticles -> {
-                    val detail = refreshResult.exceptionOrNull()?.message.orEmpty()
                     _refreshMessage.value = when {
-                        detail.contains("401", ignoreCase = true) ||
-                            detail.contains("API key", ignoreCase = true) -> detail
-                        detail.contains("403") ->
+                        failureDetail.contains("401", ignoreCase = true) ||
+                            failureDetail.contains("API key", ignoreCase = true) -> failureDetail
+                        failureDetail.contains("403") ->
                             "Server rejected this app (API key). Contact support or update the app."
                         else ->
                             "Couldn't reach the news server. Showing cached stories — pull down to retry."
@@ -165,8 +173,31 @@ class FeedViewModel(
         }
     }
 
+    fun recordAdImpression(placement: String) {
+        viewModelScope.launch {
+            newsAnalytics.recordAdImpression(placement)
+        }
+    }
+
     private companion object {
-        const val STALE_FEED_MILLIS = 0L
+        const val STALE_FEED_MILLIS = 5 * 60 * 1_000L
         const val VIEW_DWELL_MS = 2_000L
+
+        fun formatFeedLoadError(detail: String): String = when {
+            detail.contains("Room cannot", ignoreCase = true) ||
+                detail.contains("identity hash", ignoreCase = true) ->
+                "Local news cache is out of date. Reinstall the app or clear its storage, then pull down to reload."
+            detail.contains("401", ignoreCase = true) ||
+                detail.contains("API key", ignoreCase = true) -> detail
+            detail.contains("403", ignoreCase = true) ->
+                "Server rejected this app (API key). Contact support or update the app."
+            detail.contains("Cleartext", ignoreCase = true) ||
+                detail.contains("CLEARTEXT", ignoreCase = true) ->
+                "Blocked HTTP connection. Use HTTPS or enable local HTTP in a debug build."
+            detail.isNotBlank() ->
+                "Can't reach the news server. $detail"
+            else ->
+                "Can't reach the news server. Check your connection and pull down to retry."
+        }
     }
 }
