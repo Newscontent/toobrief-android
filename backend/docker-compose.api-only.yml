@@ -1,5 +1,5 @@
 # API + database only (no Caddy). Use when port 80/443 is already taken on the VPS.
-# Exposes API on port 8000. Put nginx/Caddy in front for HTTPS on api.cubicalrants.cloud.
+# Exposes API on port 8000. Put nginx/Caddy in front for HTTPS on api.eyenewz.com.
 
 services:
   postgres:

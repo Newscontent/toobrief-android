@@ -7,7 +7,7 @@ from celery_app import celery_app
 from feed_cache import invalidate_feed_cache
 from ingest import ingest_all_feeds
 from models import ArticleRow, create_session_factory
-from publish_service import publish_raw_articles
+from publish_service import auto_approve_stale_pending, publish_raw_articles
 from analytics_service import source_trust_scores, trending_by_cluster
 from cluster_service import cluster_source_count_normalized
 from ranking_service import compute_rank_score
@@ -71,3 +71,12 @@ def recompute_rankings() -> dict:
     if updated:
         invalidate_feed_cache()
     return {"updated": updated}
+
+
+@celery_app.task(name="tasks.auto_approve_stale_pending")
+def auto_approve_stale_pending_task() -> dict:
+    with SessionLocal() as session:
+        approved = auto_approve_stale_pending(session)
+    if approved:
+        invalidate_feed_cache()
+    return {"approved": approved}

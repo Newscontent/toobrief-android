@@ -8,6 +8,7 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.FakeNewsRemoteDataSource
@@ -156,5 +157,42 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
 
     override suspend fun setTextSize(textSize: TextSizePreference) {
         mutablePreferences.value = mutablePreferences.value.copy(textSize = textSize)
+    }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        mutablePreferences.value = mutablePreferences.value.copy(hasCompletedOnboarding = completed)
+    }
+
+    override suspend fun setRegion(region: NewsRegion) {
+        mutablePreferences.value = mutablePreferences.value.copy(region = region)
+    }
+
+    override suspend fun setNotificationsEnabled(enabled: Boolean) {
+        mutablePreferences.value = mutablePreferences.value.copy(notificationsEnabled = enabled)
+    }
+
+    override suspend fun setNotificationTopic(topic: String, enabled: Boolean) {
+        val normalized = topic.trim()
+        if (normalized.isEmpty()) return
+        mutablePreferences.value = mutablePreferences.value.copy(
+            notificationTopics = if (enabled) {
+                mutablePreferences.value.notificationTopics + normalized
+            } else {
+                mutablePreferences.value.notificationTopics - normalized
+            },
+        )
+    }
+
+    override suspend fun addRecentSearch(query: String) {
+        val normalized = query.trim()
+        if (normalized.isBlank()) return
+        val current = mutablePreferences.value.recentSearches.filter { it != normalized }
+        mutablePreferences.value = mutablePreferences.value.copy(
+            recentSearches = listOf(normalized) + current.take(9),
+        )
+    }
+
+    override suspend fun clearRecentSearches() {
+        mutablePreferences.value = mutablePreferences.value.copy(recentSearches = emptyList())
     }
 }

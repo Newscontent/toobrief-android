@@ -92,7 +92,22 @@ data class UserNewsPreferences(
     val themeMode: AppThemeMode = AppThemeMode.System,
     val textSize: TextSizePreference = TextSizePreference.Default,
     val videoWifiOnly: Boolean = false,
+    val hasCompletedOnboarding: Boolean = false,
+    val region: NewsRegion = NewsRegion.Global,
+    val notificationsEnabled: Boolean = true,
+    val notificationTopics: Set<String> = emptySet(),
+    val recentSearches: List<String> = emptyList(),
 )
+
+@Serializable
+enum class NewsRegion(val code: String, val displayName: String) {
+    Global("global", "International"),
+    India("in", "India"),
+    UnitedStates("us", "United States"),
+    UnitedKingdom("uk", "United Kingdom"),
+    Europe("eu", "Europe"),
+    Germany("de", "Germany"),
+}
 
 @Serializable
 enum class AppLanguage(

@@ -23,7 +23,7 @@ nano .env
 ```env
 POSTGRES_PASSWORD=YourStrongPassword123!
 INGEST_INTERVAL_MINUTES=30
-CADDY_EMAIL=admin@cubicalrants.cloud
+CADDY_EMAIL=admin@eyenewz.com
 ```
 
 ```bash
@@ -40,21 +40,21 @@ If nginx already uses port 80:
 ```bash
 # Use backend/nginx-api.conf.example
 nginx -t && systemctl reload nginx
-certbot --nginx -d api.cubicalrants.cloud
+certbot --nginx -d api.eyenewz.com
 ```
 
-Verify: `curl https://api.cubicalrants.cloud/health`
+Verify: `curl https://api.eyenewz.com/health`
 
 ---
 
 ## PART B — Legal pages (15 min)
 
-Upload to cubicalrants.cloud:
+Upload to eyenewz.com:
 
 | File | URL |
 |------|-----|
-| `docs/privacy-policy.html` | https://cubicalrants.cloud/privacy |
-| `docs/terms-of-service.html` | https://cubicalrants.cloud/terms |
+| `docs/privacy-policy.html` | https://eyenewz.com/privacy |
+| `docs/terms-of-service.html` | https://eyenewz.com/terms |
 
 ---
 
@@ -71,7 +71,7 @@ Upload to cubicalrants.cloud:
 
 **Short description:** Concise trusted tech news. Read summaries, open sources, finish in 5 minutes.
 
-**Privacy URL:** https://cubicalrants.cloud/privacy
+**Privacy URL:** https://eyenewz.com/privacy
 
 **Data safety:** Crash logs (Crashlytics), cached articles on device, no account, no data sold.
 

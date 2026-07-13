@@ -43,13 +43,14 @@ import com.prod.contentnews.core.localization.AppStrings
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.feature.onboarding.OnboardingRoute
 import com.prod.contentnews.feature.feed.FeedRoute
 import com.prod.contentnews.feature.saved.SavedRoute
 import com.prod.contentnews.feature.search.SearchRoute
 import com.prod.contentnews.feature.settings.SettingsRoute
 import com.prod.contentnews.ui.theme.ContentTheme
+import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.FeedAccent
-import com.prod.contentnews.ui.theme.FeedCanvas
 import com.prod.contentnews.ui.theme.FeedTopicMuted
 
 @Composable
@@ -83,8 +84,19 @@ fun ContentApp(
     appStrings: AppStrings,
     modifier: Modifier = Modifier,
 ) {
+    val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
+    if (!preferences.hasCompletedOnboarding) {
+        OnboardingRoute(
+            dependencies = dependencies,
+            onComplete = { },
+            modifier = modifier,
+        )
+        return
+    }
+
     var selectedTab by remember { mutableStateOf(TopLevelRoute.Feed) }
     val uriHandler = LocalUriHandler.current
+    val feedCanvas = feedCanvasColor()
 
     PlatformBackHandler(enabled = selectedTab != TopLevelRoute.Feed) {
         selectedTab = TopLevelRoute.Feed
@@ -112,11 +124,11 @@ fun ContentApp(
         } else {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = if (selectedTab == TopLevelRoute.Feed) FeedCanvas else MaterialTheme.colorScheme.background,
+                containerColor = if (selectedTab == TopLevelRoute.Feed) feedCanvas else MaterialTheme.colorScheme.background,
                 bottomBar = {
                     val feedNav = selectedTab == TopLevelRoute.Feed
                     NavigationBar(
-                        containerColor = if (feedNav) FeedCanvas else NavigationBarDefaults.containerColor,
+                        containerColor = if (feedNav) feedCanvas else NavigationBarDefaults.containerColor,
                         contentColor = if (feedNav) Color.White else MaterialTheme.colorScheme.onSurface,
                     ) {
                         TopLevelRoute.entries.forEach { route ->

@@ -8,24 +8,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = NewsBlue80,
-    onPrimary = Ink90,
+    primary = BrandRed,
+    onPrimary = Color.White,
     secondary = CivicGreen80,
     tertiary = WarmGold80,
-    background = Ink90,
-    surface = Color(0xFF172033),
-    surfaceVariant = Color(0xFF233047),
+    background = FeedCanvasDark,
+    surface = Color(0xFF1E1E1E),
+    surfaceVariant = Color(0xFF2A2A2A),
     onSurface = Color(0xFFF8FAFC),
     onSurfaceVariant = Color(0xFFD5DCE8),
     error = Color(0xFFFFB4AB),
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = NewsBlue40,
+    primary = BrandRed,
     onPrimary = Color.White,
     secondary = CivicGreen40,
     tertiary = WarmGold40,
-    background = Ink10,
+    background = FeedCanvasLight,
     surface = Color.White,
     surfaceVariant = Ink20,
     onSurface = Ink90,
@@ -46,4 +46,21 @@ fun ContentTheme(
         typography = scaledTypography(textScale),
         content = content,
     )
+}
+
+@Composable
+fun feedCanvasColor(): Color =
+    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) FeedCanvasDark else FeedCanvasLight
+
+@Composable
+fun feedCardSurfaceColor(): Color =
+    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) FeedCardSurfaceDark else FeedCardSurface
+
+@Composable
+fun feedCardInkColor(): Color =
+    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) FeedCardInkDark else FeedCardInk
+
+@Composable
+fun Color.relativeLuminance(): Float {
+    return 0.299f * red + 0.587f * green + 0.114f * blue
 }

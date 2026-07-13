@@ -18,8 +18,61 @@ fun formatRelativeTime(epochMillis: Long, nowMillis: Long = Clock.System.now().t
     }
 }
 
+const val FEED_SUMMARY_WORD_LIMIT = 70
+
+private val htmlTagPattern = Regex("<[^>]+>")
+private val decimalEntityPattern = Regex("&#(\\d+);")
+private val hexEntityPattern = Regex("&#x([0-9a-fA-F]+);", RegexOption.IGNORE_CASE)
+
+private val namedHtmlEntities = mapOf(
+    "&nbsp;" to " ",
+    "&amp;" to "&",
+    "&quot;" to "\"",
+    "&apos;" to "'",
+    "&lt;" to "<",
+    "&gt;" to ">",
+    "&#39;" to "'",
+)
+
+fun String.decodeHtmlEntities(): String {
+    if (isEmpty()) return this
+
+    var decoded = replace(htmlTagPattern, " ")
+    decoded = decimalEntityPattern.replace(decoded) { match ->
+        val codePoint = match.groupValues[1].toIntOrNull() ?: return@replace match.value
+        codePoint.toUnicodeString() ?: match.value
+    }
+    decoded = hexEntityPattern.replace(decoded) { match ->
+        val codePoint = match.groupValues[1].toIntOrNull(16) ?: return@replace match.value
+        codePoint.toUnicodeString() ?: match.value
+    }
+    for ((entity, replacement) in namedHtmlEntities) {
+        decoded = decoded.replace(entity, replacement, ignoreCase = true)
+    }
+    return decoded
+}
+
+fun String.sanitizeNewsText(): String =
+    decodeHtmlEntities()
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+private fun Int.toUnicodeString(): String? =
+    when {
+        this < 0 -> null
+        this <= 0xFFFF -> this.toChar().toString()
+        this <= 0x10FFFF -> {
+            val adjusted = this - 0x10000
+            charArrayOf(
+                (0xD800 + (adjusted ushr 10)).toChar(),
+                (0xDC00 + (adjusted and 0x3FF)).toChar(),
+            ).concatToString()
+        }
+        else -> null
+    }
+
 fun String.toSixtyWordSummary(): String {
     val words = trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    if (words.size <= 60) return words.joinToString(" ")
-    return words.take(60).joinToString(" ") + "…"
+    if (words.size <= FEED_SUMMARY_WORD_LIMIT) return words.joinToString(" ")
+    return words.take(FEED_SUMMARY_WORD_LIMIT).joinToString(" ") + "…"
 }

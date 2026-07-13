@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -59,11 +60,16 @@ fun SearchRoute(
         SearchViewModel(
             searchArticles = dependencies.searchArticles,
             saveArticle = dependencies.saveArticle,
+            preferencesRepository = dependencies.preferencesRepository,
         )
     }
     val query by viewModel.currentQuery.collectAsState()
     val results by viewModel.results.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
+
+    LaunchedEffect(Unit) {
+        dependencies.newsAnalytics.recordAdImpression("discover_dashboard")
+    }
 
     LazyColumn(
         modifier = modifier
@@ -80,13 +86,35 @@ fun SearchRoute(
                 modifier = Modifier.padding(top = 22.dp),
             )
         }
+        if (query.isBlank()) {
+            item {
+                RecentSearchesSection(
+                    recentSearches = preferences.recentSearches,
+                    onSearch = viewModel::setQuery,
+                    onClearAll = viewModel::clearRecentSearches,
+                )
+            }
+        }
         item {
             FeaturedTopicRail(
-                topics = listOf("Top Stories", "AI", "Tech", "Sports", "Bollywood", "Finance", "Schemes", "Jobs"),
+                topics = listOf("My Feed", "All News", "Top Stories", "Trending"),
                 onTopic = viewModel::setQuery,
             )
         }
         item {
+            SectionHeader(
+                title = "Notifications",
+                subtitle = "Latest alerts from your topics",
+                actionLabel = "VIEW ALL",
+            )
+            NotificationPreviewRow(results.take(3))
+        }
+        item {
+            SectionHeader(
+                title = "Insights",
+                subtitle = "Deep dives and explainers",
+                actionLabel = "VIEW ALL",
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 InsightCard(
                     icon = Icons.Filled.LocationOn,
@@ -103,7 +131,33 @@ fun SearchRoute(
             }
         }
         item {
-            BreakingBriefCard()
+            PollsPlaceholderCard()
+        }
+        item {
+            SectionHeader(
+                title = "Topics",
+                subtitle = "India and global coverage",
+                actionLabel = "VIEW ALL",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RegionTopicCard(
+                    title = "India",
+                    subtitle = "Sports, Bollywood, schemes, local jobs",
+                    onClick = { viewModel.setQuery("India") },
+                    modifier = Modifier.weight(1f),
+                )
+                RegionTopicCard(
+                    title = "International",
+                    subtitle = "World news, tech, business, science",
+                    onClick = { viewModel.setQuery("World News") },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            TopicCloud(
+                topics = LaunchCatalog.localPriorityCategories.map { it.displayName },
+                onTopic = viewModel::setQuery,
+            )
         }
         item {
             SectionHeader(
@@ -111,7 +165,7 @@ fun SearchRoute(
                 subtitle = "Tap a topic to instantly tune Discover.",
             )
             TopicCloud(
-                topics = LaunchCatalog.localPriorityCategories.map { it.displayName },
+                topics = LaunchCatalog.supportedCategories.map { it.displayName }.take(18),
                 onTopic = viewModel::setQuery,
             )
         }
@@ -121,7 +175,7 @@ fun SearchRoute(
                 subtitle = if (query.isBlank()) {
                     "Fresh stories already cached on this device."
                 } else {
-                    "Searching trusted news on the server."
+                    "Searching EyeNewz on the server."
                 },
             )
         }
@@ -277,19 +331,176 @@ private fun BreakingBriefCard() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SectionHeader(title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun RecentSearchesSection(
+    recentSearches: List<String>,
+    onSearch: (String) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.ExtraBold,
+            text = "Recent Searches",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
         )
+        if (recentSearches.isNotEmpty()) {
+            Text(
+                text = "Clear All",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable(onClick = onClearAll),
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    if (recentSearches.isEmpty()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+        ) {
+            Text(
+                text = "No recent searches",
+                modifier = Modifier.padding(20.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            recentSearches.forEach { term ->
+                Surface(
+                    modifier = Modifier.clickable { onSearch(term) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = term,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (actionLabel != null) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationPreviewRow(articles: List<Article>) {
+    if (articles.isEmpty()) {
         Text(
-            text = subtitle,
+            text = "Pull to refresh your feed to see notification previews.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        articles.forEach { article ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Text(
+                    text = article.headline,
+                    modifier = Modifier.padding(14.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PollsPlaceholderCard() {
+    SectionHeader(
+        title = "Polls",
+        subtitle = "Vote on today's top story",
+        actionLabel = "VIEW ALL",
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Should India invest more in renewable energy this year?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(onClick = { }) { Text("Yes") }
+                FilledTonalButton(onClick = { }) { Text("No") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RegionTopicCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
     }
 }
 

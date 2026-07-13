@@ -1,6 +1,6 @@
 # 09 — Roles & Responsibilities (4-person team)
 
-Suggested structure for a startup team shipping Trusted News V1. Adjust names and titles to match your group.
+Suggested structure for a startup team shipping EyeNewz V1. Adjust names and titles to match your group.
 
 ---
 
@@ -87,7 +87,7 @@ One person may wear two hats in a 4-person team — document who owns what in yo
 | VPS SSH | Lead + Backend only |
 | Play Console | Lead + QA/Product |
 | Firebase | Lead + Android |
-| Domain/DNS (cubicalrants.cloud) | Lead only |
+| Domain/DNS (eyenewz.com) | Lead only |
 
 Never share `VPS_SSH_KEY` or keystore passwords in chat — use GitHub Secrets or password manager.
 

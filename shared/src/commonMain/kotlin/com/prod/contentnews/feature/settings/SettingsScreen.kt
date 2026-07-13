@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
@@ -55,6 +56,7 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 
@@ -63,6 +65,16 @@ fun SettingsRoute(
     dependencies: AppDependencies,
     modifier: Modifier = Modifier,
 ) {
+    var showNotificationSettings by remember { mutableStateOf(false) }
+    if (showNotificationSettings) {
+        NotificationSettingsRoute(
+            dependencies = dependencies,
+            onBack = { showNotificationSettings = false },
+            modifier = modifier,
+        )
+        return
+    }
+
     val viewModel: SettingsViewModel = viewModel {
         SettingsViewModel(
             preferencesRepository = dependencies.preferencesRepository,
@@ -197,6 +209,31 @@ fun SettingsRoute(
         }
         item {
             SettingsPanel(
+                icon = Icons.Filled.Notifications,
+                title = "Notification",
+                subtitle = if (preferences.notificationsEnabled) "On" else "Off",
+            ) {
+                FilledTonalButton(onClick = { showNotificationSettings = true }) {
+                    Text("Manage notification preferences")
+                }
+            }
+        }
+        item {
+            SettingsPanel(
+                icon = Icons.Filled.Language,
+                title = "Region",
+                subtitle = "Headlines for ${preferences.region.displayName}",
+            ) {
+                OptionPills(
+                    values = NewsRegion.entries.toList(),
+                    selected = preferences.region,
+                    label = { region -> region.displayName },
+                    onSelected = viewModel::setRegion,
+                )
+            }
+        }
+        item {
+            SettingsPanel(
                 icon = Icons.Filled.Language,
                 title = "Choose language",
                 subtitle = "Personalize headlines and local utility coverage.",
@@ -278,8 +315,8 @@ fun SettingsRoute(
         }
         item {
             SupportPanel(
-                onFeedback = { uriHandler.openUri("mailto:support@cubicalrants.cloud?subject=Trusted%20News%20feedback") },
-                onShare = { uriHandler.openUri("https://cubicalrants.cloud") },
+                onFeedback = { uriHandler.openUri("mailto:support@eyenewz.com?subject=EyeNewz%20feedback") },
+                onShare = { uriHandler.openUri("https://eyenewz.com") },
                 onPrivacy = { uriHandler.openUri(LegalUrls.PRIVACY_POLICY) },
                 onTerms = { uriHandler.openUri(LegalUrls.TERMS_OF_SERVICE) },
                 onTakedown = { uriHandler.openUri(LegalUrls.CONTENT_TAKEDOWN) },
@@ -555,7 +592,7 @@ private fun SupportPanel(
 }
 
 object LegalUrls {
-    const val PRIVACY_POLICY = "https://cubicalrants.cloud/privacy"
-    const val TERMS_OF_SERVICE = "https://cubicalrants.cloud/terms"
-    const val CONTENT_TAKEDOWN = "mailto:legal@cubicalrants.cloud?subject=Trusted%20News%20takedown"
+    const val PRIVACY_POLICY = "https://eyenewz.com/privacy"
+    const val TERMS_OF_SERVICE = "https://eyenewz.com/terms"
+    const val CONTENT_TAKEDOWN = "mailto:legal@eyenewz.com?subject=EyeNewz%20takedown"
 }

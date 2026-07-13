@@ -7,6 +7,7 @@ import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.LaunchCatalog
+import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.TextSizePreference
 import kotlinx.coroutines.launch
@@ -77,6 +78,24 @@ class SettingsViewModel(
     fun setTextSize(textSize: TextSizePreference) {
         viewModelScope.launch {
             preferencesRepository.setTextSize(textSize)
+        }
+    }
+
+    fun setRegion(region: NewsRegion) {
+        viewModelScope.launch {
+            preferencesRepository.setRegion(region)
+        }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setNotificationsEnabled(enabled)
+        }
+    }
+
+    fun setNotificationTopic(topic: String, enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setNotificationTopic(topic, enabled)
         }
     }
 }

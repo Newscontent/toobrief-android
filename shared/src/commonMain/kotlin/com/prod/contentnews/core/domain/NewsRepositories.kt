@@ -4,6 +4,7 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.coroutines.flow.Flow
@@ -35,4 +36,10 @@ interface UserPreferencesRepository {
     suspend fun setLanguage(language: AppLanguage)
     suspend fun setThemeMode(themeMode: AppThemeMode)
     suspend fun setTextSize(textSize: TextSizePreference)
+    suspend fun setOnboardingCompleted(completed: Boolean = true)
+    suspend fun setRegion(region: NewsRegion)
+    suspend fun setNotificationsEnabled(enabled: Boolean)
+    suspend fun setNotificationTopic(topic: String, enabled: Boolean)
+    suspend fun addRecentSearch(query: String)
+    suspend fun clearRecentSearches()
 }

@@ -10,6 +10,7 @@ import com.prod.contentnews.core.auth.UnavailableAuthRepository
 import com.prod.contentnews.core.database.ContentDatabase
 import com.prod.contentnews.core.database.RoomArticleRepository
 import com.prod.contentnews.core.datastore.DataStoreUserPreferencesRepository
+import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.MarkArticleReadUseCase
 import com.prod.contentnews.core.domain.ObserveArticleUseCase
 import com.prod.contentnews.core.domain.ObserveSavedArticlesUseCase

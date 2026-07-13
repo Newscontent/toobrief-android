@@ -27,7 +27,7 @@ actual fun createImageHttpClient(apiKey: String): HttpClient =
             socketTimeout = 30_000
         }
         defaultRequest {
-            header(HttpHeaders.UserAgent, "TrustedNews/1.0 (Android)")
+            header(HttpHeaders.UserAgent, "EyeNewz/1.0 (Android)")
             header(HttpHeaders.Accept, "image/*,*/*;q=0.8")
             if (apiKey.isNotBlank()) {
                 header("X-API-Key", apiKey)

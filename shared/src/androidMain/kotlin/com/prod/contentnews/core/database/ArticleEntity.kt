@@ -3,6 +3,7 @@ package com.prod.contentnews.core.database
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.util.sanitizeNewsText
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.TrustSignal
@@ -34,8 +35,8 @@ data class ArticleEntity(
 fun ArticleEntity.asExternalModel(): Article =
     Article(
         id = id,
-        headline = headline,
-        summary = summary,
+        headline = headline.sanitizeNewsText(),
+        summary = summary.sanitizeNewsText(),
         originalUrl = originalUrl,
         publisher = Publisher(
             id = publisherId,

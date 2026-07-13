@@ -1,10 +1,10 @@
-# Trusted News — Team Onboarding Hub
+# EyeNewz — Team Onboarding Hub
 
-Welcome to **Trusted News** (package `com.prod.contentnews`). This folder is the single entry point for a 4-person team to understand, build, test, deploy, and ship the product.
+Welcome to **EyeNewz** (package `com.prod.contentnews`). This folder is the single entry point for a 4-person team to understand, build, test, deploy, and ship the product.
 
 **Repository:** https://github.com/Newscontent/trusted-news  
-**Production API:** https://api.cubicalrants.cloud  
-**Legal site:** https://cubicalrants.cloud/privacy · https://cubicalrants.cloud/terms
+**Production API:** https://api.eyenewz.com  
+**Legal site:** https://eyenewz.com/privacy · https://eyenewz.com/terms
 
 ---
 
@@ -53,7 +53,7 @@ Complete these in order:
 
 ## Product in one paragraph
 
-Trusted News is an **English-only Android news reader** (Kotlin Multiplatform) that aggregates **licensed RSS headlines + 60-word briefs** from ~24 trusted tech publishers, caches them offline in Room, and links out to original articles. A **self-hosted FastAPI backend** on a VPS ingests RSS **every 10 minutes**, enriches summaries/images, and serves `/v1/feed`. GitHub Actions builds the Android app and auto-deploys backend changes on push to `main`.
+EyeNewz is an **English-only Android news reader** (Kotlin Multiplatform) that aggregates **licensed RSS headlines + 60-word briefs** from ~24 trusted tech publishers, caches them offline in Room, and links out to original articles. A **self-hosted FastAPI backend** on a VPS ingests RSS **every 10 minutes**, enriches summaries/images, and serves `/v1/feed`. GitHub Actions builds the Android app and auto-deploys backend changes on push to `main`.
 
 ---
 
@@ -63,7 +63,7 @@ Trusted News is an **English-only Android news reader** (Kotlin Multiplatform) t
 |---------|---------|
 | GitHub Issues | Bugs, tasks, feature requests |
 | GitHub PRs | All code changes |
-| `legal@cubicalrants.cloud` | Copyright / takedown (see compliance doc) |
+| `legal@eyenewz.com` | Copyright / takedown (see compliance doc) |
 
 ---
 

@@ -91,7 +91,7 @@ def enrich_article_metadata(
 
     prompt = (
         "You are a news editor. Return JSON only with keys: "
-        "summary (max 60 words), category, location, tags (array of strings), "
+        "summary (max 70 words), category, location, tags (array of strings), "
         "why_it_matters (one sentence), confidence (0-1).\n"
         f"Headline: {article.headline}\n"
         f"URL: {article.original_url}\n"

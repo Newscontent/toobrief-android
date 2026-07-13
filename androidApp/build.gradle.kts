@@ -28,6 +28,13 @@ val localProperties = Properties().apply {
 val newsApiKey = localProperties.getProperty("NEWS_API_KEY", "").trim()
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
+val newsApiBaseUrl = localProperties.getProperty("NEWS_API_BASE_URL", "https://api.eyenewz.com")
+    .trim()
+    .trimEnd('/')
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+val useFakeNews = localProperties.getProperty("USE_FAKE_NEWS", "false").trim()
+    .equals("true", ignoreCase = true)
 val googleWebClientId = localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "").trim()
 val firebaseAppId = localProperties.getProperty("FIREBASE_APP_ID", "").trim()
     .replace("\\", "\\\\")
@@ -84,9 +91,9 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        buildConfigField("String", "NEWS_API_BASE_URL", "\"https://api.cubicalrants.cloud\"")
+        buildConfigField("String", "NEWS_API_BASE_URL", "\"$newsApiBaseUrl\"")
         buildConfigField("String", "NEWS_API_KEY", "\"$newsApiKey\"")
-        buildConfigField("boolean", "USE_FAKE_NEWS", "false")
+        buildConfigField("boolean", "USE_FAKE_NEWS", useFakeNews.toString())
         buildConfigField("boolean", "ENABLE_CRASHLYTICS", hasGoogleServices.toString())
         buildConfigField("boolean", "ENABLE_FIREBASE", hasFirebase.toString())
         buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseAppId\"")
@@ -124,7 +131,7 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("boolean", "USE_FAKE_NEWS", "false")
+            buildConfigField("boolean", "USE_FAKE_NEWS", useFakeNews.toString())
         }
         getByName("release") {
             buildConfigField("boolean", "USE_FAKE_NEWS", "false")

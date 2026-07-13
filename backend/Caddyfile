@@ -1,25 +1,34 @@
 {
-	email {$CADDY_EMAIL:admin@cubicalrants.cloud}
+	email {$CADDY_EMAIL:admin@eyenewz.com}
 }
 
-api.cubicalrants.cloud {
+api.eyenewz.com {
 	encode gzip
 	reverse_proxy api:8000
 }
 
-admin.cubicalrants.cloud {
+admin.eyenewz.com {
 	encode gzip
 	reverse_proxy api:8000
 }
 
-# Optional: health on root subdomain path during setup
-cubicalrants.cloud {
+cdn.eyenewz.com {
+	encode gzip
+	reverse_proxy api:8000
+}
+
+docs.eyenewz.com {
+	encode gzip
+	reverse_proxy api:8000
+}
+
+eyenewz.com, www.eyenewz.com {
 	encode gzip
 	handle /api/* {
 		uri strip_prefix /api
 		reverse_proxy api:8000
 	}
 	handle {
-		respond "CubicalRants" 200
+		respond "EyeNewz" 200
 	}
 }

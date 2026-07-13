@@ -2,6 +2,8 @@ package com.prod.contentnews.core.domain
 
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.network.NewsAnalytics
+import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
