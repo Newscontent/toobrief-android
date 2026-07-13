@@ -175,7 +175,7 @@ fun SearchRoute(
                 subtitle = if (query.isBlank()) {
                     "Fresh stories already cached on this device."
                 } else {
-                    "Searching trusted news on the server."
+                    "Searching EyeNewz on the server."
                 },
             )
         }

@@ -315,8 +315,8 @@ fun SettingsRoute(
         }
         item {
             SupportPanel(
-                onFeedback = { uriHandler.openUri("mailto:support@cubicalrants.cloud?subject=Trusted%20News%20feedback") },
-                onShare = { uriHandler.openUri("https://cubicalrants.cloud") },
+                onFeedback = { uriHandler.openUri("mailto:support@eyenewz.com?subject=EyeNewz%20feedback") },
+                onShare = { uriHandler.openUri("https://eyenewz.com") },
                 onPrivacy = { uriHandler.openUri(LegalUrls.PRIVACY_POLICY) },
                 onTerms = { uriHandler.openUri(LegalUrls.TERMS_OF_SERVICE) },
                 onTakedown = { uriHandler.openUri(LegalUrls.CONTENT_TAKEDOWN) },
@@ -592,7 +592,7 @@ private fun SupportPanel(
 }
 
 object LegalUrls {
-    const val PRIVACY_POLICY = "https://cubicalrants.cloud/privacy"
-    const val TERMS_OF_SERVICE = "https://cubicalrants.cloud/terms"
-    const val CONTENT_TAKEDOWN = "mailto:legal@cubicalrants.cloud?subject=Trusted%20News%20takedown"
+    const val PRIVACY_POLICY = "https://eyenewz.com/privacy"
+    const val TERMS_OF_SERVICE = "https://eyenewz.com/terms"
+    const val CONTENT_TAKEDOWN = "mailto:legal@eyenewz.com?subject=EyeNewz%20takedown"
 }

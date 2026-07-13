@@ -54,7 +54,7 @@ Output: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`
 ### 3. Run on device/emulator
 
 - Select **androidApp** run configuration → Run ▶
-- App talks to **production API** by default: `https://api.cubicalrants.cloud`
+- App talks to **production API** by default: `https://api.eyenewz.com`
 
 ### 4. Optional — Firebase Crashlytics (local)
 
@@ -113,7 +113,7 @@ buildConfigField("String", "NEWS_API_BASE_URL", "\"http://10.0.2.2:8000\"")
 
 `10.0.2.2` is the host machine from the Android emulator. Cleartext is allowed for this host in `androidApp/src/main/res/xml/network_security_config.xml`.
 
-**Revert before merging to `main`** — production uses `https://api.cubicalrants.cloud`.
+**Revert before merging to `main`** — production uses `https://api.eyenewz.com`.
 
 ---
 

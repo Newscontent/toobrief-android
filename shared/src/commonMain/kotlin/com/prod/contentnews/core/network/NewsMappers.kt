@@ -1,6 +1,7 @@
 package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.util.sanitizeNewsText
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.TrustSignal
@@ -11,8 +12,8 @@ fun BackendArticleDto.asExternalModel(): Article {
     val safePublishedAt = publishedAtEpochMillis.coerceIn(0L, nowMillis)
     return Article(
         id = id,
-        headline = headline,
-        summary = summary,
+        headline = headline.sanitizeNewsText(),
+        summary = summary.sanitizeNewsText(),
         originalUrl = originalUrl,
         publisher = Publisher(
             id = publisherId,
@@ -39,7 +40,7 @@ fun BackendArticleDto.asExternalModel(): Article {
             ),
         ),
         tags = tags,
-        whyItMatters = whyItMatters,
+        whyItMatters = whyItMatters?.sanitizeNewsText(),
         mediaType = mediaType,
         videoUrl = videoUrl,
         videoMimeType = videoMimeType,

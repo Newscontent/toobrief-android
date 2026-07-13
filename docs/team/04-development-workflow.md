@@ -109,7 +109,7 @@ Restart API or wait for scheduled ingest.
 
 | Problem | Check |
 |---------|-------|
-| Empty feed | `curl https://api.cubicalrants.cloud/v1/feed?pageSize=5` |
+| Empty feed | `curl https://api.eyenewz.com/v1/feed?pageSize=5` |
 | Stale articles | Pull-to-refresh; `RefreshNewsUseCase` clears unsaved rows |
 | No images | API `imageUrl`; `/v1/articles/{id}/image`; Coil in `ContentNewsApplication` |
 | Settings filter hiding news | Settings → category visibility |

@@ -17,6 +17,7 @@ from ingest_status import record_ingest_result
 from models import ArticleRow
 from api_usage import log_api_usage
 from dedup import canonicalize_url, is_duplicate_headline, normalize_headline
+from image_resolver import fetch_best_image, fetch_page_media
 from publish_service import publish_raw_articles, save_raw_article
 from source_service import (
     get_api_key,
@@ -26,14 +27,14 @@ from source_service import (
     record_source_success,
     sync_sources_from_config,
 )
-from summarize import enrich_licensed_summary, is_weak_summary, to_sixty_words
+from summarize import clean_news_text, enrich_licensed_summary, is_short_summary, is_weak_summary, to_sixty_words
 
 WORD_RE = re.compile(r"\w+")
-OG_FETCH_BUDGET = 60
-OG_BACKFILL_LIMIT = 120
-SUMMARY_ENRICH_BUDGET = 40
-SUMMARY_BACKFILL_LIMIT = 60
-OG_USER_AGENT = "TrustedNewsBot/1.0 (+https://cubicalrants.cloud)"
+OG_FETCH_BUDGET = 120
+OG_BACKFILL_LIMIT = 200
+SUMMARY_ENRICH_BUDGET = 100
+SUMMARY_BACKFILL_LIMIT = 100
+OG_USER_AGENT = "EyeNewzBot/1.0 (+https://eyenewz.com)"
 IMG_SRC_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.IGNORECASE)
 VIDEO_SRC_RE = re.compile(
     r"""<(?:video|source)[^>]+src=["']([^"']+)["']""", re.IGNORECASE
@@ -814,7 +815,7 @@ def _to_sixty_words(text: str) -> str:
 
 
 def _strip_html(value: str) -> str:
-    return re.sub(r"<[^>]+>", " ", value or "").strip()
+    return clean_news_text(value)
 
 
 def _published_ms(entry) -> int:
@@ -996,42 +997,7 @@ def _image_url(entry) -> Optional[str]:
 
 
 def _fetch_og_image(client: httpx.Client, page_url: str) -> Optional[str]:
-    try:
-        response = client.get(
-            page_url,
-            headers={
-                "User-Agent": OG_USER_AGENT,
-                "Accept": "text/html,application/xhtml+xml",
-            },
-            timeout=12.0,
-        )
-        response.raise_for_status()
-        html = response.text[:200_000]
-    except Exception:
-        return None
-
-    for pattern in (OG_IMAGE_RE, TWITTER_IMAGE_RE):
-        match = pattern.search(html)
-        if match:
-            raw = next(group for group in match.groups() if group)
-            url = _normalize_image_url(raw, page_url)
-            if url:
-                return url
-
-    # WordPress / JSON-LD fallbacks
-    for pattern in (
-        re.compile(r'"og:image"\s*:\s*"([^"]+)"', re.IGNORECASE),
-        re.compile(r'"image"\s*:\s*"([^"]+)"', re.IGNORECASE),
-        re.compile(
-            r'"url"\s*:\s*"(https://[^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"', re.IGNORECASE
-        ),
-    ):
-        match = pattern.search(html)
-        if match:
-            url = _normalize_image_url(match.group(1), page_url)
-            if url:
-                return url
-    return None
+    return fetch_best_image(client, page_url)
 
 
 def resolve_article_image_url(
@@ -1047,11 +1013,24 @@ def resolve_article_image_url(
         return article.image_url
     if article.license == "MetadataOnly":
         return None
-    og_url = _fetch_og_image(client, article.original_url)
-    if og_url:
-        article.image_url = og_url
+
+    media = fetch_page_media(client, article.original_url)
+    changed = False
+    if media.video_url and not article.video_url:
+        article.video_url = media.video_url
+        article.media_type = "video"
+        changed = True
+    if media.image_urls:
+        article.image_url = media.image_urls[0]
+        if not article.thumbnail_url:
+            article.thumbnail_url = media.image_urls[0]
+        if not article.poster_url:
+            article.poster_url = media.poster_url or media.image_urls[0]
+        changed = True
+    if changed:
         session.commit()
-    return og_url
+        return article.image_url
+    return None
 
 
 def backfill_missing_images(
@@ -1072,10 +1051,18 @@ def backfill_missing_images(
             .all()
         )
         for row in rows:
-            og_url = _fetch_og_image(http, row.original_url)
-            if og_url:
-                row.image_url = og_url
-                updated += 1
+            media = fetch_page_media(http, row.original_url)
+            if not media.image_urls:
+                continue
+            row.image_url = media.image_urls[0]
+            if not row.thumbnail_url:
+                row.thumbnail_url = media.image_urls[0]
+            if media.video_url:
+                row.video_url = media.video_url
+                row.media_type = "video"
+            if media.poster_url or media.image_urls:
+                row.poster_url = media.poster_url or media.image_urls[0]
+            updated += 1
         if updated:
             session.commit()
     finally:
@@ -1138,7 +1125,7 @@ def backfill_weak_summaries(
         for row in rows:
             if updated >= limit:
                 break
-            if not is_weak_summary(row.summary, row.license):
+            if not is_short_summary(row.summary, row.license):
                 continue
             enriched = enrich_licensed_summary(
                 http,
@@ -1222,14 +1209,21 @@ def ingest_all_feeds(session: Session) -> int:
                 and article.license == "LicensedSummary"
                 and og_fetches_remaining > 0
             ):
-                og_url = _fetch_og_image(client, article.original_url)
+                media = fetch_page_media(client, article.original_url)
                 og_fetches_remaining -= 1
-                if og_url:
-                    article.image_url = og_url
+                if media.video_url:
+                    article.video_url = media.video_url
+                    article.media_type = "video"
+                if media.image_urls:
+                    article.image_url = media.image_urls[0]
+                    if not article.thumbnail_url:
+                        article.thumbnail_url = media.image_urls[0]
+                    if not article.poster_url:
+                        article.poster_url = media.poster_url or media.image_urls[0]
             if (
                 article.license == "LicensedSummary"
                 and summary_enrich_remaining > 0
-                and is_weak_summary(article.summary, article.license)
+                and is_short_summary(article.summary, article.license)
             ):
                 enriched_summary = enrich_licensed_summary(
                     client,

@@ -1,4 +1,4 @@
-# Trusted News
+# EyeNewz
 
 Kotlin Multiplatform tech news reader with offline-first Android app and self-hosted RSS API.
 
@@ -18,7 +18,7 @@ Kotlin Multiplatform tech news reader with offline-first Android app and self-ho
 ./gradlew :shared:testAndroidHostTest
 ```
 
-API base URL: `https://api.cubicalrants.cloud` (see `androidApp/build.gradle.kts`).
+API base URL: `https://api.eyenewz.com` (see `androidApp/build.gradle.kts`).
 
 ### Backend (VPS)
 ```bash
@@ -51,4 +51,4 @@ RSS feeds → backend ingest → PostgreSQL → /v1/feed API
 
 ## License
 
-Proprietary — CubicalRants / Trusted News.
+Proprietary — EyeNewz.

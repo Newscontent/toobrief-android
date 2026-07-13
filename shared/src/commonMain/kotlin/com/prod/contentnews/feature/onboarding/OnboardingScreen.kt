@@ -147,7 +147,7 @@ private fun SplashStep() {
             }
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "ContentNews",
+                text = "EyeNewz",
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             )
             Text(

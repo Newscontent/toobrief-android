@@ -69,6 +69,7 @@ import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size
+import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
@@ -399,7 +400,7 @@ fun InshortsArticleCard(
     val metaSize = if (expandedLayout) 16.sp else 12.sp
     // ~16:10 phone hero, ~16:9 tablet hero via weight ratio
     val imageSectionWeight = 1.0f
-    val textSectionWeight = if (expandedLayout) 0.78f else 0.6f
+    val textSectionWeight = if (expandedLayout) 0.78f else 0.72f
 
     Card(
         modifier = modifier
@@ -454,7 +455,7 @@ fun InshortsArticleCard(
                         lineHeight = bodyLineHeight,
                         color = FeedCardMuted,
                     ),
-                    maxLines = if (expandedLayout) 12 else 8,
+                    maxLines = 14,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -476,44 +477,6 @@ fun InshortsArticleCard(
         }
     }
 }
-
-private fun Article.feedBodyText(): String {
-    val cleanedSummary = summary
-        .replace(Regex("\\s+"), " ")
-        .trim()
-
-    if (cleanedSummary.length >= FULL_FEED_COPY_TARGET_CHARS) {
-        return cleanedSummary
-    }
-
-    val lead = if (cleanedSummary.isNotBlank()) {
-        cleanedSummary.ensureSentenceEnding()
-    } else {
-        "This update is from ${publisher.name} in ${category.displayName}."
-    }
-
-    return buildString {
-        append(lead)
-        append(" This is a ${category.displayName} story reported by ${publisher.name}, ")
-        append("with the key update shown here first so you can understand the news quickly while swiping. ")
-        append("For the complete report, including full background, quotes, images, updates, and publisher context, ")
-        append("tap below to open the original story from ${publisher.name}.")
-    }.fillReadingSpace()
-}
-
-private fun String.ensureSentenceEnding(): String =
-    if (lastOrNull() in setOf('.', '!', '?')) this else "$this."
-
-private fun String.fillReadingSpace(): String {
-    if (length >= FULL_FEED_COPY_TARGET_CHARS) return this
-    return buildString {
-        append(this@fillReadingSpace)
-        append(" We keep this brief focused on the verified source instead of adding unconfirmed claims, ")
-        append("so the next tap takes you directly to the complete article for every remaining detail.")
-    }
-}
-
-private const val FULL_FEED_COPY_TARGET_CHARS = 520
 
 @Composable
 private fun ArticleHeroImage(

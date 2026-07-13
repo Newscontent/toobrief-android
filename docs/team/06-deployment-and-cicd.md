@@ -13,7 +13,7 @@ flowchart LR
     GH -->|SSH deploy| VPS
     Dev -->|android changes| GH
     GH -->|build APK/AAB| Artifacts[GitHub Artifacts]
-    VPS -->|api.cubicalrants.cloud| Users
+    VPS -->|api.eyenewz.com| Users
     Artifacts -->|Play Store manual upload| Users
 ```
 
@@ -86,7 +86,7 @@ Verify:
 curl http://127.0.0.1:8000/health
 ```
 
-### HTTPS (api.cubicalrants.cloud)
+### HTTPS (api.eyenewz.com)
 
 Nginx/Caddy in front of port 8000 — see:
 - `backend/nginx-api.conf.example`
@@ -105,8 +105,8 @@ cd backend
 
 Copies `docs/privacy-policy.html` and `docs/terms-of-service.html` to VPS web root.  
 Must be served at:
-- https://cubicalrants.cloud/privacy
-- https://cubicalrants.cloud/terms
+- https://eyenewz.com/privacy
+- https://eyenewz.com/terms
 
 ---
 
@@ -122,7 +122,7 @@ CI builds the AAB; **upload is manual** (or add Fastlane later).
 | Field | Value |
 |-------|-------|
 | Package name | `com.prod.contentnews` |
-| Privacy policy URL | `https://cubicalrants.cloud/privacy` |
+| Privacy policy URL | `https://eyenewz.com/privacy` |
 
 ---
 
@@ -159,7 +159,7 @@ Ship previous Play Store version; users update from Play Store.
 
 | Check | Command / URL |
 |-------|----------------|
-| API health | `https://api.cubicalrants.cloud/health` |
+| API health | `https://api.eyenewz.com/health` |
 | Container status | `docker compose ps` on VPS |
 | API logs | `docker compose logs -f api` |
 | Crashlytics | Firebase Console (if `google-services.json` configured) |

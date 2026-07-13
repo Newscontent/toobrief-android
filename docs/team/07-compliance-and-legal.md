@@ -1,6 +1,6 @@
 # 07 — Compliance & Legal
 
-Trusted News is a **link-out RSS aggregator** — not a full-text republisher. Everyone on the team must understand these rules before shipping content or UI changes.
+EyeNewz is a **link-out RSS aggregator** — not a full-text republisher. Everyone on the team must understand these rules before shipping content or UI changes.
 
 ---
 
@@ -29,8 +29,8 @@ Configured per feed in `backend/api/ingest.py` → `FeedSource.license`.
 
 | Document | Repository path | Public URL |
 |----------|-----------------|------------|
-| Privacy Policy | `docs/privacy-policy.html` | https://cubicalrants.cloud/privacy |
-| Terms of Service | `docs/terms-of-service.html` | https://cubicalrants.cloud/terms |
+| Privacy Policy | `docs/privacy-policy.html` | https://eyenewz.com/privacy |
+| Terms of Service | `docs/terms-of-service.html` | https://eyenewz.com/terms |
 
 ### Deploy updates to the website
 
@@ -47,9 +47,9 @@ Defined in `shared/.../feature/settings/SettingsScreen.kt`:
 
 ```kotlin
 object LegalUrls {
-    const val PRIVACY_POLICY = "https://cubicalrants.cloud/privacy"
-    const val TERMS_OF_SERVICE = "https://cubicalrants.cloud/terms"
-    const val CONTENT_TAKEDOWN = "mailto:legal@cubicalrants.cloud?subject=Trusted%20News%20takedown"
+    const val PRIVACY_POLICY = "https://eyenewz.com/privacy"
+    const val TERMS_OF_SERVICE = "https://eyenewz.com/terms"
+    const val CONTENT_TAKEDOWN = "mailto:legal@eyenewz.com?subject=Trusted%20News%20takedown"
 }
 ```
 
@@ -59,7 +59,7 @@ object LegalUrls {
 
 ## Copyright & takedowns
 
-**Contact:** `legal@cubicalrants.cloud`
+**Contact:** `legal@eyenewz.com`
 
 Process:
 1. Publisher requests removal → verify request
@@ -94,7 +94,7 @@ Full checklist: [../SETUP.md](../SETUP.md) section 6.
 | FastAPI | MIT |
 | PostgreSQL | PostgreSQL License |
 
-**App code:** Proprietary — CubicalRants / Trusted News (see root `README.md`).
+**App code:** Proprietary — EyeNewz (see root `README.md`).
 
 Maintain license notices for dependencies in Play Store “third-party licenses” if required.
 

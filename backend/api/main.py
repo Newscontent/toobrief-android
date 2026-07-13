@@ -18,11 +18,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from admin_routes import router as admin_router
 
-from ingest import (
-    OG_USER_AGENT,
-    ingest_all_feeds,
-    resolve_article_image_url,
-)
+from image_resolver import fetch_page_media
+from ingest import OG_USER_AGENT, ingest_all_feeds, resolve_article_image_url
 from category_images import category_placeholder_url, publisher_favicon_url
 from analytics_service import (
     source_trust_scores,
@@ -77,7 +74,7 @@ FEED_DB_TOP_K = max(100, int(os.getenv("FEED_DB_TOP_K", "500")))
 
 SessionLocal = create_session_factory(DATABASE_URL)
 
-app = FastAPI(title="Trusted News API", version="1.0.0")
+app = FastAPI(title="EyeNewz API", version="1.0.0")
 app.state.session_factory = SessionLocal
 
 _rate_buckets: dict[str, list[float]] = defaultdict(list)
@@ -360,7 +357,7 @@ def startup() -> None:
         except Exception as exc:
             logger.warning("Sentry init failed: %s", exc)
 
-    logger.info("Starting Trusted News API")
+    logger.info("Starting EyeNewz API")
     with SessionLocal() as session:
         sync_sources_from_config(session)
 
@@ -823,31 +820,52 @@ def article_image(
             raise HTTPException(status_code=404, detail="Article not found")
 
         with httpx.Client(timeout=20.0, follow_redirects=True) as client:
-            image_url = resolve_article_image_url(session, client, row)
-            if not image_url:
-                image_url = publisher_favicon_url(row.publisher_home_url)
-            if not image_url:
-                image_url = category_placeholder_url(row.category, width=w)
+            image_candidates: list[str] = []
+            if row.image_url:
+                image_candidates.append(row.image_url)
+            if row.poster_url and row.poster_url not in image_candidates:
+                image_candidates.append(row.poster_url)
 
-            try:
-                image_response = client.get(
-                    image_url,
-                    headers={
-                        "User-Agent": OG_USER_AGENT,
-                        "Accept": "image/*,*/*;q=0.8",
-                        "Referer": row.original_url,
-                    },
-                    timeout=15.0,
+            resolved = resolve_article_image_url(session, client, row)
+            if resolved and resolved not in image_candidates:
+                image_candidates.insert(0, resolved)
+            elif not image_candidates:
+                page_media = fetch_page_media(client, row.original_url)
+                image_candidates.extend(
+                    url for url in page_media.image_urls if url not in image_candidates
                 )
-                image_response.raise_for_status()
-                content_type = image_response.headers.get("content-type", "image/jpeg")
-                return Response(
-                    content=image_response.content,
-                    media_type=content_type,
-                    headers={"Cache-Control": "public, max-age=86400"},
-                )
-            except Exception:
-                return RedirectResponse(url=image_url, status_code=302)
+
+            if not image_candidates:
+                fallback = publisher_favicon_url(row.publisher_home_url)
+                if fallback:
+                    image_candidates.append(fallback)
+            if not image_candidates:
+                image_candidates.append(category_placeholder_url(row.category, width=w))
+
+            for image_url in image_candidates:
+                try:
+                    image_response = client.get(
+                        image_url,
+                        headers={
+                            "User-Agent": OG_USER_AGENT,
+                            "Accept": "image/*,*/*;q=0.8",
+                            "Referer": row.original_url,
+                        },
+                        timeout=15.0,
+                    )
+                    image_response.raise_for_status()
+                    content_type = image_response.headers.get("content-type", "image/jpeg")
+                    if not content_type.startswith("image/"):
+                        continue
+                    return Response(
+                        content=image_response.content,
+                        media_type=content_type,
+                        headers={"Cache-Control": "public, max-age=86400"},
+                    )
+                except Exception:
+                    continue
+
+            return RedirectResponse(url=image_candidates[-1], status_code=302)
 
 
 @app.post("/v1/sync", response_model=UserStateSyncResponse)

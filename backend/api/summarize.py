@@ -1,9 +1,10 @@
+import html
 import re
 from typing import Optional
 
 import httpx
 
-OG_USER_AGENT = "TrustedNewsBot/1.0 (+https://cubicalrants.cloud)"
+OG_USER_AGENT = "EyeNewzBot/1.0 (+https://eyenewz.com)"
 MIN_SUMMARY_WORDS = 12
 HN_METADATA_RE = re.compile(
     r"(Article URL:|Comments URL:|Points:\s*\d+|#\s*Comments:)",
@@ -26,11 +27,57 @@ META_DESCRIPTION_RE = re.compile(
 )
 
 
+FEED_SUMMARY_WORD_LIMIT = 70
+
+
+def clean_news_text(value: str) -> str:
+    without_tags = re.sub(r"<[^>]+>", " ", value or "")
+    decoded = html.unescape(without_tags)
+    return " ".join(decoded.split())
+
+
 def to_sixty_words(text: str) -> str:
     words = (text or "").split()
-    if len(words) <= 60:
+    if len(words) <= FEED_SUMMARY_WORD_LIMIT:
         return " ".join(words).strip()
-    return " ".join(words[:60]).strip() + "…"
+    return " ".join(words[:FEED_SUMMARY_WORD_LIMIT]).strip() + "…"
+
+
+def is_short_summary(text: str, license: str = "LicensedSummary") -> bool:
+    if is_weak_summary(text, license):
+        return True
+    return len((text or "").split()) < FEED_SUMMARY_WORD_LIMIT
+
+
+def _merge_summary_candidates(
+    candidates: list[str],
+    headline: str,
+    limit: int = FEED_SUMMARY_WORD_LIMIT,
+) -> str:
+    seen: set[str] = set()
+    words: list[str] = []
+
+    def add_phrase(phrase: str) -> None:
+        normalized = " ".join((phrase or "").split()).strip()
+        if not normalized:
+            return
+        key = normalized.lower()
+        if key in seen:
+            return
+        for existing in seen:
+            if key in existing or existing in key:
+                return
+        seen.add(key)
+        for token in normalized.split():
+            if len(words) >= limit:
+                return
+            words.append(token)
+
+    for candidate in candidates:
+        add_phrase(candidate)
+    if len(words) < limit:
+        add_phrase(headline)
+    return " ".join(words)
 
 
 def is_weak_summary(text: str, license: str) -> bool:
@@ -74,7 +121,7 @@ def fetch_og_description(client: httpx.Client, page_url: str) -> Optional[str]:
     for pattern in (OG_DESCRIPTION_RE, TWITTER_DESCRIPTION_RE, META_DESCRIPTION_RE):
         match = pattern.search(html)
         if match:
-            description = _first_regex_group(match).strip()
+            description = clean_news_text(_first_regex_group(match))
             if len(description) >= 40:
                 return description
     return None
@@ -88,7 +135,7 @@ def enrich_licensed_summary(
     *,
     allow_page_fetch: bool = True,
 ) -> str:
-    if not is_weak_summary(current_summary, "LicensedSummary"):
+    if not is_short_summary(current_summary, "LicensedSummary"):
         return to_sixty_words(current_summary)
 
     candidates: list[str] = []
@@ -99,6 +146,10 @@ def enrich_licensed_summary(
         og_description = fetch_og_description(client, article_url)
         if og_description:
             candidates.append(og_description)
+
+    merged = _merge_summary_candidates(candidates, headline)
+    if merged and not is_weak_summary(merged, "LicensedSummary"):
+        return to_sixty_words(merged)
 
     for candidate in candidates:
         trimmed = to_sixty_words(candidate)
