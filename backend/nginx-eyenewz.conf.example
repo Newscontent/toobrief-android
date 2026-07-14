@@ -1,0 +1,46 @@
+# EyeNewz nginx config for the VPS (api + main site).
+# Install: cp nginx-eyenewz.conf.example /etc/nginx/sites-available/eyenewz
+#          ln -s /etc/nginx/sites-available/eyenewz /etc/nginx/sites-enabled/
+# SSL (API subdomains): certbot --nginx -d api.eyenewz.com -d admin.eyenewz.com -d cdn.eyenewz.com -d docs.eyenewz.com
+# SSL (main site, after DNS A record → VPS): certbot --nginx -d eyenewz.com -d www.eyenewz.com
+
+server {
+    listen 80;
+    server_name api.eyenewz.com admin.eyenewz.com cdn.eyenewz.com docs.eyenewz.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 80;
+    server_name eyenewz.com www.eyenewz.com;
+
+    root /var/www/eyenewz;
+    index index.html;
+
+    location = /privacy {
+        default_type text/html;
+        alias /var/www/eyenewz-legal/privacy.html;
+    }
+
+    location = /terms {
+        default_type text/html;
+        alias /var/www/eyenewz-legal/terms.html;
+    }
+
+    location = /contact-us {
+        default_type text/html;
+        alias /var/www/eyenewz-legal/contact.html;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
