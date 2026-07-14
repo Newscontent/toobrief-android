@@ -125,7 +125,6 @@ def sort_articles_for_feed(
     topic_boost = topic_affinity or {}
     trending = trending_by_cluster or {}
     trust_map = source_trust_by_id or {}
-    now = int(time.time() * 1000)
     scored: list[tuple[float, ArticleRow]] = []
     for row in rows:
         interest = interests.get(row.category, 0.0)

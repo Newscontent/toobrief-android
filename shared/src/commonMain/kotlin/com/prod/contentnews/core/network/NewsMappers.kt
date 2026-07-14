@@ -43,6 +43,7 @@ fun BackendArticleDto.asExternalModel(): Article {
         whyItMatters = whyItMatters?.sanitizeNewsText(),
         mediaType = mediaType,
         videoUrl = videoUrl,
+        hostedVideoUrl = hostedVideoUrl,
         videoMimeType = videoMimeType,
         videoDurationMs = videoDurationMs?.toLong(),
         posterUrl = posterUrl ?: imageUrl,

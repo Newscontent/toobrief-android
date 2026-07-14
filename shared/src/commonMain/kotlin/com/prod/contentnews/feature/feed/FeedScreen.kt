@@ -71,6 +71,7 @@ import coil3.request.ImageRequest
 import coil3.size.Size
 import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.rememberVideoAutoplayEnabled
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
 
@@ -101,6 +102,7 @@ fun FeedRoute(
     val refreshMessage by viewModel.refreshMessage.collectAsState()
     val selectedTopic by viewModel.selectedTopic.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
+    val videoAutoplayEnabled = rememberVideoAutoplayEnabled(preferences.videoWifiOnly)
     var showAllFeedTopics by remember { mutableStateOf(false) }
     val feedTopics = remember(preferences.favoriteTopics, showAllFeedTopics) {
         buildFeedTopicLabels(preferences.favoriteTopics, showAllFeedTopics)
@@ -275,6 +277,7 @@ fun FeedRoute(
                                         imageModel = article.heroImageModel(dependencies.apiBaseUrl),
                                         apiBaseUrl = dependencies.apiBaseUrl,
                                         isActive = pagerState.settledPage == page,
+                                        videoAutoplayEnabled = videoAutoplayEnabled,
                                         onOpen = { onOpenArticle(article.originalUrl) },
                                         onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
                                         onShare = {
@@ -384,6 +387,7 @@ fun InshortsArticleCard(
     imageModel: String?,
     apiBaseUrl: String,
     isActive: Boolean,
+    videoAutoplayEnabled: Boolean,
     onOpen: () -> Unit,
     onSavedChange: (Boolean) -> Unit,
     onShare: () -> Unit,
@@ -416,6 +420,7 @@ fun InshortsArticleCard(
                 imageModel = imageModel,
                 apiBaseUrl = apiBaseUrl,
                 isActive = isActive,
+                videoAutoplayEnabled = videoAutoplayEnabled,
                 headline = article.headline,
                 categoryLabel = article.category.displayName,
                 publisherLabel = article.publisher.name,
@@ -484,6 +489,7 @@ private fun ArticleHeroImage(
     imageModel: String?,
     apiBaseUrl: String,
     isActive: Boolean,
+    videoAutoplayEnabled: Boolean,
     headline: String,
     categoryLabel: String,
     publisherLabel: String,
@@ -501,6 +507,7 @@ private fun ArticleHeroImage(
             imageModel = imageModel,
             apiBaseUrl = apiBaseUrl,
             isActive = isActive,
+            videoAutoplayEnabled = videoAutoplayEnabled,
             modifier = Modifier.fillMaxSize(),
         )
         Row(

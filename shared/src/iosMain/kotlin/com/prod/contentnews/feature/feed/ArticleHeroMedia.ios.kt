@@ -10,6 +10,7 @@ actual fun ArticleHeroMedia(
     imageModel: String?,
     apiBaseUrl: String,
     isActive: Boolean,
+    videoAutoplayEnabled: Boolean,
     modifier: Modifier,
 ) {
     // iOS stub — image/video playback not implemented.

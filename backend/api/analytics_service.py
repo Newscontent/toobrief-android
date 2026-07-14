@@ -4,10 +4,14 @@ import json
 import time
 from collections import Counter
 
-from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
-from models import ArticleClusterRow, ArticleRow, SourceRow, UserEventRow, tags_from_json
+from models import (
+    ArticleClusterRow,
+    ArticleRow,
+    SourceRow,
+    UserEventRow,
+)
 from user_profile_service import favorite_topics_for_device
 
 INTEREST_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000
@@ -29,14 +33,14 @@ def user_interest_by_device(session: Session, device_id: str) -> dict[str, float
         return {}
     cutoff = int(time.time() * 1000) - INTEREST_LOOKBACK_MS
     rows = (
-        session.query(ArticleRow.category, UserEventRow.event_type, UserEventRow.metadata_json)
+        session.query(
+            ArticleRow.category, UserEventRow.event_type, UserEventRow.metadata_json
+        )
         .join(UserEventRow, UserEventRow.article_id == ArticleRow.id)
         .filter(UserEventRow.device_id == device_id)
         .filter(UserEventRow.recorded_at_epoch_millis >= cutoff)
         .filter(
-            UserEventRow.event_type.in_(
-                ["view", "bookmark", "share", "video_view"]
-            )
+            UserEventRow.event_type.in_(["view", "bookmark", "share", "video_view"])
         )
         .all()
     )

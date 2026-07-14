@@ -10,6 +10,8 @@ import com.prod.contentnews.core.model.LaunchCatalog
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.TextSizePreference
+import com.prod.contentnews.push.FcmTopicManager
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
@@ -81,6 +83,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setVideoWifiOnly(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setVideoWifiOnly(enabled)
+        }
+    }
+
     fun setRegion(region: NewsRegion) {
         viewModelScope.launch {
             preferencesRepository.setRegion(region)
@@ -90,12 +98,21 @@ class SettingsViewModel(
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setNotificationsEnabled(enabled)
+            val current = preferencesRepository.preferences.first()
+            FcmTopicManager.syncTopics(
+                enabled = enabled,
+                topics = current.notificationTopics,
+            )
         }
     }
 
     fun setNotificationTopic(topic: String, enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setNotificationTopic(topic, enabled)
+            val current = preferencesRepository.preferences.first()
+            if (current.notificationsEnabled) {
+                FcmTopicManager.setTopicSubscribed(topic, enabled)
+            }
         }
     }
 }

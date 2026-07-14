@@ -28,7 +28,9 @@ data class ArticleEntity(
     val feedRank: Int = 0,
     val mediaType: String = "image",
     val videoUrl: String? = null,
+    val hostedVideoUrl: String? = null,
     val videoMimeType: String? = null,
+    val videoDurationMs: Long? = null,
     val posterUrl: String? = null,
 )
 
@@ -53,7 +55,9 @@ fun ArticleEntity.asExternalModel(): Article =
         trustSignals = trustSignals.toTrustSignals(),
         mediaType = mediaType,
         videoUrl = videoUrl,
+        hostedVideoUrl = hostedVideoUrl,
         videoMimeType = videoMimeType,
+        videoDurationMs = videoDurationMs,
         posterUrl = posterUrl ?: imageUrl,
     )
 
@@ -77,7 +81,9 @@ fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.
         feedRank = feedRank,
         mediaType = mediaType,
         videoUrl = videoUrl,
+        hostedVideoUrl = hostedVideoUrl,
         videoMimeType = videoMimeType,
+        videoDurationMs = videoDurationMs,
         posterUrl = posterUrl ?: imageUrl,
     )
 

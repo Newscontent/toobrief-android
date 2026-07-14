@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 from typing import Optional
 
 import httpx
@@ -13,6 +14,13 @@ logger = logging.getLogger("trusted_news.notifications")
 
 FCM_SERVER_KEY = os.getenv("FCM_SERVER_KEY", "").strip()
 FCM_ENABLED = bool(FCM_SERVER_KEY)
+_TOPIC_SAFE_RE = re.compile(r"[^a-zA-Z0-9._~%-]+")
+
+
+def sanitize_fcm_topic(topic: str) -> str:
+    """Map UI labels like 'Artificial Intelligence' to FCM-safe topic ids."""
+    cleaned = _TOPIC_SAFE_RE.sub("_", (topic or "").strip()).strip("._-")
+    return (cleaned or "general")[:50]
 
 
 def queue_notification(
@@ -34,14 +42,17 @@ def queue_notification(
     return row
 
 
-def send_fcm_to_topic(topic: str, title: str, body: str, data: dict | None = None) -> bool:
+def send_fcm_to_topic(
+    topic: str, title: str, body: str, data: dict | None = None
+) -> bool:
     if not FCM_ENABLED:
         logger.info("FCM disabled; would notify topic=%s title=%s", topic, title)
         return False
+    safe_topic = sanitize_fcm_topic(topic)
     payload = {
-        "to": f"/topics/{topic}",
+        "to": f"/topics/{safe_topic}",
         "notification": {"title": title, "body": body},
-        "data": data or {},
+        "data": {str(k): str(v) for k, v in (data or {}).items()},
     }
     try:
         response = httpx.post(

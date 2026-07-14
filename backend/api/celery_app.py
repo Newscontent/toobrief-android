@@ -4,7 +4,9 @@ import os
 
 from celery import Celery
 
-broker_url = os.getenv("CELERY_BROKER_URL", os.getenv("REDIS_URL", "redis://redis:6379/0"))
+broker_url = os.getenv(
+    "CELERY_BROKER_URL", os.getenv("REDIS_URL", "redis://redis:6379/0")
+)
 result_backend = os.getenv("CELERY_RESULT_BACKEND", broker_url)
 ingest_minutes = max(1, int(os.getenv("INGEST_INTERVAL_MINUTES", "3")))
 
@@ -37,6 +39,10 @@ celery_app.conf.beat_schedule = {
     "recompute-rank-scores": {
         "task": "tasks.recompute_rankings",
         "schedule": 900.0,
+    },
+    "process-pending-videos": {
+        "task": "tasks.process_pending_videos",
+        "schedule": 300.0,
     },
     "auto-approve-stale-pending": {
         "task": "tasks.auto_approve_stale_pending",

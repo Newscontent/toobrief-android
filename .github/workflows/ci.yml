@@ -92,12 +92,14 @@ jobs:
           python -c "
           import sys
           sys.path.insert(0, 'api')
-          from models import Base
-          print('Models OK')
+          from models import Base, ArticleRow
+          print('Models OK', len(Base.metadata.tables))
           "
 
       - name: Run backend tests
+        env:
+          PYTHONPATH: api
         run: |
           cd backend
-          python -m pytest api/ -v --tb=short || echo "No tests found, skipping"
-        continue-on-error: true
+          python -m pytest api/ -v --tb=short
+        # Soft-launch gate: pytest must pass

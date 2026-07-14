@@ -7,8 +7,9 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.request.ImageRequest
 import coil3.size.Size
 import com.prod.contentnews.core.model.Article
-import com.prod.contentnews.util.isYouTubeVideoUrl
 import com.prod.contentnews.util.heroImageCandidates
+import com.prod.contentnews.util.isYouTubeVideoUrl
+import com.prod.contentnews.util.playbackVideoUrl
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 
 @Composable
@@ -17,6 +18,7 @@ actual fun ArticleHeroMedia(
     imageModel: String?,
     apiBaseUrl: String,
     isActive: Boolean,
+    videoAutoplayEnabled: Boolean,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -49,9 +51,9 @@ actual fun ArticleHeroMedia(
             return
         }
         FeedVideoPlayer(
-            videoUrl = videoUrl,
+            videoUrl = article.playbackVideoUrl(apiBaseUrl) ?: videoUrl,
             posterUrl = poster,
-            isActive = isActive,
+            isActive = isActive && videoAutoplayEnabled,
             modifier = modifier,
         )
         return

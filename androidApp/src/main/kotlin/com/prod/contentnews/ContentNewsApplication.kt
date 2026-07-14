@@ -53,12 +53,14 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
             FirebaseApp.initializeApp(this)
         }
 
-        if (BuildConfig.ENABLE_CRASHLYTICS) {
-            FirebaseCrashlytics.getInstance()
-                .setCrashlyticsCollectionEnabled(!BuildConfig.DEBUG)
+        if (BuildConfig.ENABLE_FIREBASE) {
             applicationScope.launch {
                 runCatching { PushTokenRegistrar.registerIfAvailable(this@ContentNewsApplication) }
             }
+        }
+        if (BuildConfig.ENABLE_CRASHLYTICS) {
+            FirebaseCrashlytics.getInstance()
+                .setCrashlyticsCollectionEnabled(!BuildConfig.DEBUG)
         }
     }
 

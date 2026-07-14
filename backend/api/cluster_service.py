@@ -2,7 +2,6 @@
 
 import hashlib
 import math
-import time
 
 from sqlalchemy.orm import Session
 
@@ -17,7 +16,9 @@ def _cluster_id_for_headline(headline: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:24]
 
 
-def compute_trending_velocity(cluster: ArticleClusterRow, now: int | None = None) -> float:
+def compute_trending_velocity(
+    cluster: ArticleClusterRow, now: int | None = None
+) -> float:
     """Velocity-based trending with exponential decay."""
     now_ms_val = now or now_ms()
     age_hours = max(0.25, (now_ms_val - cluster.created_at_epoch_millis) / 3_600_000)
@@ -41,7 +42,9 @@ def assign_cluster(session: Session, article: ArticleRow) -> str:
 
     recent = (
         session.query(ArticleRow)
-        .filter(ArticleRow.published_at_epoch_millis >= now_ms() - 7 * 24 * 60 * 60 * 1000)
+        .filter(
+            ArticleRow.published_at_epoch_millis >= now_ms() - 7 * 24 * 60 * 60 * 1000
+        )
         .limit(500)
         .all()
     )

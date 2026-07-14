@@ -26,8 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -244,6 +246,40 @@ fun SettingsRoute(
                     label = { language -> "${language.displayName} (${language.languageTag})" },
                     onSelected = viewModel::setLanguage,
                 )
+            }
+        }
+        item {
+            SettingsPanel(
+                icon = Icons.Filled.PlayCircle,
+                title = "In-feed video",
+                subtitle = if (preferences.videoWifiOnly) {
+                    "Autoplay on Wi-Fi only"
+                } else {
+                    "Autoplay on Wi-Fi and mobile data"
+                },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Wi-Fi only autoplay",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Save mobile data by playing short video clips only on Wi-Fi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = preferences.videoWifiOnly,
+                        onCheckedChange = viewModel::setVideoWifiOnly,
+                    )
+                }
             }
         }
         item {

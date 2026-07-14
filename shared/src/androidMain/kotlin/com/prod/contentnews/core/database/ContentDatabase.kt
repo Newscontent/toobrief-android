@@ -8,7 +8,7 @@ import com.prod.contentnews.core.model.NewsCategory
 
 @Database(
     entities = [ArticleEntity::class],
-    version = 3,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(NewsTypeConverters::class)

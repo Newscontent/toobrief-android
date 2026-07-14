@@ -60,9 +60,7 @@ def get_dashboard_stats(session: Session) -> dict:
 
     sources = session.query(SourceRow).all()
     failing_sources = sum(
-        1
-        for source in sources
-        if source.enabled and (source.error_count or 0) >= 3
+        1 for source in sources if source.enabled and (source.error_count or 0) >= 3
     )
 
     recent_usage = (

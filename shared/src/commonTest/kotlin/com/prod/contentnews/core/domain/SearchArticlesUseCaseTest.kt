@@ -69,6 +69,7 @@ private class FakePreferencesRepository(
     override suspend fun setLanguage(language: AppLanguage) = Unit
     override suspend fun setThemeMode(themeMode: AppThemeMode) = Unit
     override suspend fun setTextSize(textSize: TextSizePreference) = Unit
+    override suspend fun setVideoWifiOnly(enabled: Boolean) = Unit
     override suspend fun setOnboardingCompleted(completed: Boolean) = Unit
     override suspend fun setRegion(region: com.prod.contentnews.core.model.NewsRegion) = Unit
     override suspend fun setNotificationsEnabled(enabled: Boolean) = Unit

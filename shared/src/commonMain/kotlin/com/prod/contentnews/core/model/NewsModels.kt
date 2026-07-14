@@ -20,6 +20,7 @@ data class Article(
     val whyItMatters: String? = null,
     val mediaType: String = "image",
     val videoUrl: String? = null,
+    val hostedVideoUrl: String? = null,
     val videoMimeType: String? = null,
     val videoDurationMs: Long? = null,
     val posterUrl: String? = null,

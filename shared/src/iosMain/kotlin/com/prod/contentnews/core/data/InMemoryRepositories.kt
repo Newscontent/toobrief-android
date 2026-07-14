@@ -159,6 +159,10 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
         mutablePreferences.value = mutablePreferences.value.copy(textSize = textSize)
     }
 
+    override suspend fun setVideoWifiOnly(enabled: Boolean) {
+        mutablePreferences.value = mutablePreferences.value.copy(videoWifiOnly = enabled)
+    }
+
     override suspend fun setOnboardingCompleted(completed: Boolean) {
         mutablePreferences.value = mutablePreferences.value.copy(hasCompletedOnboarding = completed)
     }

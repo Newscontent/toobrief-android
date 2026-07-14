@@ -50,6 +50,7 @@ services:
       INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       API_KEY: ${API_KEY:-}
+      REQUIRE_API_KEY: ${REQUIRE_API_KEY:-false}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
@@ -73,6 +74,19 @@ services:
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_AI_MODEL: ${NVIDIA_AI_MODEL:-z-ai/glm-5.2}
       FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      VIDEO_PROCESSING_ENABLED: ${VIDEO_PROCESSING_ENABLED:-true}
+      VIDEO_CLIP_MAX_SECONDS: ${VIDEO_CLIP_MAX_SECONDS:-10}
+      VIDEO_MAX_FEED_DURATION_MS: ${VIDEO_MAX_FEED_DURATION_MS:-15000}
+      MEDIA_STORAGE_DIR: /var/lib/trusted_news/media
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_REGION: ${S3_REGION:-auto}
+    volumes:
+      - media_data:/var/lib/trusted_news/media
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -116,6 +130,19 @@ services:
       NEWSAPI_API_KEY: ${NEWSAPI_API_KEY:-}
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_AI_MODEL: ${NVIDIA_AI_MODEL:-z-ai/glm-5.2}
+      VIDEO_PROCESSING_ENABLED: ${VIDEO_PROCESSING_ENABLED:-true}
+      VIDEO_CLIP_MAX_SECONDS: ${VIDEO_CLIP_MAX_SECONDS:-10}
+      VIDEO_MAX_FEED_DURATION_MS: ${VIDEO_MAX_FEED_DURATION_MS:-15000}
+      MEDIA_STORAGE_DIR: /var/lib/trusted_news/media
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_REGION: ${S3_REGION:-auto}
+    volumes:
+      - media_data:/var/lib/trusted_news/media
 
   beat:
     build:
@@ -153,5 +180,6 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  media_data:
   caddy_data:
   caddy_config:

@@ -11,7 +11,9 @@ from notification_service import queue_notification, send_fcm_to_topic
 logger = logging.getLogger("trusted_news.breaking_news")
 
 BREAKING_CLUSTER_SOURCES = int(os.getenv("BREAKING_NEWS_MIN_SOURCES", "3"))
-BREAKING_MAX_AGE_MS = int(os.getenv("BREAKING_NEWS_MAX_AGE_MS", str(2 * 60 * 60 * 1000)))
+BREAKING_MAX_AGE_MS = int(
+    os.getenv("BREAKING_NEWS_MAX_AGE_MS", str(2 * 60 * 60 * 1000))
+)
 
 
 def maybe_notify_breaking_story(session: Session, article: ArticleRow) -> None:

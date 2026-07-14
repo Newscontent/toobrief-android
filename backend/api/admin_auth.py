@@ -10,11 +10,22 @@ from fastapi import HTTPException, Request, Response
 
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin").strip()
 ADMIN_PASSWORD_HASH = os.getenv("ADMIN_PASSWORD_HASH", "").strip()
-ADMIN_JWT_SECRET = os.getenv("ADMIN_JWT_SECRET", os.getenv("ADMIN_API_KEY", "change-me")).strip()
+ADMIN_JWT_SECRET = os.getenv("ADMIN_JWT_SECRET", os.getenv("ADMIN_API_KEY", "")).strip()
 ADMIN_SESSION_HOURS = max(1, int(os.getenv("ADMIN_SESSION_HOURS", "12")))
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "").strip()
 COOKIE_NAME = "admin_session"
 JWT_ALGORITHM = "HS256"
+_WEAK_JWT_SECRETS = {
+    "",
+    "change-me",
+    "change-me-to-a-long-random-string",
+    "secret",
+    "admin",
+}
+
+
+def _jwt_secret_is_secure() -> bool:
+    return ADMIN_JWT_SECRET not in _WEAK_JWT_SECRETS and len(ADMIN_JWT_SECRET) >= 24
 
 
 def verify_password(password: str) -> bool:
@@ -36,6 +47,14 @@ def authenticate(username: str, password: str) -> bool:
 
 
 def create_session_token(username: str) -> str:
+    if not _jwt_secret_is_secure():
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "ADMIN_JWT_SECRET is missing or too weak. "
+                "Set a random secret of at least 24 characters."
+            ),
+        )
     expires = int(time.time()) + ADMIN_SESSION_HOURS * 3600
     return jwt.encode(
         {"sub": username, "exp": expires, "role": "admin"},
@@ -45,6 +64,8 @@ def create_session_token(username: str) -> str:
 
 
 def decode_session_token(token: str) -> Optional[dict]:
+    if not _jwt_secret_is_secure():
+        return None
     try:
         return jwt.decode(token, ADMIN_JWT_SECRET, algorithms=[JWT_ALGORITHM])
     except jwt.PyJWTError:

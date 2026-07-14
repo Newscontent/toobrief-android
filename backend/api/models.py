@@ -50,6 +50,8 @@ class ArticleRow(Base):
     rank_components = Column(Text, nullable=True)
     media_type = Column(String, nullable=False, default="image")
     video_url = Column(String, nullable=True)
+    source_video_url = Column(String, nullable=True)
+    hosted_video_url = Column(String, nullable=True)
     video_mime_type = Column(String, nullable=True)
     video_duration_ms = Column(Integer, nullable=True)
     poster_url = Column(String, nullable=True)
@@ -214,7 +216,9 @@ class FeedImpressionRow(Base):
     recorded_at_epoch_millis = Column(BigInteger, nullable=False)
 
     __table_args__ = (
-        Index("ix_feed_impressions_device_time", "device_id", "recorded_at_epoch_millis"),
+        Index(
+            "ix_feed_impressions_device_time", "device_id", "recorded_at_epoch_millis"
+        ),
     )
 
 
@@ -227,9 +231,7 @@ class DeviceTokenRow(Base):
     platform = Column(String, nullable=False, default="android")
     updated_at_epoch_millis = Column(BigInteger, nullable=False)
 
-    __table_args__ = (
-        Index("ix_device_tokens_device_id", "device_id", unique=True),
-    )
+    __table_args__ = (Index("ix_device_tokens_device_id", "device_id", unique=True),)
 
 
 def create_session_factory(database_url: str):
@@ -261,6 +263,8 @@ def _ensure_article_metadata_columns(engine) -> None:
         "rank_components": "TEXT",
         "media_type": "VARCHAR NOT NULL DEFAULT 'image'",
         "video_url": "VARCHAR",
+        "source_video_url": "VARCHAR",
+        "hosted_video_url": "VARCHAR",
         "video_mime_type": "VARCHAR",
         "video_duration_ms": "INTEGER",
         "poster_url": "VARCHAR",
@@ -353,12 +357,10 @@ def _ensure_indexes(engine) -> None:
             "ON articles (publish_status)"
         ),
         "ix_articles_rank_score": (
-            "CREATE INDEX IF NOT EXISTS ix_articles_rank_score "
-            "ON articles (rank_score)"
+            "CREATE INDEX IF NOT EXISTS ix_articles_rank_score ON articles (rank_score)"
         ),
         "ix_articles_cluster_id": (
-            "CREATE INDEX IF NOT EXISTS ix_articles_cluster_id "
-            "ON articles (cluster_id)"
+            "CREATE INDEX IF NOT EXISTS ix_articles_cluster_id ON articles (cluster_id)"
         ),
     }
     with engine.begin() as connection:
@@ -375,9 +377,7 @@ def _ensure_search_vector(engine) -> None:
     with engine.begin() as connection:
         if "search_vector" not in existing:
             connection.execute(
-                text(
-                    "ALTER TABLE articles ADD COLUMN search_vector tsvector"
-                )
+                text("ALTER TABLE articles ADD COLUMN search_vector tsvector")
             )
             connection.execute(
                 text(

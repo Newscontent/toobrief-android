@@ -45,7 +45,10 @@ def evaluate_article(article: ArticleRow) -> QualityResult:
         score -= 0.5
         reasons.append("invalid_url")
 
-    if article.license == "LicensedSummary" and len((article.summary or "").split()) < 8:
+    if (
+        article.license == "LicensedSummary"
+        and len((article.summary or "").split()) < 8
+    ):
         score -= 0.2
         reasons.append("weak_summary")
 

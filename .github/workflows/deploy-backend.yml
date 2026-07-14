@@ -21,7 +21,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           timeout: 60s
-          command_timeout: 15m
+          command_timeout: 20m
           script: |
             set -e
             cd /opt/trusted-news/trusted-news
@@ -29,22 +29,25 @@ jobs:
             git reset --hard origin/main
             cd backend
             if [ ! -f .env ]; then
-              cp .env.example .env
-              echo "WARNING: Created .env from example — set POSTGRES_PASSWORD on the VPS."
+              echo "ERROR: backend/.env missing on VPS. Copy from .env.example and set secrets."
+              exit 1
             fi
             docker compose pull
             docker compose build api
-            docker compose up -d postgres api
+            # Full ingest pipeline: redis + Celery worker/beat must run with USE_CELERY_INGEST=true
+            docker compose up -d postgres redis api worker beat
             echo "Waiting for API health..."
             for i in $(seq 1 90); do
               if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
                 curl -fsS http://127.0.0.1:8000/health
                 echo
+                docker compose ps
                 exit 0
               fi
               sleep 2
             done
             echo "API did not become healthy in time."
             docker compose ps
-            docker compose logs api --tail 30
+            docker compose logs api --tail 50
+            docker compose logs worker --tail 30
             exit 1

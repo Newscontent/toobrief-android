@@ -20,6 +20,10 @@ from admin_routes import router as admin_router
 
 from image_resolver import fetch_page_media
 from ingest import OG_USER_AGENT, ingest_all_feeds, resolve_article_image_url
+from video_processor import (
+    local_video_path,
+    video_eligible_for_feed,
+)
 from category_images import category_placeholder_url, publisher_favicon_url
 from analytics_service import (
     source_trust_scores,
@@ -54,6 +58,11 @@ DATABASE_URL = os.getenv(
     "postgresql://news:news@postgres:5432/trusted_news",
 )
 API_KEY = os.getenv("API_KEY", "").strip()
+REQUIRE_API_KEY = os.getenv("REQUIRE_API_KEY", "false").lower() in {
+    "1",
+    "true",
+    "yes",
+}
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", API_KEY).strip()
 USE_CELERY_INGEST = os.getenv("USE_CELERY_INGEST", "true").lower() in {
     "1",
@@ -69,8 +78,15 @@ RATE_LIMIT_PER_MINUTE = max(1, int(os.getenv("RATE_LIMIT_PER_MINUTE", "120")))
 FEED_MAX_ARTICLES_PER_PUBLISHER = max(
     1, int(os.getenv("FEED_MAX_ARTICLES_PER_PUBLISHER", "2"))
 )
-FEED_PAGE_SIZE_DEFAULT = max(1, min(100, int(os.getenv("FEED_PAGE_SIZE_DEFAULT", "20"))))
+FEED_PAGE_SIZE_DEFAULT = max(
+    1, min(100, int(os.getenv("FEED_PAGE_SIZE_DEFAULT", "20")))
+)
 FEED_DB_TOP_K = max(100, int(os.getenv("FEED_DB_TOP_K", "500")))
+VIDEO_AUTOPLAY_ENABLED = os.getenv("VIDEO_AUTOPLAY_ENABLED", "true").lower() in {
+    "1",
+    "true",
+    "yes",
+}
 
 SessionLocal = create_session_factory(DATABASE_URL)
 
@@ -152,6 +168,7 @@ class ArticleDto(BaseModel):
     whyItMatters: Optional[str] = None
     mediaType: str = "image"
     videoUrl: Optional[str] = None
+    hostedVideoUrl: Optional[str] = None
     videoMimeType: Optional[str] = None
     videoDurationMs: Optional[int] = None
     posterUrl: Optional[str] = None
@@ -223,6 +240,7 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         whyItMatters=getattr(row, "why_it_matters", None),
         mediaType=getattr(row, "media_type", None) or "image",
         videoUrl=getattr(row, "video_url", None),
+        hostedVideoUrl=getattr(row, "hosted_video_url", None),
         videoMimeType=getattr(row, "video_mime_type", None),
         videoDurationMs=getattr(row, "video_duration_ms", None),
         posterUrl=getattr(row, "poster_url", None) or row.image_url,
@@ -322,6 +340,11 @@ def _paginate_rows(
 
 def _verify_api_key(request: Request) -> None:
     if not API_KEY:
+        if REQUIRE_API_KEY:
+            raise HTTPException(
+                status_code=503,
+                detail="API_KEY is not configured (REQUIRE_API_KEY=true)",
+            )
         return
     provided = request.headers.get("X-API-Key", "").strip()
     if provided != API_KEY:
@@ -332,8 +355,33 @@ def require_api_key(request: Request) -> None:
     _verify_api_key(request)
 
 
+def _apply_language_scope(query, language: str):
+    """Prefer the requested language but always allow English content.
+
+    UI language is mostly for app chrome localization; most ingested articles are
+    English, so a hard language filter empties the feed for Hindi/etc.
+    """
+    if not language:
+        return query
+    if language == "en":
+        return query.filter(ArticleRow.language == "en")
+    return query.filter(ArticleRow.language.in_([language, "en"]))
+
+
+def _rows_match_language(rows: list, language: str) -> list:
+    if not language:
+        return rows
+    if language == "en":
+        return [row for row in rows if (row.language or "en") == "en"]
+    return [row for row in rows if (row.language or "en") in {language, "en"}]
+
+
 if ADMIN_STATIC_DIR.is_dir():
-    app.mount("/admin/assets", StaticFiles(directory=ADMIN_STATIC_DIR / "assets"), name="admin-assets")
+    app.mount(
+        "/admin/assets",
+        StaticFiles(directory=ADMIN_STATIC_DIR / "assets"),
+        name="admin-assets",
+    )
 
     @app.get("/admin")
     @app.get("/admin/{path:path}")
@@ -346,6 +394,16 @@ if ADMIN_STATIC_DIR.is_dir():
 
 @app.on_event("startup")
 def startup() -> None:
+    if REQUIRE_API_KEY and not API_KEY:
+        raise RuntimeError(
+            "REQUIRE_API_KEY=true but API_KEY is empty — refusing to start"
+        )
+    if not API_KEY:
+        logger.warning(
+            "API_KEY is empty — /v1/* routes are unauthenticated. "
+            "Set API_KEY (and app NEWS_API_KEY) or REQUIRE_API_KEY=true for production."
+        )
+
     sentry_dsn = os.getenv("SENTRY_DSN", "").strip()
     if sentry_dsn:
         try:
@@ -357,7 +415,10 @@ def startup() -> None:
         except Exception as exc:
             logger.warning("Sentry init failed: %s", exc)
 
-    logger.info("Starting EyeNewz API")
+    logger.info(
+        "Starting EyeNewz API (USE_CELERY_INGEST=%s)",
+        USE_CELERY_INGEST,
+    )
     with SessionLocal() as session:
         sync_sources_from_config(session)
 
@@ -528,21 +589,24 @@ def _build_feed_response(
             .filter(ArticleRow.published_at_epoch_millis >= cutoff_ms)
             .filter(ArticleRow.publish_status == "published")
         )
-        if language:
-            query = query.filter(ArticleRow.language == language)
+        query = _apply_language_scope(query, language)
         if region or local:
             target_region = region or "in"
             query = query.filter(ArticleRow.region.in_([target_region, "global"]))
         if category:
             query = query.filter(ArticleRow.category == category)
-        rows = query.order_by(
-            desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis)
-        ).limit(FEED_DB_TOP_K).all()
+        rows = (
+            query.order_by(
+                desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis)
+            )
+            .limit(FEED_DB_TOP_K)
+            .all()
+        )
         rows = _apply_filters(rows, hidden, blocked_publishers, blocked_kw)
         if content_type == "image":
             rows = [row for row in rows if (row.media_type or "image") != "video"]
         elif content_type == "video":
-            rows = [row for row in rows if row.media_type == "video" and row.video_url]
+            rows = [row for row in rows if video_eligible_for_feed(row)]
         interests = user_interest_by_device(session, device_id)
         topic_affinity = topic_affinity_by_device(session, device_id)
         trending = trending_by_cluster(session)
@@ -633,6 +697,7 @@ def get_feed_api_alias(
         local=local,
         device_id=deviceId,
     )
+
 
 @app.get("/api/v1/feed/local", response_model=FeedResponse)
 def get_local_feed(
@@ -728,11 +793,13 @@ def _search_articles(
             session.query(ArticleRow)
             .filter(ArticleRow.publish_status == "published")
             .filter(
-                text(
-                    "search_vector @@ plainto_tsquery('english', :query)"
-                ).bindparams(query=needle)
+                text("search_vector @@ plainto_tsquery('english', :query)").bindparams(
+                    query=needle
+                )
             )
-            .order_by(desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis))
+            .order_by(
+                desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis)
+            )
         )
         try:
             rows = fts_query.all()
@@ -752,11 +819,13 @@ def _search_articles(
                         ArticleRow.category.ilike(category_needle),
                     )
                 )
-                .order_by(desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis))
+                .order_by(
+                    desc(ArticleRow.rank_score),
+                    desc(ArticleRow.published_at_epoch_millis),
+                )
                 .all()
             )
-        if language:
-            rows = [row for row in rows if row.language == language]
+        rows = _rows_match_language(rows, language)
         if region:
             rows = [row for row in rows if row.region in {region, "global"}]
         rows = _apply_filters(rows, hidden, blocked_publishers, set())
@@ -854,7 +923,9 @@ def article_image(
                         timeout=15.0,
                     )
                     image_response.raise_for_status()
-                    content_type = image_response.headers.get("content-type", "image/jpeg")
+                    content_type = image_response.headers.get(
+                        "content-type", "image/jpeg"
+                    )
                     if not content_type.startswith("image/"):
                         continue
                     return Response(
@@ -866,6 +937,35 @@ def article_image(
                     continue
 
             return RedirectResponse(url=image_candidates[-1], status_code=302)
+
+
+@app.get("/v1/articles/{article_id}/video")
+def article_video(
+    article_id: str,
+    _: None = Depends(require_api_key),
+):
+    with SessionLocal() as session:
+        row = session.get(ArticleRow, article_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Article not found")
+
+        hosted_url = getattr(row, "hosted_video_url", None)
+        if hosted_url and hosted_url.startswith(("http://", "https://")):
+            return RedirectResponse(url=hosted_url, status_code=302)
+
+        clip_path = local_video_path(article_id)
+        if clip_path.exists() and clip_path.stat().st_size > 0:
+            return FileResponse(
+                clip_path,
+                media_type="video/mp4",
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
+
+        source_url = getattr(row, "source_video_url", None) or row.video_url
+        if source_url and source_url.startswith(("http://", "https://")):
+            return RedirectResponse(url=source_url, status_code=302)
+
+        raise HTTPException(status_code=404, detail="Video not available")
 
 
 @app.post("/v1/sync", response_model=UserStateSyncResponse)
@@ -958,7 +1058,9 @@ def register_device(
     device_id = body.deviceId.strip()
     token = body.fcmToken.strip()
     if not device_id or not token:
-        raise HTTPException(status_code=400, detail="deviceId and fcmToken are required")
+        raise HTTPException(
+            status_code=400, detail="deviceId and fcmToken are required"
+        )
 
     with SessionLocal() as session:
         existing = (

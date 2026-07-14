@@ -68,11 +68,7 @@ def _nim_json(client: httpx.Client, prompt: str) -> dict:
     response.raise_for_status()
     _record_ai_call()
     payload = response.json()
-    text = (
-        payload.get("choices", [{}])[0]
-        .get("message", {})
-        .get("content", "")
-    )
+    text = payload.get("choices", [{}])[0].get("message", {}).get("content", "")
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:
         return {}

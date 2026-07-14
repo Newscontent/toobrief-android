@@ -1,5 +1,6 @@
-# API + database only (no Caddy). Use when port 80/443 is already taken on the VPS.
-# Exposes API on port 8000. Put nginx/Caddy in front for HTTPS on api.eyenewz.com.
+# API + database only (no Caddy, no Celery). Use when port 80/443 is taken
+# or you want a single-process deploy. Ingest runs inside the API via APScheduler.
+# Exposes API on port 8000. Put nginx/Caddy in front for HTTPS.
 
 services:
   postgres:
@@ -7,7 +8,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: news
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-news}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: trusted_news
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -18,20 +19,63 @@ services:
       retries: 5
 
   api:
-    build: ./api
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      args:
+        GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+        API_DASHBOARD_REF: ${API_DASHBOARD_REF:-main}
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
+      DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD}@postgres:5432/trusted_news
+      # Single-process: schedule ingest inside the API (no Redis/Celery required).
+      USE_CELERY_INGEST: "false"
+      FEED_CACHE_ENABLED: "false"
       INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       API_KEY: ${API_KEY:-}
+      REQUIRE_API_KEY: ${REQUIRE_API_KEY:-false}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:-}
+      ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-12}
+      ADMIN_COOKIE_SECURE: ${ADMIN_COOKIE_SECURE:-true}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENABLED_NEWS_PROVIDERS: ${ENABLED_NEWS_PROVIDERS:-rss}
+      NEWS_PROVIDER_TARGET_ARTICLES: ${NEWS_PROVIDER_TARGET_ARTICLES:-150}
+      NEWS_PROVIDER_REQUEST_LIMIT: ${NEWS_PROVIDER_REQUEST_LIMIT:-4}
+      NEWS_PROVIDER_COUNTRY: ${NEWS_PROVIDER_COUNTRY:-in}
+      NEWS_PROVIDER_LANGUAGE: ${NEWS_PROVIDER_LANGUAGE:-en}
+      RSS_ENTRIES_PER_SOURCE: ${RSS_ENTRIES_PER_SOURCE:-15}
+      FEED_MAX_ARTICLES_PER_PUBLISHER: ${FEED_MAX_ARTICLES_PER_PUBLISHER:-2}
+      NEWSDATA_API_KEY: ${NEWSDATA_API_KEY:-}
+      GNEWS_API_KEY: ${GNEWS_API_KEY:-}
+      CURRENTS_API_KEY: ${CURRENTS_API_KEY:-}
+      MEDIASTACK_API_KEY: ${MEDIASTACK_API_KEY:-}
+      NEWSAPI_API_KEY: ${NEWSAPI_API_KEY:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_AI_MODEL: ${NVIDIA_AI_MODEL:-z-ai/glm-5.2}
+      FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      VIDEO_PROCESSING_ENABLED: ${VIDEO_PROCESSING_ENABLED:-false}
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+      MEDIA_STORAGE_DIR: /var/lib/trusted_news/media
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    volumes:
+      - media_data:/var/lib/trusted_news/media
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
 volumes:
   postgres_data:
+  media_data:

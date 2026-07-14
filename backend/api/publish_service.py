@@ -3,14 +3,17 @@
 import json
 import logging
 import os
-import time
 from typing import Optional
 
 import httpx
 from sqlalchemy import desc, text
 from sqlalchemy.orm import Session
 
-from ai_summary_service import enrich_article_metadata, enrich_article_tags_only, enrich_licensed_article
+from ai_summary_service import (
+    enrich_article_metadata,
+    enrich_article_tags_only,
+    enrich_licensed_article,
+)
 from analytics_service import source_trust_scores, trending_by_cluster
 from breaking_news import maybe_notify_breaking_story
 from cluster_service import (
@@ -176,9 +179,7 @@ def publish_raw_articles(
             quality = evaluate_article(article)
 
             if article.license == "MetadataOnly":
-                summary, why, _tags, confidence = enrich_article_metadata(
-                    http, article
-                )
+                summary, why, _tags, confidence = enrich_article_metadata(http, article)
                 if summary:
                     article.summary = summary
                 if why:
@@ -197,7 +198,9 @@ def publish_raw_articles(
 
             trust = trust_map.get(article.source_id or "", 0.7)
             trend = trend_map.get(article.cluster_id or "", 0.0)
-            cluster_count = cluster_source_count_normalized(session, article.cluster_id or "")
+            cluster_count = cluster_source_count_normalized(
+                session, article.cluster_id or ""
+            )
             article.importance_score = compute_importance_score(
                 article,
                 source_trust=trust,
@@ -318,7 +321,11 @@ def auto_approve_stale_pending(
     approved = 0
     for row in rows:
         quality = evaluate_article(row)
-        if quality.score >= min_score and row.headline and row.original_url.startswith("http"):
+        if (
+            quality.score >= min_score
+            and row.headline
+            and row.original_url.startswith("http")
+        ):
             row.publish_status = "published"
             row.ai_confidence = quality.ai_confidence
             approved += 1

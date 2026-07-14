@@ -84,11 +84,7 @@ def get_enabled_rss_feeds(session: Session) -> list:
     enabled_ids = {row.id for row in rows}
     if not enabled_ids:
         return list(FEED_SOURCES)
-    return [
-        feed
-        for feed in FEED_SOURCES
-        if f"rss:{feed.publisher_id}" in enabled_ids
-    ]
+    return [feed for feed in FEED_SOURCES if f"rss:{feed.publisher_id}" in enabled_ids]
 
 
 def is_api_provider_enabled(session: Session, provider_name: str) -> bool:

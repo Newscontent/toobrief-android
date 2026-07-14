@@ -45,6 +45,8 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.ktor.client.android)
             implementation(libs.firebase.auth)
+            implementation(platform(libs.firebase.bom))
+            implementation(libs.firebase.messaging)
             implementation(libs.google.signin)
             implementation(libs.kotlinx.coroutines.play.services)
             implementation("androidx.media3:media3-exoplayer:1.5.1")

@@ -18,6 +18,7 @@ from models import ArticleRow
 from api_usage import log_api_usage
 from dedup import canonicalize_url, is_duplicate_headline, normalize_headline
 from image_resolver import fetch_best_image, fetch_page_media
+from video_processor import promote_gif_media
 from publish_service import publish_raw_articles, save_raw_article
 from source_service import (
     get_api_key,
@@ -27,7 +28,12 @@ from source_service import (
     record_source_success,
     sync_sources_from_config,
 )
-from summarize import clean_news_text, enrich_licensed_summary, is_short_summary, is_weak_summary, to_sixty_words
+from summarize import (
+    clean_news_text,
+    enrich_licensed_summary,
+    is_short_summary,
+    to_sixty_words,
+)
 
 WORD_RE = re.compile(r"\w+")
 OG_FETCH_BUDGET = 120
@@ -580,6 +586,7 @@ def _api_article(
         article.video_mime_type = "video/mp4"
         article.media_type = "video"
         article.poster_url = article.image_url
+    promote_gif_media(article)
     return article
 
 
@@ -880,7 +887,9 @@ def _normalize_media_url(url: str, base_url: Optional[str] = None) -> Optional[s
 
 def _is_direct_video_url(url: str) -> bool:
     lowered = url.lower().split("?", 1)[0]
-    return lowered.endswith((".mp4", ".webm", ".mov", ".m3u8")) or ".m3u8" in url.lower()
+    return (
+        lowered.endswith((".mp4", ".webm", ".mov", ".m3u8")) or ".m3u8" in url.lower()
+    )
 
 
 def _youtube_watch_url(html: str) -> Optional[str]:
@@ -1101,6 +1110,7 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
         region=source.region,
     )
     _apply_media_fields(article, entry)
+    promote_gif_media(article)
     if article.image_url and not article.thumbnail_url:
         article.thumbnail_url = article.image_url
     return article
@@ -1194,9 +1204,7 @@ def ingest_all_feeds(session: Session) -> int:
             article.source_id = source_id
             articles_fetched += 1
             provider = (
-                "rss"
-                if source_id.startswith("rss:")
-                else source_id.split(":", 1)[1]
+                "rss" if source_id.startswith("rss:") else source_id.split(":", 1)[1]
             )
             provider_fetch_counts[provider] = provider_fetch_counts.get(provider, 0) + 1
             if is_duplicate_headline(
@@ -1241,6 +1249,7 @@ def ingest_all_feeds(session: Session) -> int:
             existing = deduped.get(headline_key)
             if existing is not None:
                 duplicates_removed += 1
+            promote_gif_media(article)
             if (
                 existing is None
                 or article.published_at_epoch_millis
@@ -1351,9 +1360,7 @@ def ingest_all_feeds(session: Session) -> int:
         for article in deduped.values():
             source_id = article.source_id or f"rss:{article.publisher_id}"
             provider = (
-                "rss"
-                if source_id.startswith("rss:")
-                else source_id.split(":", 1)[1]
+                "rss" if source_id.startswith("rss:") else source_id.split(":", 1)[1]
             )
             save_raw_article(
                 session,
@@ -1363,8 +1370,16 @@ def ingest_all_feeds(session: Session) -> int:
             )
         session.commit()
         publish_result = publish_raw_articles(session, client)
-        published = publish_result.get("published", 0) if isinstance(publish_result, dict) else publish_result
-        pending_review = publish_result.get("pending_review", 0) if isinstance(publish_result, dict) else 0
+        published = (
+            publish_result.get("published", 0)
+            if isinstance(publish_result, dict)
+            else publish_result
+        )
+        pending_review = (
+            publish_result.get("pending_review", 0)
+            if isinstance(publish_result, dict)
+            else 0
+        )
         backfill_missing_images(session, client)
         backfill_weak_summaries(session, client)
         _prune_stale_articles(session)

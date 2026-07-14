@@ -8,7 +8,9 @@ from models import ArticleRow
 CLUSTER_DEDUP_TOP_N = max(10, int(os.getenv("CLUSTER_DEDUP_TOP_N", "50")))
 
 
-def apply_cluster_dedup(rows: list[ArticleRow], top_n: int = CLUSTER_DEDUP_TOP_N) -> list[ArticleRow]:
+def apply_cluster_dedup(
+    rows: list[ArticleRow], top_n: int = CLUSTER_DEDUP_TOP_N
+) -> list[ArticleRow]:
     """Keep at most one article per cluster in the top N positions."""
     if not rows:
         return rows
@@ -28,7 +30,9 @@ def apply_cluster_dedup(rows: list[ArticleRow], top_n: int = CLUSTER_DEDUP_TOP_N
     return result + deferred
 
 
-def apply_topic_diversity(rows: list[ArticleRow], limit: int | None = None) -> list[ArticleRow]:
+def apply_topic_diversity(
+    rows: list[ArticleRow], limit: int | None = None
+) -> list[ArticleRow]:
     """Round-robin across categories to avoid topic clumping."""
     if len(rows) < 3:
         return rows

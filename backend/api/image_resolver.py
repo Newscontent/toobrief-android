@@ -172,7 +172,13 @@ def _json_ld_image_urls(html_text: str, page_url: str) -> list[str]:
             item_type = str(item.get("@type") or "").lower()
             if item_type and not any(
                 token in item_type
-                for token in ("article", "newsarticle", "blogposting", "webpage", "imageobject")
+                for token in (
+                    "article",
+                    "newsarticle",
+                    "blogposting",
+                    "webpage",
+                    "imageobject",
+                )
             ):
                 continue
             for key in ("image", "thumbnailUrl", "contentUrl"):
@@ -216,7 +222,9 @@ def _article_body_image_urls(html_text: str, page_url: str) -> list[str]:
     return urls
 
 
-def _extract_video(html_text: str, page_url: str) -> tuple[Optional[str], Optional[str]]:
+def _extract_video(
+    html_text: str, page_url: str
+) -> tuple[Optional[str], Optional[str]]:
     for pattern in (OG_VIDEO_RE,):
         match = pattern.search(html_text)
         if match:

@@ -57,6 +57,7 @@ data class BackendArticleDto(
     val whyItMatters: String? = null,
     val mediaType: String = "image",
     val videoUrl: String? = null,
+    val hostedVideoUrl: String? = null,
     val videoMimeType: String? = null,
     val videoDurationMs: Int? = null,
     val posterUrl: String? = null,

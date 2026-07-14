@@ -51,6 +51,7 @@ class DataStoreUserPreferencesRepository(
                 language = preferences[PreferenceKeys.language].toEnumOrDefault(AppLanguage.English),
                 themeMode = preferences[PreferenceKeys.themeMode].toEnumOrDefault(AppThemeMode.System),
                 textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
+                videoWifiOnly = preferences[PreferenceKeys.videoWifiOnly] ?: false,
                 hasCompletedOnboarding = preferences[PreferenceKeys.hasCompletedOnboarding] ?: false,
                 region = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.Global),
                 notificationsEnabled = preferences[PreferenceKeys.notificationsEnabled] ?: true,
@@ -99,6 +100,12 @@ class DataStoreUserPreferencesRepository(
     override suspend fun setTextSize(textSize: TextSizePreference) {
         dataStore.edit { preferences ->
             preferences[PreferenceKeys.textSize] = textSize.name
+        }
+    }
+
+    override suspend fun setVideoWifiOnly(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.videoWifiOnly] = enabled
         }
     }
 
@@ -162,6 +169,7 @@ private object PreferenceKeys {
     val language = stringPreferencesKey("language")
     val themeMode = stringPreferencesKey("theme_mode")
     val textSize = stringPreferencesKey("text_size")
+    val videoWifiOnly = booleanPreferencesKey("video_wifi_only")
     val hasCompletedOnboarding = booleanPreferencesKey("has_completed_onboarding")
     val region = stringPreferencesKey("region")
     val notificationsEnabled = booleanPreferencesKey("notifications_enabled")

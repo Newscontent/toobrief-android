@@ -3,25 +3,31 @@
 import time
 
 from models import ArticleRow
-from ranking_service import compute_importance_score, compute_rank_score, sort_articles_for_feed
+from ranking_service import (
+    compute_importance_score,
+    compute_rank_score,
+    sort_articles_for_feed,
+)
 
 
 def _article(**kwargs) -> ArticleRow:
-  row = ArticleRow(
-      id=kwargs.get("id", "a1"),
-      headline=kwargs.get("headline", "Test headline"),
-      summary=kwargs.get("summary", "Summary text here"),
-      original_url=kwargs.get("original_url", "https://example.com/a"),
-      publisher_id="pub",
-      publisher_name="Publisher",
-      publisher_home_url="https://example.com",
-      published_at_epoch_millis=kwargs.get("published_at_epoch_millis", int(time.time() * 1000)),
-      category=kwargs.get("category", "Technology"),
-      reading_time_minutes=2,
-  )
-  row.rank_score = kwargs.get("rank_score", 0.0)
-  row.cluster_id = kwargs.get("cluster_id")
-  return row
+    row = ArticleRow(
+        id=kwargs.get("id", "a1"),
+        headline=kwargs.get("headline", "Test headline"),
+        summary=kwargs.get("summary", "Summary text here"),
+        original_url=kwargs.get("original_url", "https://example.com/a"),
+        publisher_id="pub",
+        publisher_name="Publisher",
+        publisher_home_url="https://example.com",
+        published_at_epoch_millis=kwargs.get(
+            "published_at_epoch_millis", int(time.time() * 1000)
+        ),
+        category=kwargs.get("category", "Technology"),
+        reading_time_minutes=2,
+    )
+    row.rank_score = kwargs.get("rank_score", 0.0)
+    row.cluster_id = kwargs.get("cluster_id")
+    return row
 
 
 def test_freshness_higher_for_newer_articles():

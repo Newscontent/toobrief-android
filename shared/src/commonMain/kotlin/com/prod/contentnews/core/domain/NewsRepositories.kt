@@ -36,6 +36,7 @@ interface UserPreferencesRepository {
     suspend fun setLanguage(language: AppLanguage)
     suspend fun setThemeMode(themeMode: AppThemeMode)
     suspend fun setTextSize(textSize: TextSizePreference)
+    suspend fun setVideoWifiOnly(enabled: Boolean)
     suspend fun setOnboardingCompleted(completed: Boolean = true)
     suspend fun setRegion(region: NewsRegion)
     suspend fun setNotificationsEnabled(enabled: Boolean)

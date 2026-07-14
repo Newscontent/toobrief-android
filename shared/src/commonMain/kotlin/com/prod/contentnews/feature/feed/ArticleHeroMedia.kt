@@ -11,6 +11,7 @@ expect fun ArticleHeroMedia(
     imageModel: String?,
     apiBaseUrl: String,
     isActive: Boolean,
+    videoAutoplayEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 )
 

@@ -48,7 +48,7 @@ jobs:
       - name: Install dependencies
         run: |
           cd backend/api
-          pip install fastapi uvicorn[standard] sqlalchemy psycopg2-binary pytest ruff pydantic
+          pip install -r requirements.txt pytest ruff
 
       - name: Ruff lint (fast Python linter)
         run: ruff check backend/
@@ -62,14 +62,15 @@ jobs:
           python -c "
           import sys
           sys.path.insert(0, 'api')
-          from models import Base, Article, Publisher, Category
+          from models import Base, ArticleRow
           print(f'Models OK — tables: {len(Base.metadata.tables)}')
           "
 
       - name: Run backend tests
         env:
           DATABASE_URL: postgresql://news:news@localhost:5432/trusted_news
+          PYTHONPATH: api
         run: |
           cd backend
-          python -m pytest api/ -v --tb=short -p no:warnings || echo "No tests found, skipping"
-        continue-on-error: true
+          python -m pytest api/ -v --tb=short -p no:warnings
+        # Fail the job when tests fail (soft-launch gate)
