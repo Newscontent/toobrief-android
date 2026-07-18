@@ -33,6 +33,10 @@ def detect_content_language(text: str, fallback: str = "en") -> str:
         return "hi" if fallback == "en" else fallback
     spanish_hits = len(_SPANISH_HINT_RE.findall(sample))
     latin_words = re.findall(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}", sample)
-    if latin_words and spanish_hits >= 3 and spanish_hits >= max(2, len(latin_words) // 4):
+    if (
+        latin_words
+        and spanish_hits >= 3
+        and spanish_hits >= max(2, len(latin_words) // 4)
+    ):
         return "es"
     return fallback

@@ -6,7 +6,6 @@ import logging
 import os
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
@@ -98,7 +97,9 @@ def ensure_hosted_video(
 
     cache_file = VIDEO_CACHE_DIR / f"{article.id}.mp4"
     if cache_file.exists() and cache_file.stat().st_size > 0:
-        hosted = article_video_public_url(article.id) if public_api_configured() else None
+        hosted = (
+            article_video_public_url(article.id) if public_api_configured() else None
+        )
         if hosted:
             article.hosted_video_url = hosted
             session.commit()

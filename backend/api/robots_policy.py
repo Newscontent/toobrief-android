@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import re
 import time
-from functools import lru_cache
 from typing import Optional
 from urllib.parse import urlparse
 from urllib.robotparser import RobotFileParser

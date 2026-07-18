@@ -41,7 +41,9 @@ def public_object_url(key: str) -> str:
     return key
 
 
-def upload_file(local_path: Path, key: str, content_type: str = "video/mp4") -> Optional[str]:
+def upload_file(
+    local_path: Path, key: str, content_type: str = "video/mp4"
+) -> Optional[str]:
     if not storage_enabled():
         return None
     try:

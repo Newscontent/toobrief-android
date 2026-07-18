@@ -10,7 +10,11 @@ from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
 from ingest_status import load_ingest_status
-from media_config import PUBLIC_API_BASE_URL, article_image_public_url, public_api_configured
+from media_config import (
+    PUBLIC_API_BASE_URL,
+    article_image_public_url,
+    public_api_configured,
+)
 from models import ApiUsageRow, ArticleRow, RawArticleRow, SourceRow
 from notification_service import FCM_ENABLED
 
@@ -97,7 +101,9 @@ def get_ops_health(session: Session) -> dict[str, Any]:
         },
     }
 
-    statuses = [item.get("status") for item in checks.values() if isinstance(item, dict)]
+    statuses = [
+        item.get("status") for item in checks.values() if isinstance(item, dict)
+    ]
     if any(s == "down" for s in statuses):
         overall = "down"
     elif any(s in {"degraded", "disabled", "unknown"} for s in statuses):
@@ -166,7 +172,9 @@ def get_providers_status(session: Session) -> dict[str, Any]:
             item["autoDisabled"] = True
         if source.last_success_at_epoch_millis:
             prev = item["lastSuccessEpochMillis"] or 0
-            item["lastSuccessEpochMillis"] = max(prev, source.last_success_at_epoch_millis)
+            item["lastSuccessEpochMillis"] = max(
+                prev, source.last_success_at_epoch_millis
+            )
         if source.last_error_at_epoch_millis:
             prev = item["lastFailureEpochMillis"] or 0
             if source.last_error_at_epoch_millis >= prev:
@@ -234,9 +242,7 @@ def list_provider_failures(
     query = session.query(ApiUsageRow).filter(ApiUsageRow.success.is_(False))
     if provider.strip():
         query = query.filter(ApiUsageRow.provider == provider.strip().lower())
-    rows = (
-        query.order_by(desc(ApiUsageRow.recorded_at_epoch_millis)).limit(limit).all()
-    )
+    rows = query.order_by(desc(ApiUsageRow.recorded_at_epoch_millis)).limit(limit).all()
     return {
         "failures": [
             {
