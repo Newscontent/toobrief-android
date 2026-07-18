@@ -39,13 +39,13 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
-            implementation(libs.androidx.datastore.preferences)
-            implementation(libs.androidx.room.ktx)
-            implementation(libs.androidx.room.runtime)
-            implementation(libs.compose.uiToolingPreview)
-            implementation(libs.ktor.client.android)
-            implementation(libs.firebase.auth)
-            implementation(platform(libs.firebase.bom))
+                implementation(libs.androidx.datastore.preferences)
+                implementation(libs.androidx.room.ktx)
+                implementation(libs.androidx.room.runtime)
+                implementation(libs.compose.uiToolingPreview)
+                implementation(libs.ktor.client.android)
+                implementation(libs.firebase.auth)
+                // Pin versions — platform()/BOM is not available inside KMP sourceSet deps.
             implementation(libs.firebase.messaging)
             implementation(libs.google.signin)
             implementation(libs.kotlinx.coroutines.play.services)

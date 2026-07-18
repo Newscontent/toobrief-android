@@ -6,6 +6,7 @@ import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
+import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.network.NewsAnalytics
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import kotlinx.coroutines.Job
@@ -45,7 +46,7 @@ class FeedViewModel(
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage = _refreshMessage.asStateFlow()
 
-    private val _selectedTopic = MutableStateFlow("My Feed")
+    private val _selectedTopic = MutableStateFlow(FeedHub.ALL_LABEL)
     val selectedTopic = _selectedTopic.asStateFlow()
 
     private val _activeVideoArticleId = MutableStateFlow<String?>(null)
@@ -86,7 +87,8 @@ class FeedViewModel(
     fun refreshIfStale(maxAgeMillis: Long = STALE_FEED_MILLIS) {
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         if (now - lastRefreshEpochMillis >= maxAgeMillis) {
-            refresh()
+            // Background / resume sync — do not yank the reader back to page 0.
+            refresh(scrollToTop = false)
         }
     }
 
@@ -94,7 +96,7 @@ class FeedViewModel(
         _refreshMessage.value = null
     }
 
-    fun refresh() {
+    fun refresh(scrollToTop: Boolean = true) {
         viewModelScope.launch {
             val showInitialLoader = allArticles.value.isEmpty()
             if (showInitialLoader) {
@@ -115,13 +117,19 @@ class FeedViewModel(
             when {
                 refreshResult.isSuccess -> {
                     val result = refreshResult.getOrThrow()
-                    if (result.newArticleCount > 0) {
-                        val label = if (result.newArticleCount == 1) "story" else "stories"
-                        _refreshMessage.value = "${result.newArticleCount} new $label added"
+                    if (scrollToTop) {
+                        _refreshMessage.value = when {
+                            result.newArticleCount > 0 -> {
+                                val label = if (result.newArticleCount == 1) "story" else "stories"
+                                "${result.newArticleCount} new $label added"
+                            }
+                            result.totalSynced > 0 -> "Feed updated — showing latest stories"
+                            else -> "You're up to date — pulled the latest feed"
+                        }
+                        _scrollToTopSignal.value += 1
                     }
-                    _scrollToTopSignal.value += 1
                 }
-                hasCachedArticles -> {
+                hasCachedArticles && scrollToTop -> {
                     _refreshMessage.value = when {
                         failureDetail.contains("401", ignoreCase = true) ||
                             failureDetail.contains("API key", ignoreCase = true) -> failureDetail

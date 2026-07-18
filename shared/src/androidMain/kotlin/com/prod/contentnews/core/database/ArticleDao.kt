@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY feedRank ASC, publishedAtEpochMillis DESC, id DESC LIMIT 500")
+    @Query("SELECT * FROM articles ORDER BY publishedAtEpochMillis DESC, feedRank ASC, id DESC LIMIT 500")
     fun feedArticles(): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE isSaved = 1 ORDER BY publishedAtEpochMillis DESC, id DESC")

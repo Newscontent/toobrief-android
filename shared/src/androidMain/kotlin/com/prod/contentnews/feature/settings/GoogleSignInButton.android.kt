@@ -117,9 +117,23 @@ actual fun GoogleSignInButton(
 
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
     val webClientId = if (resId != 0) context.getString(resId).trim().takeIf { it.isNotBlank() } else null
-    val setupHint =
+    val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    val setupHint = if (isDebuggable) {
         "Set up Google Sign-In: add androidApp/google-services.json from Firebase Console " +
             "(enable Authentication → Google), or add GOOGLE_WEB_CLIENT_ID and FIREBASE_* keys to local.properties."
+    } else {
+        "Sign-in is temporarily unavailable. Please try again after the next app update."
+    }
+
+    if (webClientId.isNullOrBlank() && !isDebuggable) {
+        Text(
+            text = "Sign-in coming soon — you can keep reading without an account.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        )
+        return
+    }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),

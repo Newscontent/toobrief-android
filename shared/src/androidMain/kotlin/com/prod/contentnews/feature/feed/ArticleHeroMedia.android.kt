@@ -7,7 +7,8 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.request.ImageRequest
 import coil3.size.Size
 import com.prod.contentnews.core.model.Article
-import com.prod.contentnews.util.heroImageCandidates
+import com.prod.contentnews.util.LocalCategoryImagePool
+import com.prod.contentnews.util.heroImageCandidatesWithRelated
 import com.prod.contentnews.util.isYouTubeVideoUrl
 import com.prod.contentnews.util.playbackVideoUrl
 import com.prod.contentnews.util.rememberHeroImageWidthPx
@@ -24,7 +25,12 @@ actual fun ArticleHeroMedia(
     val context = LocalContext.current
     val imageLoader = coil3.SingletonImageLoader.get(context)
     val heroWidthPx = rememberHeroImageWidthPx()
-    val imageCandidates = article.heroImageCandidates(apiBaseUrl, heroWidthPx)
+    val categoryPool = LocalCategoryImagePool.current
+    val imageCandidates = article.heroImageCandidatesWithRelated(
+        apiBaseUrl = apiBaseUrl,
+        relatedByCategory = categoryPool,
+        widthPx = heroWidthPx,
+    )
 
     LaunchedEffect(isActive, imageCandidates) {
         if (!isActive) return@LaunchedEffect
@@ -40,7 +46,9 @@ actual fun ArticleHeroMedia(
 
     if (article.mediaType == "video" && !article.videoUrl.isNullOrBlank()) {
         val videoUrl = article.videoUrl!!
-        val poster = article.posterUrl ?: imageCandidates.firstOrNull()
+        val poster = article.posterUrl
+            ?: article.imageUrl
+            ?: imageCandidates.firstOrNull()
         if (videoUrl.isYouTubeVideoUrl()) {
             ArticleHeroVideo(
                 videoUrl = videoUrl,

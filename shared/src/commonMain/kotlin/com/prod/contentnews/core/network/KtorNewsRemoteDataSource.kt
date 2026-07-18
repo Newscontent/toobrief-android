@@ -9,6 +9,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 
@@ -37,6 +38,10 @@ class KtorNewsRemoteDataSource(
         return runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
                 applyFeedParams(preferences, deviceId, pageSize, cursor)
+                header(HttpHeaders.CacheControl, "no-cache, no-store")
+                header("Pragma", "no-cache")
+                // Bust intermediary caches so pull-to-refresh always hits latest server data.
+                parameter("_ts", kotlin.time.Clock.System.now().toEpochMilliseconds().toString())
             }
             when (response.status.value) {
                 401 -> error(

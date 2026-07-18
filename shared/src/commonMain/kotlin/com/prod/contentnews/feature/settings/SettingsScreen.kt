@@ -3,42 +3,47 @@ package com.prod.contentnews.feature.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.ui.draw.clip
-import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Switch
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,20 +52,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
+import com.prod.contentnews.core.auth.AuthRepository
+import com.prod.contentnews.core.auth.AuthResult
+import com.prod.contentnews.core.auth.AuthUser
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.ui.theme.BrandRed
+import com.prod.contentnews.ui.theme.FeedAccent
+import com.prod.contentnews.ui.theme.feedCanvasColor
+import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 
 @Composable
 fun SettingsRoute(
@@ -89,227 +103,154 @@ fun SettingsRoute(
     var publisherId by remember { mutableStateOf("") }
     var keyword by remember { mutableStateOf("") }
     val uriHandler = LocalUriHandler.current
+    val canvas = feedCanvasColor()
+    val cardSurface = feedCardSurfaceColor()
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+            .background(canvas)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            ProfileHero(
-                language = preferences.language.displayName,
-                theme = preferences.themeMode.name,
-                textSize = preferences.textSize.name,
-                modifier = Modifier.padding(top = 22.dp),
+            Text(
+                text = "Profile",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
             )
         }
+
         item {
-            if (authUser == null) {
-                SettingsPanel(
-                    icon = Icons.Filled.Person,
-                    title = "Account sync",
-                    subtitle = "Sign in with Google to sync settings and priorities.",
-                ) {
-                    GoogleSignInButton(
-                        authRepository = viewModel.authRepository,
-                        onResult = { result ->
-                            authError = if (result.isSuccess) null else result.errorMessage
-                        },
-                    )
-                    authError?.let { error ->
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            } else {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val photoUrl = authUser?.photoUrl
-                        if (!photoUrl.isNullOrEmpty()) {
-                            AsyncImage(
-                                model = photoUrl,
-                                contentDescription = "Profile photo",
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(28.dp)),
-                            )
-                        } else {
-                            Surface(
-                                modifier = Modifier.size(56.dp),
-                                shape = RoundedCornerShape(28.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    val initial = authUser?.displayName?.firstOrNull()?.uppercaseChar() ?: 'U'
-                                    Text(
-                                        text = initial.toString(),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = authUser?.displayName ?: "Signed-in user",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                            Text(
-                                text = authUser?.email.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = { viewModel.signOut() },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text("Sign out", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
+            AccountHeader(
+                authUser = authUser,
+                authError = authError,
+                authRepository = viewModel.authRepository,
+                onAuthResult = { result ->
+                    authError = if (result.isSuccess) null else result.errorMessage
+                },
+                onSignOut = viewModel::signOut,
+                cardSurface = cardSurface,
+            )
         }
+
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                PreferenceSummaryCard(
+            ProfileSection(title = "Preferences", cardSurface = cardSurface) {
+                ProfileNavRow(
+                    icon = Icons.Filled.Notifications,
+                    title = "Notifications",
+                    subtitle = if (preferences.notificationsEnabled) "On" else "Off",
+                    onClick = { showNotificationSettings = true },
+                    showDivider = true,
+                )
+                ProfileBlock(
+                    icon = Icons.Filled.Public,
+                    title = "Region",
+                    subtitle = preferences.region.displayName,
+                    showDivider = true,
+                ) {
+                    OptionPills(
+                        values = NewsRegion.entries.toList(),
+                        selected = preferences.region,
+                        label = { it.displayName },
+                        onSelected = viewModel::setRegion,
+                    )
+                }
+                ProfileBlock(
                     icon = Icons.Filled.Language,
                     title = "Language",
-                    value = preferences.language.displayName,
-                    modifier = Modifier.weight(1f),
-                )
-                PreferenceSummaryCard(
-                    icon = Icons.Filled.Palette,
-                    title = "Reading style",
-                    value = "${preferences.themeMode.name} / ${preferences.textSize.name}",
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        item {
-            SettingsPanel(
-                icon = Icons.Filled.Notifications,
-                title = "Notification",
-                subtitle = if (preferences.notificationsEnabled) "On" else "Off",
-            ) {
-                FilledTonalButton(onClick = { showNotificationSettings = true }) {
-                    Text("Manage notification preferences")
-                }
-            }
-        }
-        item {
-            SettingsPanel(
-                icon = Icons.Filled.Language,
-                title = "Region",
-                subtitle = "Headlines for ${preferences.region.displayName}",
-            ) {
-                OptionPills(
-                    values = NewsRegion.entries.toList(),
-                    selected = preferences.region,
-                    label = { region -> region.displayName },
-                    onSelected = viewModel::setRegion,
-                )
-            }
-        }
-        item {
-            SettingsPanel(
-                icon = Icons.Filled.Language,
-                title = "Choose language",
-                subtitle = "Personalize headlines and local utility coverage.",
-            ) {
-                OptionPills(
-                    values = AppLanguage.entries.toList(),
-                    selected = preferences.language,
-                    label = { language -> "${language.displayName} (${language.languageTag})" },
-                    onSelected = viewModel::setLanguage,
-                )
-            }
-        }
-        item {
-            SettingsPanel(
-                icon = Icons.Filled.PlayCircle,
-                title = "In-feed video",
-                subtitle = if (preferences.videoWifiOnly) {
-                    "Autoplay on Wi-Fi only"
-                } else {
-                    "Autoplay on Wi-Fi and mobile data"
-                },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    subtitle = preferences.language.displayName,
+                    showDivider = true,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    OptionPills(
+                        values = AppLanguage.entries.toList(),
+                        selected = preferences.language,
+                        label = { it.displayName },
+                        onSelected = viewModel::setLanguage,
+                    )
+                }
+                ProfileBlock(
+                    icon = Icons.Filled.PlayCircle,
+                    title = "Video autoplay",
+                    subtitle = if (preferences.videoWifiOnly) "Wi-Fi only" else "Wi-Fi & mobile data",
+                    showDivider = true,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = "Wi-Fi only autoplay",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Save mobile data by playing short video clips only on Wi-Fi.",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Wi-Fi only",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Switch(
+                            checked = preferences.videoWifiOnly,
+                            onCheckedChange = viewModel::setVideoWifiOnly,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = FeedAccent,
+                                checkedThumbColor = Color.White,
+                            ),
+                        )
                     }
-                    Switch(
-                        checked = preferences.videoWifiOnly,
-                        onCheckedChange = viewModel::setVideoWifiOnly,
+                }
+                ProfileBlock(
+                    icon = Icons.Filled.Palette,
+                    title = "Appearance",
+                    subtitle = "${preferences.themeMode.name} · ${preferences.textSize.name}",
+                    showDivider = false,
+                ) {
+                    Text(
+                        text = "Theme",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SegmentedControl(
+                        values = AppThemeMode.entries.toList(),
+                        selected = preferences.themeMode,
+                        label = { it.name },
+                        onSelected = viewModel::setThemeMode,
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Text size",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SegmentedControl(
+                        values = TextSizePreference.entries.toList(),
+                        selected = preferences.textSize,
+                        label = { it.name },
+                        onSelected = viewModel::setTextSize,
                     )
                 }
             }
         }
+
         item {
-            SettingsPanel(
-                icon = Icons.Filled.Tune,
-                title = "Appearance",
-                subtitle = "Tune the app for bright rooms, night reading, or tablet comfort.",
-            ) {
-                OptionPills(
-                    values = AppThemeMode.entries.toList(),
-                    selected = preferences.themeMode,
-                    label = { it.name },
-                    onSelected = viewModel::setThemeMode,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                OptionPills(
-                    values = TextSizePreference.entries.toList(),
-                    selected = preferences.textSize,
-                    label = { it.name },
-                    onSelected = viewModel::setTextSize,
-                )
-            }
+            Text(
+                text = "Topics",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+            )
+            Text(
+                text = "Boost or hide categories in your feed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp),
+            )
         }
-        item {
-            SectionTitle("Topics you control")
-        }
-        items(viewModel.localPriorityCategories, key = { category -> category.name }) { category ->
+
+        items(viewModel.localPriorityCategories, key = { it.name }) { category ->
             TopicPreferenceRow(
                 category = category,
                 preferences = preferences,
+                cardSurface = cardSurface,
                 onInterested = { interested ->
                     viewModel.setFavoriteTopic(category.displayName, interested)
                     if (interested) viewModel.setCategoryHidden(category, false)
@@ -320,140 +261,362 @@ fun SettingsRoute(
                 },
             )
         }
+
         item {
-            SettingsPanel(
-                icon = Icons.Filled.Security,
-                title = "Advanced controls",
-                subtitle = "Block exact publisher IDs or keywords when you need tighter control.",
-            ) {
-                BlockInput(
-                    value = publisherId,
-                    onValueChange = { publisherId = it },
-                    label = "Publisher ID",
-                    onAdd = {
-                        viewModel.blockPublisher(publisherId)
-                        publisherId = ""
-                    },
-                )
-                ChipList(values = preferences.blockedPublisherIds, onRemove = viewModel::unblockPublisher)
-                Spacer(modifier = Modifier.height(12.dp))
-                BlockInput(
-                    value = keyword,
-                    onValueChange = { keyword = it },
-                    label = "Keyword",
-                    onAdd = {
-                        viewModel.blockKeyword(keyword)
-                        keyword = ""
-                    },
-                )
-                ChipList(values = preferences.blockedKeywords, onRemove = viewModel::unblockKeyword)
+            ProfileSection(title = "Controls", cardSurface = cardSurface) {
+                ProfileBlock(
+                    icon = Icons.Filled.Tune,
+                    title = "Block publishers & keywords",
+                    subtitle = "Hide exact matches from your feed",
+                    showDivider = false,
+                ) {
+                    BlockInput(
+                        value = publisherId,
+                        onValueChange = { publisherId = it },
+                        label = "Publisher ID",
+                        onAdd = {
+                            viewModel.blockPublisher(publisherId)
+                            publisherId = ""
+                        },
+                    )
+                    ChipList(values = preferences.blockedPublisherIds, onRemove = viewModel::unblockPublisher)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BlockInput(
+                        value = keyword,
+                        onValueChange = { keyword = it },
+                        label = "Keyword",
+                        onAdd = {
+                            viewModel.blockKeyword(keyword)
+                            keyword = ""
+                        },
+                    )
+                    ChipList(values = preferences.blockedKeywords, onRemove = viewModel::unblockKeyword)
+                }
             }
         }
-        item {
-            SupportPanel(
-                onFeedback = { uriHandler.openUri("mailto:support@eyenewz.com?subject=EyeNewz%20feedback") },
-                onShare = { uriHandler.openUri("https://eyenewz.com") },
-                onPrivacy = { uriHandler.openUri(LegalUrls.PRIVACY_POLICY) },
-                onTerms = { uriHandler.openUri(LegalUrls.TERMS_OF_SERVICE) },
-                onTakedown = { uriHandler.openUri(LegalUrls.CONTENT_TAKEDOWN) },
-            )
-        }
-        item {
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-    }
-}
 
-@Composable
-private fun ProfileHero(
-    language: String,
-    theme: String,
-    textSize: String,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(30.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-    ) {
-        Column(
-            modifier = Modifier
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(Color(0xFF4C1D95), Color(0xFF1E3A8A), Color(0xFF0F766E)),
-                    ),
+        item {
+            ProfileSection(title = "Support", cardSurface = cardSurface) {
+                ProfileNavRow(
+                    icon = Icons.Outlined.MailOutline,
+                    title = "Send feedback",
+                    subtitle = "support@eyenewz.com",
+                    onClick = { uriHandler.openUri("mailto:support@eyenewz.com?subject=EyeNewz%20feedback") },
+                    showDivider = true,
                 )
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                text = "Profile",
-                style = MaterialTheme.typography.displaySmall,
-                color = Color.White,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            Text(
-                text = "Your reading setup, saved preferences, and source controls in one clean place.",
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White.copy(alpha = 0.86f),
-            )
-            Text(
-                text = "$language / $theme / $textSize text",
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.72f),
-            )
+                ProfileNavRow(
+                    icon = Icons.Filled.Share,
+                    title = "Share EyeNewz",
+                    subtitle = "Invite a friend",
+                    onClick = {
+                        com.prod.contentnews.platform.shareText(
+                            title = "EyeNewz",
+                            text = "Stay informed with EyeNewz — concise tech & AI news.\nhttps://eyenewz.com",
+                        )
+                    },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Security,
+                    title = "Privacy policy",
+                    onClick = { uriHandler.openUri(LegalUrls.PRIVACY_POLICY) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Security,
+                    title = "Terms of service",
+                    onClick = { uriHandler.openUri(LegalUrls.TERMS_OF_SERVICE) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Security,
+                    title = "Report content",
+                    subtitle = "Request a takedown",
+                    onClick = { uriHandler.openUri(LegalUrls.CONTENT_TAKEDOWN) },
+                    showDivider = false,
+                )
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(28.dp))
         }
     }
 }
 
 @Composable
-private fun PreferenceSummaryCard(
+private fun AccountHeader(
+    authUser: AuthUser?,
+    authError: String?,
+    authRepository: AuthRepository,
+    onAuthResult: (AuthResult) -> Unit,
+    onSignOut: () -> Unit,
+    cardSurface: Color,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = cardSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        if (authUser == null) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Guest",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Sign in to sync settings across devices.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                GoogleSignInButton(
+                    authRepository = authRepository,
+                    onResult = onAuthResult,
+                )
+                authError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val photoUrl = authUser.photoUrl
+                if (!photoUrl.isNullOrEmpty()) {
+                    AsyncImage(
+                        model = photoUrl,
+                        contentDescription = "Profile photo",
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(BrandRed.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = (authUser.displayName?.firstOrNull() ?: 'U').uppercaseChar().toString(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = BrandRed,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = authUser.displayName ?: "Signed in",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = authUser.email.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(onClick = onSignOut) {
+                    Text("Sign out", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileSection(
+    title: String,
+    cardSurface: Color,
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = cardSurface,
+        ) {
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileNavRow(
     icon: ImageVector,
     title: String,
-    value: String,
-    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onClick: () -> Unit,
+    showDivider: Boolean,
 ) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = FeedAccent,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 52.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
         }
     }
 }
 
 @Composable
-private fun SettingsPanel(
+private fun ProfileBlock(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    showDivider: Boolean,
     content: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+    Column {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Column {
-                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = FeedAccent,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+        }
+        Column(
+            modifier = Modifier.padding(start = 52.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
+        ) {
             content()
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 52.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun <T> SegmentedControl(
+    values: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelected: (T) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        values.forEach { value ->
+            val isSelected = value == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isSelected) FeedAccent else Color.Transparent)
+                    .clickable { onSelected(value) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label(value),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -467,22 +630,27 @@ private fun <T> OptionPills(
     onSelected: (T) -> Unit,
 ) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         values.forEach { value ->
             val isSelected = value == selected
             Surface(
                 modifier = Modifier.clickable { onSelected(value) },
-                shape = RoundedCornerShape(999.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSelected) FeedAccent else MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Text(
                     text = label(value),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) {
+                        Color.White
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
                 )
             }
         }
@@ -490,56 +658,68 @@ private fun <T> OptionPills(
 }
 
 @Composable
-private fun SectionTitle(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.ExtraBold,
-    )
-}
-
-@Composable
 private fun TopicPreferenceRow(
     category: NewsCategory,
     preferences: UserNewsPreferences,
+    cardSurface: Color,
     onInterested: (Boolean) -> Unit,
     onHidden: (Boolean) -> Unit,
 ) {
     val interested = category.displayName in preferences.favoriteTopics
     val hidden = category in preferences.hiddenCategories
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                hidden -> MaterialTheme.colorScheme.errorContainer
-                interested -> MaterialTheme.colorScheme.primaryContainer
-                else -> MaterialTheme.colorScheme.surface
-            },
-        ),
+        shape = RoundedCornerShape(14.dp),
+        color = cardSurface,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(category.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = category.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
                 Text(
                     text = when {
-                        interested -> "Boosted in your feed"
-                        hidden -> "Hidden from your feed"
-                        else -> "Neutral priority"
+                        interested -> "Boosted"
+                        hidden -> "Hidden"
+                        else -> "Default"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        interested -> FeedAccent
+                        hidden -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
-            FilledTonalButton(onClick = { onInterested(!interested) }) {
-                Text(if (interested) "Liked" else "Like")
+            Surface(
+                modifier = Modifier.clickable { onInterested(!interested) },
+                shape = RoundedCornerShape(8.dp),
+                color = if (interested) FeedAccent else MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Text(
+                    text = if (interested) "Liked" else "Like",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (interested) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
+                )
             }
-            Button(onClick = { onHidden(!hidden) }) {
-                Text(if (hidden) "Show" else "Hide")
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = { onHidden(!hidden) },
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(34.dp),
+            ) {
+                Text(
+                    text = if (hidden) "Show" else "Hide",
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
     }
@@ -552,15 +732,24 @@ private fun BlockInput(
     label: String,
     onAdd: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             label = { Text(label) },
             singleLine = true,
             modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(12.dp),
         )
-        Button(onClick = onAdd, enabled = value.isNotBlank()) {
+        Button(
+            onClick = onAdd,
+            enabled = value.isNotBlank(),
+            colors = ButtonDefaults.buttonColors(containerColor = FeedAccent),
+            shape = RoundedCornerShape(12.dp),
+        ) {
             Text("Add")
         }
     }
@@ -572,6 +761,8 @@ private fun ChipList(
     values: Set<String>,
     onRemove: (String) -> Unit,
 ) {
+    if (values.isEmpty()) return
+    Spacer(modifier = Modifier.height(8.dp))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -579,49 +770,14 @@ private fun ChipList(
         values.sorted().forEach { value ->
             Surface(
                 modifier = Modifier.clickable { onRemove(value) },
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Text(
-                    text = "$value  x",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    text = "$value  ×",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.labelMedium,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SupportPanel(
-    onFeedback: () -> Unit,
-    onShare: () -> Unit,
-    onPrivacy: () -> Unit,
-    onTerms: () -> Unit,
-    onTakedown: () -> Unit,
-) {
-    SettingsPanel(
-        icon = Icons.Filled.Security,
-        title = "Support and legal",
-        subtitle = "Feedback, sharing, privacy, and content reports.",
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = onFeedback, modifier = Modifier.weight(1f)) {
-                Text("Feedback")
-            }
-            Button(onClick = onShare, modifier = Modifier.weight(1f)) {
-                Text("Share app")
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onPrivacy, modifier = Modifier.weight(1f)) {
-                Text("Privacy")
-            }
-            Button(onClick = onTerms, modifier = Modifier.weight(1f)) {
-                Text("Terms")
-            }
-            Button(onClick = onTakedown, modifier = Modifier.weight(1f)) {
-                Text("Report")
             }
         }
     }

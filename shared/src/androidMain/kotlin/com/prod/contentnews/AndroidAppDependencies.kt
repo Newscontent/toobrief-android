@@ -39,6 +39,7 @@ object AndroidDependencyGraph {
         apiKey: String = "",
     ): AppDependencies {
         val appContext = context.applicationContext
+        com.prod.contentnews.platform.AndroidAppContext.application = appContext
         return dependencies ?: synchronized(this) {
             dependencies ?: buildDependencies(appContext, apiBaseUrl, useFakeRemote, apiKey).also {
                 dependencies = it

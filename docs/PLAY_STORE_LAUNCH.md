@@ -65,6 +65,18 @@ Upload to eyenewz.com:
 3. Build: `.\gradlew.bat :androidApp:bundleRelease`
 4. Output: `androidApp\build\outputs\bundle\release\androidApp-release.aab`
 
+### Google Sign-In (Firebase) — required for Profile “Sign in with Google”
+
+1. Firebase Console → Authentication → Sign-in method → enable **Google**
+2. Project settings → Your Android app (`com.prod.contentnews`) → add:
+   - Debug keystore SHA-1
+   - Play Console **App signing** SHA-1 (and upload key SHA-1 if different)
+3. Download fresh `google-services.json` into `androidApp/google-services.json`  
+   (must include a Web client with `"client_type": 3` so `default_web_client_id` is generated)
+4. Rebuild the app after placing the file
+
+Until that is configured, release builds hide the long developer error and show “Sign-in coming soon”.
+
 ---
 
 ## PART D — Play Console

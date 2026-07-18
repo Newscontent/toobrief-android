@@ -1,26 +1,39 @@
 package com.prod.contentnews.feature.feed
 
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -113,6 +126,7 @@ private fun InlineHeroVideo(
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun YouTubeHeroVideo(
     videoUrl: String,
@@ -120,35 +134,84 @@ private fun YouTubeHeroVideo(
     contentDescription: String,
     modifier: Modifier,
 ) {
+    val context = LocalContext.current
     val videoId = remember(videoUrl) {
         Regex("(?:v=|youtu\\.be/|embed/|shorts/)([A-Za-z0-9_-]{6,})")
             .find(videoUrl)
             ?.groupValues
             ?.getOrNull(1)
     }
-    val embedUrl = videoId?.let { id -> "https://www.youtube.com/embed/$id?autoplay=0&controls=1&playsinline=1" }
+    var loadFailed by remember(videoId) { mutableStateOf(false) }
 
-    if (embedUrl == null) {
+    if (videoId == null || loadFailed) {
         VideoThumbnailFallback(
             thumbnailUrl = thumbnailUrl,
             contentDescription = contentDescription,
-            modifier = modifier,
+            modifier = modifier.clickable {
+                val watchUrl = videoId?.let { "https://www.youtube.com/watch?v=$it" } ?: videoUrl
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(watchUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            },
+            label = "Watch on YouTube",
         )
         return
     }
 
+    val html = remember(videoId) {
+        """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+          <style>
+            html, body { margin:0; padding:0; background:#000; height:100%; overflow:hidden; }
+            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+          </style>
+        </head>
+        <body>
+          <iframe
+            src="https://www.youtube.com/embed/$videoId?playsinline=1&rel=0&modestbranding=1"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen
+          ></iframe>
+        </body>
+        </html>
+        """.trimIndent()
+    }
+
     AndroidView(
-        factory = { context ->
-            WebView(context).apply {
+        factory = { viewContext ->
+            WebView(viewContext).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
                 webChromeClient = WebChromeClient()
-                webViewClient = WebViewClient()
-                loadUrl(embedUrl)
+                webViewClient = object : WebViewClient() {
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?,
+                    ) {
+                        if (request?.isForMainFrame == true) {
+                            loadFailed = true
+                        }
+                    }
+                }
+                loadDataWithBaseURL(
+                    "https://eyenewz.com/",
+                    html,
+                    "text/html",
+                    "UTF-8",
+                    null,
+                )
             }
         },
         modifier = modifier,
@@ -160,6 +223,7 @@ private fun VideoThumbnailFallback(
     thumbnailUrl: String?,
     contentDescription: String,
     modifier: Modifier,
+    label: String = "Video",
 ) {
     val imageRequest = rememberHeroImageRequest(thumbnailUrl)
     Box(
@@ -174,11 +238,19 @@ private fun VideoThumbnailFallback(
                 contentScale = ContentScale.Crop,
             )
         }
-        Icon(
-            imageVector = Icons.Filled.PlayCircle,
-            contentDescription = "Video",
-            tint = Color.White,
-            modifier = Modifier.size(64.dp),
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Filled.PlayCircle,
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(64.dp),
+            )
+            Text(
+                text = label,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
     }
 }
