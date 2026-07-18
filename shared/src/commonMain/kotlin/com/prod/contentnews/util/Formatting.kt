@@ -49,7 +49,12 @@ fun String.decodeHtmlEntities(): String {
     for ((entity, replacement) in namedHtmlEntities) {
         decoded = decoded.replace(entity, replacement, ignoreCase = true)
     }
+    // Normalize typographic quotes/apostrophes to ASCII for stable UI/tests.
     return decoded
+        .replace('\u2018', '\'')
+        .replace('\u2019', '\'')
+        .replace('\u201C', '"')
+        .replace('\u201D', '"')
 }
 
 fun String.sanitizeNewsText(): String =

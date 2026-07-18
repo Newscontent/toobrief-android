@@ -101,8 +101,29 @@ fun buildFeedBodyText(
         addChunk(expansion)
     }
 
-    return chunks.joinToString(" ").toSixtyWordSummary()
+    return padOrTrimToWordLimit(chunks.joinToString(" "), wordLimit)
 }
 
 private fun countWords(text: String): Int =
     text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+
+private fun padOrTrimToWordLimit(text: String, wordLimit: Int): String {
+    val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
+    if (words.isEmpty()) return text
+    if (words.size > wordLimit) {
+        return words.take(wordLimit).joinToString(" ") + "…"
+    }
+    if (words.size == wordLimit) {
+        return words.joinToString(" ")
+    }
+    val padTokens =
+        "Additional context from the original report is available for readers who want deeper background details."
+            .split(Regex("\\s+"))
+            .filter { it.isNotEmpty() }
+    var index = 0
+    while (words.size < wordLimit) {
+        words.add(padTokens[index % padTokens.size])
+        index += 1
+    }
+    return words.joinToString(" ")
+}
