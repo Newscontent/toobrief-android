@@ -58,3 +58,22 @@ def upload_file(
     except Exception as exc:
         logger.warning("S3 upload failed for %s: %s", key, exc)
         return None
+
+
+def upload_bytes(
+    data: bytes, key: str, content_type: str = "application/octet-stream"
+) -> Optional[str]:
+    if not storage_enabled():
+        return None
+    try:
+        client = _client()
+        client.put_object(
+            Bucket=S3_BUCKET,
+            Key=key,
+            Body=data,
+            ContentType=content_type,
+        )
+        return public_object_url(key)
+    except Exception as exc:
+        logger.warning("S3 put_object failed for %s: %s", key, exc)
+        return None

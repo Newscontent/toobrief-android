@@ -152,6 +152,23 @@ class KtorNewsRemoteDataSource(
         }
     }
 
+    override suspend fun fetchActivePostcards(): List<com.prod.contentnews.core.model.SharePostcard> {
+        val normalizedBase = baseUrl.trimEnd('/')
+        if (normalizedBase.isBlank()) return emptyList()
+        return runCatching {
+            val response = httpClient.get("$normalizedBase/v1/postcards/active") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+            }
+            if (!response.status.isSuccess()) {
+                return emptyList()
+            }
+            response.body<ActivePostcardsResponseDto>().postcards
+                .map { it.asExternalModel(normalizedBase) }
+        }.getOrDefault(emptyList())
+    }
+
     private fun io.ktor.client.request.HttpRequestBuilder.applyFeedParams(
         preferences: UserNewsPreferences,
         deviceId: String,

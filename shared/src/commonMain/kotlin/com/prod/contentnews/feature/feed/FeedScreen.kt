@@ -62,19 +62,23 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.SingletonImageLoader
+import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.size.Size
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.FeedHub
+import com.prod.contentnews.core.model.FeedPage
+import com.prod.contentnews.core.model.SharePostcard
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
+import com.prod.contentnews.core.model.stableKey
 import com.prod.contentnews.feature.ritual.RitualDashboardScreen
 import com.prod.contentnews.feature.ritual.RitualGateScreen
 import com.prod.contentnews.feature.ritual.RitualOnboardingScreen
 import com.prod.contentnews.feature.ritual.ritualLast7DaySnapshot
 import com.prod.contentnews.feature.ritual.ritualTodayIso
-import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.ui.theme.FeedCardMuted
 import com.prod.contentnews.ui.theme.FeedTapBar
@@ -111,9 +115,11 @@ fun FeedRoute(
             preferencesRepository = dependencies.preferencesRepository,
             newsAnalytics = dependencies.newsAnalytics,
             authRepository = dependencies.authRepository,
+            remoteDataSource = dependencies.remoteDataSource,
         )
     }
     val articles by viewModel.feed.collectAsState()
+    val feedPages by viewModel.feedPages.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
@@ -210,6 +216,7 @@ fun FeedRoute(
                     },
                     scrollState = topicScrollState,
                     expandedLayout = expandedLayout,
+                    feedCanvas = feedCanvas,
                 )
 
                 if (selectedTopic != FeedHub.DailyRitual.displayName) {
@@ -292,49 +299,42 @@ fun FeedRoute(
                             "$n/$DAILY_RITUAL_GOAL"
                         }
                         val extraPages = if (viewModel.hasMoreFeed || isLoadingMore) 1 else 1
-                        val pagerState = rememberPagerState(pageCount = { articles.size + extraPages })
-                        val lastPage = articles.size
+                        val pagerState = rememberPagerState(pageCount = { feedPages.size + extraPages })
+                        val lastPage = feedPages.size
 
-                        LaunchedEffect(pagerState.settledPage, articles.size) {
-                            val article = articles.getOrNull(pagerState.settledPage)
-                            viewModel.onVisibleArticleChanged(article?.id)
+                        LaunchedEffect(pagerState.settledPage, feedPages.size) {
+                            val page = feedPages.getOrNull(pagerState.settledPage)
+                            viewModel.onVisiblePageChanged(page)
                             viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
                         }
 
-                        var readingArticleId by remember { mutableStateOf<String?>(null) }
-                        LaunchedEffect(pagerState.settledPage, articles) {
-                            articles.getOrNull(pagerState.settledPage)?.id?.let { id ->
-                                readingArticleId = id
+                        var readingPageKey by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(pagerState.settledPage, feedPages) {
+                            feedPages.getOrNull(pagerState.settledPage)?.stableKey()?.let { key ->
+                                readingPageKey = key
                             }
                         }
 
                         // Pull-to-refresh / topic change only — never on every Room emit.
                         LaunchedEffect(scrollToTopSignal) {
-                            if (scrollToTopSignal > 0 && articles.isNotEmpty()) {
-                                readingArticleId = articles.first().id
+                            if (scrollToTopSignal > 0 && feedPages.isNotEmpty()) {
+                                readingPageKey = feedPages.first().stableKey()
                                 pagerState.scrollToPage(0)
                             }
                         }
 
-                        // Keep the same story if background sync reorders the list.
-                        val articleIdsKey = remember(articles) { articles.joinToString(",") { it.id } }
-                        LaunchedEffect(articleIdsKey) {
-                            if (articles.isEmpty()) return@LaunchedEffect
+                        // Keep the same story/postcard if background sync reorders the list.
+                        val pageKeys = remember(feedPages) { feedPages.joinToString(",") { it.stableKey() } }
+                        LaunchedEffect(pageKeys) {
+                            if (feedPages.isEmpty()) return@LaunchedEffect
                             if (pagerState.currentPage > lastPage) {
                                 pagerState.scrollToPage(lastPage.coerceAtLeast(0))
                                 return@LaunchedEffect
                             }
-                            val targetId = readingArticleId ?: return@LaunchedEffect
-                            val newIndex = articles.indexOfFirst { it.id == targetId }
+                            val targetKey = readingPageKey ?: return@LaunchedEffect
+                            val newIndex = feedPages.indexOfFirst { it.stableKey() == targetKey }
                             if (newIndex >= 0 && newIndex != pagerState.currentPage) {
                                 pagerState.scrollToPage(newIndex)
-                            }
-                        }
-
-                        LaunchedEffect(pagerState.settledPage) {
-                            val page = pagerState.settledPage
-                            if (page > 0 && page % 8 == 7) {
-                                viewModel.recordAdImpression("feed_native_slot")
                             }
                         }
 
@@ -343,28 +343,39 @@ fun FeedRoute(
                         val categoryImagePool = remember(articles) { buildCategoryImagePool(articles) }
                         LaunchedEffect(
                             pagerState.settledPage,
-                            articles.size,
+                            feedPages.size,
                             dependencies.apiBaseUrl,
                             heroWidthPx,
                             categoryImagePool,
                         ) {
                             val imageLoader = SingletonImageLoader.get(platformContext)
                             val prefetchStart = pagerState.settledPage + 1
-                            val prefetchEnd = (pagerState.settledPage + 3).coerceAtMost(articles.lastIndex)
+                            val prefetchEnd = (pagerState.settledPage + 3).coerceAtMost(feedPages.lastIndex)
                             for (index in prefetchStart..prefetchEnd) {
-                                val article = articles.getOrNull(index) ?: continue
-                                val candidates = article.heroImageCandidatesWithRelated(
-                                    apiBaseUrl = dependencies.apiBaseUrl,
-                                    relatedByCategory = categoryImagePool,
-                                    widthPx = heroWidthPx,
-                                )
-                                candidates.take(2).forEach { model ->
-                                    imageLoader.enqueue(
-                                        ImageRequest.Builder(platformContext)
-                                            .data(model)
-                                            .size(Size(heroWidthPx, (heroWidthPx * 2) / 3))
-                                            .build(),
-                                    )
+                                when (val feedPage = feedPages.getOrNull(index) ?: continue) {
+                                    is FeedPage.Story -> {
+                                        val candidates = feedPage.article.heroImageCandidatesWithRelated(
+                                            apiBaseUrl = dependencies.apiBaseUrl,
+                                            relatedByCategory = categoryImagePool,
+                                            widthPx = heroWidthPx,
+                                        )
+                                        candidates.take(2).forEach { model ->
+                                            imageLoader.enqueue(
+                                                ImageRequest.Builder(platformContext)
+                                                    .data(model)
+                                                    .size(Size(heroWidthPx, (heroWidthPx * 2) / 3))
+                                                    .build(),
+                                            )
+                                        }
+                                    }
+                                    is FeedPage.Postcard -> {
+                                        imageLoader.enqueue(
+                                            ImageRequest.Builder(platformContext)
+                                                .data(feedPage.postcard.imageUrl)
+                                                .size(Size(heroWidthPx, (heroWidthPx * 16) / 9))
+                                                .build(),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -415,31 +426,52 @@ fun FeedRoute(
                                             }
                                         }
                                         else -> {
-                                            val article = articles.getOrNull(page) ?: articles.last()
-                                            InshortsArticleCard(
-                                                article = article,
-                                                imageModel = article.heroImageModel(dependencies.apiBaseUrl),
-                                                apiBaseUrl = dependencies.apiBaseUrl,
-                                                isActive = pagerState.settledPage == page,
-                                                videoAutoplayEnabled = videoAutoplayEnabled,
-                                                isLearned = article.id in preferences.learnedArticleIdsToday,
-                                                onOpen = { onOpenArticle(article.originalUrl) },
-                                                onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
-                                                onMarkLearned = { viewModel.markLearned(article.id) },
-                                                onShare = {
-                                                    viewModel.recordShare(article.id)
-                                                    com.prod.contentnews.platform.shareText(
-                                                        title = article.headline,
-                                                        text = "${article.headline}\n\n${article.feedBodyText()}\n\n${article.originalUrl}",
+                                            when (val feedPage = feedPages.getOrNull(page)) {
+                                                is FeedPage.Postcard -> {
+                                                    SharePostcardCard(
+                                                        postcard = feedPage.postcard,
+                                                        onShare = {
+                                                            viewModel.recordPostcardShare(feedPage.postcard.id)
+                                                            com.prod.contentnews.platform.shareText(
+                                                                title = feedPage.postcard.ctaLabel,
+                                                                text = "${feedPage.postcard.shareText}\n${feedPage.postcard.shareUrl}",
+                                                            )
+                                                        },
+                                                        feedCardSurface = feedCardSurface,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(horizontal = 4.dp, vertical = 4.dp),
                                                     )
-                                                },
-                                                expandedLayout = expandedLayout,
-                                                feedCardSurface = feedCardSurface,
-                                                feedCardInk = feedCardInk,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                                            )
+                                                }
+                                                is FeedPage.Story, null -> {
+                                                    val article = (feedPage as? FeedPage.Story)?.article
+                                                        ?: articles.last()
+                                                    InshortsArticleCard(
+                                                        article = article,
+                                                        imageModel = article.heroImageModel(dependencies.apiBaseUrl),
+                                                        apiBaseUrl = dependencies.apiBaseUrl,
+                                                        isActive = pagerState.settledPage == page,
+                                                        videoAutoplayEnabled = videoAutoplayEnabled,
+                                                        isLearned = article.id in preferences.learnedArticleIdsToday,
+                                                        onOpen = { onOpenArticle(article.originalUrl) },
+                                                        onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
+                                                        onMarkLearned = { viewModel.markLearned(article.id) },
+                                                        onShare = {
+                                                            viewModel.recordShare(article.id)
+                                                            com.prod.contentnews.platform.shareText(
+                                                                title = article.headline,
+                                                                text = "${article.headline}\n\n${article.feedBodyText()}\n\n${article.originalUrl}",
+                                                            )
+                                                        },
+                                                        expandedLayout = expandedLayout,
+                                                        feedCardSurface = feedCardSurface,
+                                                        feedCardInk = feedCardInk,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -490,6 +522,7 @@ fun FeedRoute(
     }
 }
 
+
 @Composable
 private fun FeedTopicStrip(
     topics: List<String>,
@@ -498,13 +531,14 @@ private fun FeedTopicStrip(
     scrollState: androidx.compose.foundation.ScrollState,
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
+    feedCanvas: Color,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF0E0E0E))
+            .background(feedCanvas)
             .horizontalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         topics.forEach { topic ->
@@ -524,7 +558,7 @@ private fun FeedTopicStrip(
                         .clickable { onTopicSelected(topic) },
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) FeedAccent else Color(0xFFB8B8B8),
+                        color = if (selected) FeedAccent else FeedTopicMuted,
                         fontSize = if (expandedLayout) {
                             if (selected) 20.sp else 18.sp
                         } else {
@@ -576,6 +610,58 @@ private fun AllCaughtUpCard(
             Spacer(modifier = Modifier.height(24.dp))
             OutlinedButton(onClick = onRefresh) {
                 Text("Refresh feed")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharePostcardCard(
+    postcard: SharePostcard,
+    onShare: () -> Unit,
+    feedCardSurface: Color,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = feedCardSurface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AsyncImage(
+                model = postcard.imageUrl,
+                contentDescription = postcard.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Button(
+                    onClick = onShare,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = FeedAccent,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = postcard.ctaLabel,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        ),
+                    )
+                }
             }
         }
     }

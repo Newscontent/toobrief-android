@@ -236,9 +236,7 @@ def _apply_metadata_fields(article: ArticleRow, data: dict, tags: list[str]) -> 
 
 def _apply_explain_fields(article: ArticleRow, data: dict) -> None:
     takeaways = [
-        str(item).strip()
-        for item in (data.get("takeaways") or [])
-        if str(item).strip()
+        str(item).strip() for item in (data.get("takeaways") or []) if str(item).strip()
     ][:3]
     if takeaways:
         article.takeaways = takeaways_to_json(takeaways)

@@ -3,15 +3,21 @@ package com.prod.contentnews.util
 import com.prod.contentnews.core.model.Article
 
 /**
- * Explain-mode payload: 3 takeaways + optional one-question quiz.
- * Falls back to derived bullets when AI fields are empty so every card can teach.
+ * Explain-mode payload: takeaways plus optional quiz when the API provided one.
+ * Takeaways may be derived from summary/whyItMatters; quiz is never invented client-side.
  */
 data class ExplainContent(
     val takeaways: List<String>,
     val quizPrompt: String?,
     val quizOptions: List<String>,
     val quizAnswerIndex: Int?,
-)
+) {
+    val hasQuiz: Boolean
+        get() = !quizPrompt.isNullOrBlank() &&
+            quizOptions.size >= 2 &&
+            quizAnswerIndex != null &&
+            quizAnswerIndex in quizOptions.indices
+}
 
 fun Article.explainContent(): ExplainContent {
     val bullets = takeaways
@@ -28,22 +34,12 @@ fun Article.explainContent(): ExplainContent {
         answer != null &&
         answer in options.indices
 
-    return if (hasQuiz) {
-        ExplainContent(
-            takeaways = bullets,
-            quizPrompt = prompt,
-            quizOptions = options,
-            quizAnswerIndex = answer,
-        )
-    } else {
-        val fallback = deriveQuiz()
-        ExplainContent(
-            takeaways = bullets,
-            quizPrompt = fallback.first,
-            quizOptions = fallback.second,
-            quizAnswerIndex = fallback.third,
-        )
-    }
+    return ExplainContent(
+        takeaways = bullets,
+        quizPrompt = if (hasQuiz) prompt else null,
+        quizOptions = if (hasQuiz) options else emptyList(),
+        quizAnswerIndex = if (hasQuiz) answer else null,
+    )
 }
 
 private fun Article.deriveTakeaways(): List<String> {
@@ -66,22 +62,4 @@ private fun Article.deriveTakeaways(): List<String> {
         points.add("Category: ${category.displayName}.")
     }
     return points.take(3)
-}
-
-private fun Article.deriveQuiz(): Triple<String, List<String>, Int> {
-    val correct = category.displayName
-    val distractors = listOf(
-        "Sports",
-        "Entertainment",
-        "Technology",
-        "Finance",
-        "Education",
-        "World News",
-    ).filter { it != correct }.shuffled().take(3)
-    val options = (listOf(correct) + distractors).shuffled()
-    return Triple(
-        "This story is mainly about which area?",
-        options,
-        options.indexOf(correct).coerceAtLeast(0),
-    )
 }

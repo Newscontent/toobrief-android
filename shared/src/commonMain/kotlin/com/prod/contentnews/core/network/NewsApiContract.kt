@@ -1,6 +1,7 @@
 package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.SharePostcard
 import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.serialization.Serializable
 
@@ -34,6 +35,8 @@ interface NewsRemoteDataSource {
         preferences: UserNewsPreferences = UserNewsPreferences(),
         deviceId: String = "anonymous",
     ): List<Article>
+
+    suspend fun fetchActivePostcards(): List<SharePostcard> = emptyList()
 }
 
 const val FEED_PAGE_SIZE = 20
@@ -86,6 +89,46 @@ data class UserSyncRequestDto(
     val language: String = "en",
     val region: String = "global",
 )
+
+@Serializable
+data class SharePostcardDto(
+    val id: String,
+    val title: String,
+    val imageUrl: String,
+    val shareText: String = "",
+    val ctaLabel: String = "Share App",
+    val insertEveryN: Int = 8,
+    val shareUrl: String = "",
+)
+
+@Serializable
+data class ActivePostcardsResponseDto(
+    val postcards: List<SharePostcardDto> = emptyList(),
+)
+
+fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
+    val base = apiBaseUrl.trimEnd('/')
+    val resolvedImage = when {
+        imageUrl.startsWith("http://") || imageUrl.startsWith("https://") -> imageUrl
+        imageUrl.startsWith("/") && base.isNotBlank() -> "$base$imageUrl"
+        else -> imageUrl
+    }
+    val resolvedShare = shareUrl.ifBlank {
+        "https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=postcard" +
+            "&utm_campaign=share_app&utm_content=$id"
+    }
+    return SharePostcard(
+        id = id,
+        title = title,
+        imageUrl = resolvedImage,
+        shareText = shareText.ifBlank {
+            "Mind Fuel for India — short news that actually teaches you something."
+        },
+        ctaLabel = ctaLabel.ifBlank { "Share App" },
+        insertEveryN = insertEveryN.coerceIn(1, 50),
+        shareUrl = resolvedShare,
+    )
+}
 
 @Serializable
 enum class ContentLicense {

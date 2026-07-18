@@ -55,6 +55,8 @@ object AndroidDependencyGraph {
                 ContentDatabase::class.java,
                 "trusted-news.db",
             )
+                // Intentional until AutoMigrations cover Room v6 explain fields.
+                // Schema bumps wipe local cache (saved/read); remote feed rehydrates on refresh.
                 .fallbackToDestructiveMigration(true)
                 .build()
                 .also { database = it }
@@ -129,6 +131,7 @@ object AndroidDependencyGraph {
             preferencesRepository = preferencesRepository,
             authRepository = authRepository,
             newsAnalytics = newsAnalytics,
+            remoteDataSource = remoteDataSource,
         )
     }
 
