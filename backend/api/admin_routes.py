@@ -14,6 +14,13 @@ from admin_auth import (
     require_admin,
     set_session_cookie,
 )
+from admin_ops import (
+    get_ops_health,
+    get_providers_status,
+    get_system_snapshot,
+    list_provider_failures,
+    article_admin_image_url,
+)
 from admin_service import (
     get_analytics,
     get_dashboard_stats,
@@ -54,6 +61,8 @@ class PendingArticleDto(BaseModel):
     publishedAtEpochMillis: int
     publishStatus: str
     reasons: list[str] = []
+    imageUrl: Optional[str] = None
+    originalUrl: Optional[str] = None
 
 
 class PendingArticlesResponse(BaseModel):
@@ -88,6 +97,39 @@ def admin_logout(response: Response, _: str = Depends(require_admin)):
 @router.get("/me")
 def admin_me(actor: str = Depends(require_admin)):
     return {"username": actor, "role": "admin"}
+
+
+@router.get("/health")
+def admin_health(request: Request, _: str = Depends(require_admin)):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return get_ops_health(session)
+
+
+@router.get("/providers")
+def admin_providers(request: Request, _: str = Depends(require_admin)):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return get_providers_status(session)
+
+
+@router.get("/providers/failures")
+def admin_provider_failures(
+    request: Request,
+    provider: str = Query(default=""),
+    limit: int = Query(default=50, ge=1, le=200),
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return list_provider_failures(session, provider=provider, limit=limit)
+
+
+@router.get("/system")
+def admin_system(request: Request, _: str = Depends(require_admin)):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return get_system_snapshot(session)
 
 
 @router.get("/dashboard")
@@ -162,6 +204,8 @@ def admin_pending_articles(
                 publishedAtEpochMillis=row.published_at_epoch_millis,
                 publishStatus=row.publish_status,
                 reasons=reasons_by_article.get(row.id, []),
+                imageUrl=article_admin_image_url(row),
+                originalUrl=row.original_url,
             )
             for row in rows
         ]

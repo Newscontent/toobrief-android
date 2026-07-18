@@ -7,6 +7,7 @@ from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
 from ingest_status import load_ingest_status
+from admin_ops import article_admin_image_url
 from models import (
     ApiUsageRow,
     ArticleRow,
@@ -70,6 +71,24 @@ def get_dashboard_stats(session: Session) -> dict:
         .all()
     )
 
+    recent_articles = (
+        session.query(ArticleRow)
+        .order_by(desc(ArticleRow.published_at_epoch_millis))
+        .limit(12)
+        .all()
+    )
+
+    failing_source_rows = [
+        {
+            "id": source.id,
+            "name": source.name,
+            "providerName": source.provider_name,
+            "errorCount": source.error_count,
+        }
+        for source in sources
+        if source.enabled and (source.error_count or 0) >= 3
+    ]
+
     return {
         "generatedAtEpochMillis": now,
         "articles": {
@@ -92,6 +111,7 @@ def get_dashboard_stats(session: Session) -> dict:
             "total": len(sources),
             "enabled": sum(1 for source in sources if source.enabled),
             "failing": failing_sources,
+            "failingList": failing_source_rows,
         },
         "ingest": {
             "lastSuccessEpochMillis": ingest.last_success_epoch_ms,
@@ -117,6 +137,18 @@ def get_dashboard_stats(session: Session) -> dict:
                 "recordedAtEpochMillis": row.recorded_at_epoch_millis,
             }
             for row in recent_usage
+        ],
+        "recentArticles": [
+            {
+                "id": row.id,
+                "headline": row.headline,
+                "publisherName": row.publisher_name,
+                "category": row.category,
+                "publishStatus": row.publish_status,
+                "imageUrl": article_admin_image_url(row),
+                "publishedAtEpochMillis": row.published_at_epoch_millis,
+            }
+            for row in recent_articles
         ],
     }
 
@@ -169,6 +201,8 @@ def list_articles(
                 "publishedAtEpochMillis": row.published_at_epoch_millis,
                 "region": row.region,
                 "language": row.language,
+                "imageUrl": article_admin_image_url(row),
+                "originalUrl": row.original_url,
             }
             for row in rows
         ],

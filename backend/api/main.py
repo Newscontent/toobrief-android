@@ -96,16 +96,39 @@ app.state.session_factory = SessionLocal
 _rate_buckets: dict[str, list[float]] = defaultdict(list)
 
 
+ADMIN_LOGIN_RATE_LIMIT = max(5, int(os.getenv("ADMIN_LOGIN_RATE_LIMIT", "20")))
+_login_rate_buckets: dict[str, list[float]] = defaultdict(list)
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        if request.url.path == "/health":
+        path = request.url.path
+        # Public health + admin SPA assets never share the mobile API bucket.
+        if path == "/health" or path.startswith("/admin"):
             return await call_next(request)
-        if request.url.path.startswith("/api/v1/admin/login"):
+        # Admin JSON API is exempt so the ops panel can poll freely.
+        if path.startswith("/api/v1/admin/") and not path.startswith(
+            "/api/v1/admin/login"
+        ):
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "unknown"
         now = time.time()
         window_start = now - 60.0
+
+        # Stricter brute-force guard on login only.
+        if path.startswith("/api/v1/admin/login"):
+            login_bucket = _login_rate_buckets[client_ip]
+            login_bucket[:] = [stamp for stamp in login_bucket if stamp >= window_start]
+            if len(login_bucket) >= ADMIN_LOGIN_RATE_LIMIT:
+                logger.warning("Admin login rate limit exceeded for %s", client_ip)
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many login attempts. Try again shortly."},
+                )
+            login_bucket.append(now)
+            return await call_next(request)
+
         bucket = _rate_buckets[client_ip]
         bucket[:] = [stamp for stamp in bucket if stamp >= window_start]
         if len(bucket) >= RATE_LIMIT_PER_MINUTE:
@@ -881,8 +904,8 @@ def get_article(article_id: str, _: None = Depends(require_api_key)):
 def article_image(
     article_id: str,
     w: int = Query(default=720, ge=240, le=1440),
-    _: None = Depends(require_api_key),
 ):
+    # Public so <img src> works in admin dashboard and clients without custom headers.
     with SessionLocal() as session:
         row = session.get(ArticleRow, article_id)
         if row is None:
