@@ -914,9 +914,7 @@ def get_article(article_id: str, _: None = Depends(require_api_key)):
         return _row_to_dto(row)
 
 
-def _maybe_resize_image(
-    raw: bytes, content_type: str, width: int
-) -> tuple[bytes, str]:
+def _maybe_resize_image(raw: bytes, content_type: str, width: int) -> tuple[bytes, str]:
     """Downscale large heroes to [width] and prefer WebP when Pillow is available."""
     try:
         from io import BytesIO
