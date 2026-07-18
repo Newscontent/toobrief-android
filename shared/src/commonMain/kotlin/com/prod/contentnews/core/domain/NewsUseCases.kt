@@ -4,6 +4,8 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.NewsAnalytics
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
+import com.prod.contentnews.util.looksLikeEnglishContent
+import com.prod.contentnews.util.requiresEnglishBody
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
@@ -98,6 +100,11 @@ class LoadMoreFeedUseCase(
 private fun Article.matchesUserControls(preferences: UserNewsPreferences): Boolean {
     if (category in preferences.hiddenCategories) return false
     if (publisher.id in preferences.blockedPublisherIds) return false
+    if (preferences.language.requiresEnglishBody() &&
+        !looksLikeEnglishContent(headline, summary)
+    ) {
+        return false
+    }
     if (preferences.blockedKeywords.isEmpty()) return true
     val searchableText = "$headline $summary".lowercase()
     return preferences.blockedKeywords.none { keyword ->

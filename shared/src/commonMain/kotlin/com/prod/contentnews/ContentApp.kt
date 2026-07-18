@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
@@ -43,15 +45,16 @@ import com.prod.contentnews.core.localization.AppStrings
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.UserNewsPreferences
-import com.prod.contentnews.feature.onboarding.OnboardingRoute
 import com.prod.contentnews.feature.feed.FeedRoute
+import com.prod.contentnews.feature.onboarding.OnboardingRoute
 import com.prod.contentnews.feature.saved.SavedRoute
 import com.prod.contentnews.feature.search.SearchRoute
 import com.prod.contentnews.feature.settings.SettingsRoute
+import com.prod.contentnews.ui.components.StartupLoadingScreen
 import com.prod.contentnews.ui.theme.ContentTheme
-import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.ui.theme.FeedTopicMuted
+import com.prod.contentnews.ui.theme.feedCanvasColor
 
 @Composable
 fun App(
@@ -73,7 +76,7 @@ fun App(
         ContentApp(
             dependencies = dependencies,
             appStrings = LocalizedStrings.forLanguage(preferences.language),
-            modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            modifier = modifier.fillMaxSize(),
         )
     }
 }
@@ -85,11 +88,22 @@ fun ContentApp(
     modifier: Modifier = Modifier,
 ) {
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
+    var showStartupSplash by remember { mutableStateOf(true) }
+
+    // Onboarding / splash: single safe-drawing pad (avoid double letterboxing with Scaffold).
     if (!preferences.hasCompletedOnboarding) {
         OnboardingRoute(
             dependencies = dependencies,
             onComplete = { },
-            modifier = modifier,
+            modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+        )
+        return
+    }
+
+    if (showStartupSplash) {
+        StartupLoadingScreen(
+            onFinished = { showStartupSplash = false },
+            modifier = modifier.fillMaxSize(),
         )
         return
     }
@@ -105,7 +119,11 @@ fun ContentApp(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val expanded = maxWidth >= 720.dp
         if (expanded) {
-            Row(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+            ) {
                 AppNavigationRail(
                     selectedTab = selectedTab,
                     onSelectedTab = { selectedTab = it },
@@ -124,10 +142,17 @@ fun ContentApp(
         } else {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = if (selectedTab == TopLevelRoute.Feed) feedCanvas else MaterialTheme.colorScheme.background,
+                containerColor = if (selectedTab == TopLevelRoute.Feed) {
+                    feedCanvas
+                } else {
+                    MaterialTheme.colorScheme.background
+                },
+                contentWindowInsets = WindowInsets.statusBars,
                 bottomBar = {
                     val feedNav = selectedTab == TopLevelRoute.Feed
                     NavigationBar(
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                        windowInsets = WindowInsets(0.dp),
                         containerColor = if (feedNav) feedCanvas else NavigationBarDefaults.containerColor,
                         contentColor = if (feedNav) Color.White else MaterialTheme.colorScheme.onSurface,
                     ) {

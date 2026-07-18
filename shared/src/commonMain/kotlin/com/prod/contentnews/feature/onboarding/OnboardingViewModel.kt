@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.AppLanguage
+import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.NewsRegion
 import kotlinx.coroutines.launch
 
@@ -26,7 +27,8 @@ class OnboardingViewModel(
 
     fun completeOnboarding(selectedTopics: Set<String>) {
         viewModelScope.launch {
-            selectedTopics.forEach { topic ->
+            val expanded = FeedHub.expandFavoriteLabels(selectedTopics)
+            expanded.forEach { topic ->
                 preferencesRepository.setFavoriteTopic(topic, favorite = true)
             }
             preferencesRepository.setOnboardingCompleted(completed = true)

@@ -13,8 +13,9 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
             connectTimeout = 30_000
             socketTimeout = 30_000
         }
-        if (apiKey.isNotBlank()) {
-            defaultRequest {
+        defaultRequest {
+            header(HttpHeaders.CacheControl, "no-cache")
+            if (apiKey.isNotBlank()) {
                 header("X-API-Key", apiKey)
             }
         }

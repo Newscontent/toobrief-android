@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,7 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,12 +44,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.AppLanguage
-import com.prod.contentnews.core.model.LaunchCatalog
+import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.ui.components.StartupLoadingScreen
 import com.prod.contentnews.ui.theme.BrandRed
 import com.prod.contentnews.ui.theme.BrandRedSoft
-import kotlinx.coroutines.delay
 
 private enum class OnboardingStep {
     Splash,
@@ -73,13 +70,13 @@ fun OnboardingRoute(
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
     var step by remember { mutableStateOf(OnboardingStep.Splash) }
-    var selectedTopics by remember { mutableStateOf(preferences.favoriteTopics) }
-
-    LaunchedEffect(Unit) {
-        delay(1_400)
-        if (step == OnboardingStep.Splash) {
-            step = OnboardingStep.Landing
-        }
+    var selectedTopics by remember {
+        mutableStateOf(
+            preferences.favoriteTopics
+                .mapNotNull { FeedHub.fromDisplayName(it)?.displayName }
+                .toSet()
+                .ifEmpty { FeedHub.defaultOnboardingSelection },
+        )
     }
 
     Surface(
@@ -87,7 +84,9 @@ fun OnboardingRoute(
         color = MaterialTheme.colorScheme.background,
     ) {
         when (step) {
-            OnboardingStep.Splash -> SplashStep()
+            OnboardingStep.Splash -> StartupLoadingScreen(
+                onFinished = { step = OnboardingStep.Landing },
+            )
             OnboardingStep.Landing -> LandingStep(
                 onGetStarted = { step = OnboardingStep.Language },
             )
@@ -102,7 +101,7 @@ fun OnboardingRoute(
                 onNext = { step = OnboardingStep.Topics },
             )
             OnboardingStep.Topics -> TopicsStep(
-                topics = LaunchCatalog.supportedCategories.map { it.displayName },
+                hubs = FeedHub.entries,
                 selectedTopics = selectedTopics,
                 onToggleTopic = { topic ->
                     selectedTopics = if (topic in selectedTopics) {
@@ -112,48 +111,16 @@ fun OnboardingRoute(
                     }
                 },
                 onSelectAll = {
-                    selectedTopics = LaunchCatalog.supportedCategories.map { it.displayName }.toSet()
+                    selectedTopics = FeedHub.entries.map { it.displayName }.toSet()
                 },
                 onDone = {
                     viewModel.completeOnboarding(selectedTopics)
                     onComplete()
                 },
                 onSkip = {
-                    viewModel.completeOnboarding(emptySet())
+                    viewModel.completeOnboarding(FeedHub.defaultOnboardingSelection)
                     onComplete()
                 },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SplashStep() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(BrandRed),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("•••\n•••\n•••", color = Color.White, fontSize = 10.sp, lineHeight = 12.sp)
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "EyeNewz",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            )
-            Text(
-                text = "stay informed",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -226,27 +193,21 @@ private fun LanguageStep(
         onAction = onNext,
         enabled = true,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            LanguageChip(
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SimpleOptionRow(
                 label = "English",
                 selected = selected == AppLanguage.English,
                 onClick = { onSelect(AppLanguage.English) },
-                modifier = Modifier.weight(1f),
             )
-            LanguageChip(
+            SimpleOptionRow(
                 label = "हिंदी",
                 selected = selected == AppLanguage.Hindi,
                 onClick = { onSelect(AppLanguage.Hindi) },
-                modifier = Modifier.weight(1f),
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RegionStep(
     selected: NewsRegion,
@@ -260,12 +221,9 @@ private fun RegionStep(
         onAction = onNext,
         enabled = true,
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NewsRegion.entries.forEach { region ->
-                LanguageChip(
+                SimpleOptionRow(
                     label = region.displayName,
                     selected = selected == region,
                     onClick = { onSelect(region) },
@@ -275,10 +233,9 @@ private fun RegionStep(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TopicsStep(
-    topics: List<String>,
+    hubs: List<FeedHub>,
     selectedTopics: Set<String>,
     onToggleTopic: (String) -> Unit,
     onSelectAll: () -> Unit,
@@ -298,11 +255,11 @@ private fun TopicsStep(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "What Topics Interest You?",
+                    text = "What do you want updates on?",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 )
                 Text(
-                    text = "Select 3–5 topics or more to personalize your feed.",
+                    text = "Pick hubs — you get all stories in each one.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -313,25 +270,25 @@ private fun TopicsStep(
         }
         Spacer(modifier = Modifier.height(12.dp))
         LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+            columns = GridCells.Fixed(2),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f),
         ) {
-            items(topics) { topic ->
-                val selected = topic in selectedTopics
+            items(hubs) { hub ->
+                val selected = hub.displayName in selectedTopics
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(
-                            if (selected) BrandRedSoft else MaterialTheme.colorScheme.surfaceVariant,
+                            if (selected) BrandRed else MaterialTheme.colorScheme.surfaceVariant,
                         )
                         .border(
-                            width = if (selected) 2.dp else 0.dp,
-                            color = if (selected) BrandRed else Color.Transparent,
+                            width = if (selected) 0.dp else 1.dp,
+                            color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outline,
                             shape = RoundedCornerShape(14.dp),
                         )
-                        .clickable { onToggleTopic(topic) }
+                        .clickable { onToggleTopic(hub.displayName) }
                         .padding(12.dp),
                 ) {
                     Column {
@@ -339,13 +296,26 @@ private fun TopicsStep(
                             Icon(
                                 imageVector = Icons.Filled.Check,
                                 contentDescription = null,
-                                tint = BrandRed,
+                                tint = Color.White,
                                 modifier = Modifier.size(16.dp),
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
                         }
                         Text(
-                            text = topic,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            text = hub.displayName,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = hub.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) {
+                                Color.White.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             maxLines = 2,
                         )
                     }
@@ -365,7 +335,7 @@ private fun TopicsStep(
                 onClick = onDone,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
-                enabled = selectedTopics.size >= 3,
+                enabled = selectedTopics.size >= 2,
             ) {
                 Text("Done")
             }
@@ -388,11 +358,16 @@ private fun OnboardingScaffold(
             .padding(24.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Spacer(modifier = Modifier.height(24.dp))
-            Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
             Text(
-                subtitle,
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -402,37 +377,53 @@ private fun OnboardingScaffold(
         Button(
             onClick = onAction,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
         ) {
-            Text(actionLabel)
+            Text(actionLabel, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-private fun LanguageChip(
+private fun SimpleOptionRow(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        color = if (selected) BrandRedSoft else MaterialTheme.colorScheme.surfaceVariant,
-        border = if (selected) {
-            androidx.compose.foundation.BorderStroke(2.dp, BrandRed)
-        } else {
-            null
-        },
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) BrandRedSoft else MaterialTheme.colorScheme.surface,
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) BrandRed else MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurface,
         )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = BrandRed,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }

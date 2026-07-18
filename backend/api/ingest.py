@@ -34,6 +34,7 @@ from summarize import (
     is_short_summary,
     to_sixty_words,
 )
+from content_language import detect_content_language
 
 WORD_RE = re.compile(r"\w+")
 OG_FETCH_BUDGET = 120
@@ -562,6 +563,13 @@ def _api_article(
         return None
 
     clean_summary = _to_sixty_words(_strip_html(summary or ""))
+    declared_language = language or _language()
+    resolved_language = detect_content_language(
+        f"{clean_title} {clean_summary}",
+        declared_language,
+    )
+    if declared_language == "en" and resolved_language != "en":
+        return None
     source_name = (publisher_name or provider_name).strip() or provider_name
     home_url = publisher_home_url or _provider_home_url(clean_url)
     article = ArticleRow(
@@ -578,7 +586,7 @@ def _api_article(
         image_url=_normalize_image_url(image_url or "", clean_url),
         video_url=_normalize_media_url(video_url or "", clean_url),
         license="LicensedSummary",
-        language=language or _language(),
+        language=resolved_language,
         region=region or _country(),
     )
     if video_url:
@@ -1093,9 +1101,18 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
     if source.license == "MetadataOnly":
         summary = ""
 
+    headline = title.strip()
+    resolved_language = detect_content_language(
+        f"{headline} {summary}",
+        source.language,
+    )
+    # English-configured feeds occasionally include ES/other locales (NASA, etc.).
+    if source.language == "en" and resolved_language != "en":
+        return None
+
     article = ArticleRow(
         id=_article_id(link),
-        headline=title.strip(),
+        headline=headline,
         summary=summary,
         original_url=link,
         publisher_id=source.publisher_id,
@@ -1106,7 +1123,7 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
         reading_time_minutes=_reading_time_minutes(summary or title),
         image_url=_image_url(entry),
         license=source.license,
-        language=source.language,
+        language=resolved_language,
         region=source.region,
     )
     _apply_media_fields(article, entry)

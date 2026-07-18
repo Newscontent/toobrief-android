@@ -1,11 +1,12 @@
 package com.prod.contentnews.feature.feed
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.NewsCategory
 
 internal fun filterArticlesByTopic(articles: List<Article>, topic: String): List<Article> {
-    if (topic == "My Feed") return articles
-    if (topic == "Videos") {
+    if (topic == FeedHub.ALL_LABEL || topic == "My Feed") return articles
+    if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
         return articles.filter { article ->
             article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
         }
@@ -15,8 +16,9 @@ internal fun filterArticlesByTopic(articles: List<Article>, topic: String): List
     return articles.filter { article -> article.category in categories }
 }
 
-private fun topicCategories(topic: String): Set<NewsCategory> =
-    when (topic) {
+private fun topicCategories(topic: String): Set<NewsCategory> {
+    FeedHub.fromDisplayName(topic)?.let { return it.categories }
+    return when (topic) {
         "AI" -> setOf(
             NewsCategory.ArtificialIntelligence,
             NewsCategory.MachineLearning,
@@ -46,38 +48,22 @@ private fun topicCategories(topic: String): Set<NewsCategory> =
         "Finance" -> setOf(NewsCategory.Finance, NewsCategory.Business)
         "Schemes" -> setOf(NewsCategory.GovernmentSchemes)
         "Jobs" -> setOf(NewsCategory.Jobs, NewsCategory.Hiring, NewsCategory.RemoteWork, NewsCategory.Layoffs)
-        else -> emptySet()
-    }
-
-internal val allFeedTopicLabels: List<String> = listOf(
-    "My Feed",
-    "AI",
-    "Tech",
-    "Startups",
-    "Layoffs",
-    "Sports",
-    "Bollywood",
-    "Hollywood",
-    "Agriculture",
-    "Finance",
-    "Schemes",
-    "Jobs",
-    "Videos",
-)
-
-/** Personalized strip: My Feed + up to 7 favorite topics + Videos (+ More if many favorites). */
-internal fun buildFeedTopicLabels(favoriteTopics: Set<String>, showAllTopics: Boolean): List<String> {
-    if (showAllTopics) return allFeedTopicLabels
-    val defaults = listOf("Tech", "Sports", "Bollywood", "Finance", "AI")
-    val picks = favoriteTopics.filter { it != "My Feed" }.take(7)
-    val topics = if (picks.size >= 3) picks else defaults
-    return buildList {
-        add("My Feed")
-        addAll(topics)
-        add("Videos")
-        if (favoriteTopics.size > 7) add("More")
+        else -> NewsCategory.entries.firstOrNull { it.displayName.equals(topic, ignoreCase = true) }
+            ?.let { setOf(it) }
+            .orEmpty()
     }
 }
 
-/** @deprecated Use [buildFeedTopicLabels] with preferences. */
-internal val feedTopicLabels: List<String> = allFeedTopicLabels
+internal val allFeedTopicLabels: List<String> = buildList {
+    add(FeedHub.ALL_LABEL)
+    addAll(FeedHub.entries.map { it.displayName })
+    add(FeedHub.VIDEOS_LABEL)
+}
+
+/** Personalized strip: All + selected hubs + Videos (+ More for full list). */
+internal fun buildFeedTopicLabels(favoriteTopics: Set<String>, showAllTopics: Boolean): List<String> {
+    if (showAllTopics) return allFeedTopicLabels
+    val labels = FeedHub.stripLabelsForFeed(favoriteTopics)
+    val hubCount = labels.count { it != FeedHub.ALL_LABEL && it != FeedHub.VIDEOS_LABEL }
+    return if (hubCount < FeedHub.entries.size) labels + "More" else labels
+}
