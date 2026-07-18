@@ -50,4 +50,5 @@ interface UserPreferencesRepository {
     suspend fun addRecentSearch(query: String)
     suspend fun clearRecentSearches()
     suspend fun markArticleLearned(articleId: String)
+    suspend fun completeRitualOnboarding(goalReason: String)
 }

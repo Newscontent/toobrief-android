@@ -8,6 +8,7 @@ import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
+import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
@@ -219,11 +220,26 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
         if (id.isEmpty()) return
         val current = mutablePreferences.value
         if (id in current.learnedArticleIdsToday) return
+        val newCount = current.learnedCountToday + 1
+        var streak = current.learnedStreakDays
+        var completedDays = current.ritualCompletedDays
+        if (newCount >= DAILY_RITUAL_GOAL && "today" !in completedDays) {
+            completedDays = completedDays + "today"
+            streak = (streak + 1).coerceAtLeast(1)
+        }
         mutablePreferences.value = current.copy(
-            learnedStreakDays = current.learnedStreakDays.coerceAtLeast(1),
-            learnedCountToday = current.learnedCountToday + 1,
+            learnedStreakDays = streak,
+            learnedCountToday = newCount,
             lastLearnedDay = "today",
             learnedArticleIdsToday = current.learnedArticleIdsToday + id,
+            ritualCompletedDays = completedDays,
+        )
+    }
+
+    override suspend fun completeRitualOnboarding(goalReason: String) {
+        mutablePreferences.value = mutablePreferences.value.copy(
+            hasCompletedRitualOnboarding = true,
+            ritualGoalReason = goalReason.trim().take(120),
         )
     }
 }

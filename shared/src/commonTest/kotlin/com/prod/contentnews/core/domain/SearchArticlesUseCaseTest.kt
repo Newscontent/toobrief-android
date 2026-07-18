@@ -87,6 +87,7 @@ private class FakePreferencesRepository(
     override suspend fun addRecentSearch(query: String) = Unit
     override suspend fun clearRecentSearches() = Unit
     override suspend fun markArticleLearned(articleId: String) = Unit
+    override suspend fun completeRitualOnboarding(goalReason: String) = Unit
 }
 
 private fun article(

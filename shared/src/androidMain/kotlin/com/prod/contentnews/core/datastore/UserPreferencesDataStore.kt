@@ -17,9 +17,9 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import java.io.IOException
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -43,6 +43,9 @@ class DataStoreUserPreferencesRepository(
                 }
             }
             .map { preferences ->
+                val today = LocalDate.now().toString()
+                val lastLearnedDay = preferences[PreferenceKeys.lastLearnedDay]
+                val sameDay = lastLearnedDay == today
                 UserNewsPreferences(
                     hiddenCategories = preferences[PreferenceKeys.hiddenCategories]
                         .orEmpty()
@@ -64,9 +67,21 @@ class DataStoreUserPreferencesRepository(
                         ?.filter { term -> term.isNotBlank() }
                         .orEmpty(),
                     learnedStreakDays = preferences[PreferenceKeys.learnedStreakDays] ?: 0,
-                    learnedCountToday = preferences[PreferenceKeys.learnedCountToday] ?: 0,
-                    lastLearnedDay = preferences[PreferenceKeys.lastLearnedDay],
-                    learnedArticleIdsToday = preferences[PreferenceKeys.learnedArticleIdsToday].orEmpty(),
+                    learnedCountToday = if (sameDay) {
+                        preferences[PreferenceKeys.learnedCountToday] ?: 0
+                    } else {
+                        0
+                    },
+                    lastLearnedDay = lastLearnedDay,
+                    learnedArticleIdsToday = if (sameDay) {
+                        preferences[PreferenceKeys.learnedArticleIdsToday].orEmpty()
+                    } else {
+                        emptySet()
+                    },
+                    hasCompletedRitualOnboarding =
+                        preferences[PreferenceKeys.hasCompletedRitualOnboarding] ?: false,
+                    ritualGoalReason = preferences[PreferenceKeys.ritualGoalReason],
+                    ritualCompletedDays = preferences[PreferenceKeys.ritualCompletedDays].orEmpty(),
                 )
             }
 
@@ -160,10 +175,18 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun completeRitualOnboarding(goalReason: String) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.hasCompletedRitualOnboarding] = true
+            preferences[PreferenceKeys.ritualGoalReason] = goalReason.trim().take(120)
+        }
+    }
+
     override suspend fun markArticleLearned(articleId: String) {
         val id = articleId.trim()
         if (id.isEmpty()) return
         val today = LocalDate.now().toString()
+        val yesterday = LocalDate.now().minusDays(1).toString()
         dataStore.edit { preferences ->
             val lastDay = preferences[PreferenceKeys.lastLearnedDay]
             val learnedToday = if (lastDay == today) {
@@ -173,30 +196,28 @@ class DataStoreUserPreferencesRepository(
             }
             if (id in learnedToday) return@edit
 
-            val previousStreak = preferences[PreferenceKeys.learnedStreakDays] ?: 0
-            val streak = when {
-                lastDay == null -> 1
-                lastDay == today -> previousStreak.coerceAtLeast(1)
-                else -> {
-                    val yesterday = LocalDate.now().minusDays(1).toString()
-                    if (lastDay == yesterday || daysBetween(lastDay, today) == 1L) {
-                        previousStreak + 1
-                    } else {
-                        1
-                    }
-                }
-            }
+            val newCount = learnedToday.size + 1
             preferences[PreferenceKeys.lastLearnedDay] = today
-            preferences[PreferenceKeys.learnedStreakDays] = streak
             preferences[PreferenceKeys.learnedArticleIdsToday] = learnedToday + id
-            preferences[PreferenceKeys.learnedCountToday] = learnedToday.size + 1
+            preferences[PreferenceKeys.learnedCountToday] = newCount
+
+            val priorCompleted = preferences[PreferenceKeys.ritualCompletedDays].orEmpty()
+            if (today !in priorCompleted && newCount >= DAILY_RITUAL_GOAL) {
+                val completedDays = priorCompleted.toMutableSet()
+                completedDays.add(today)
+                val pruneBefore = LocalDate.now().minusDays(60).toString()
+                completedDays.removeAll { day -> day < pruneBefore }
+                val previousStreak = preferences[PreferenceKeys.learnedStreakDays] ?: 0
+                val newStreak = if (yesterday in priorCompleted) {
+                    (previousStreak + 1).coerceAtLeast(1)
+                } else {
+                    1
+                }
+                preferences[PreferenceKeys.ritualCompletedDays] = completedDays
+                preferences[PreferenceKeys.learnedStreakDays] = newStreak
+            }
         }
     }
-
-    private fun daysBetween(fromDay: String, toDay: String): Long =
-        runCatching {
-            ChronoUnit.DAYS.between(LocalDate.parse(fromDay), LocalDate.parse(toDay))
-        }.getOrDefault(Long.MAX_VALUE)
 
     private suspend fun updateSet(key: Preferences.Key<Set<String>>, value: String, enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -224,6 +245,9 @@ private object PreferenceKeys {
     val learnedCountToday = intPreferencesKey("learned_count_today")
     val lastLearnedDay = stringPreferencesKey("last_learned_day")
     val learnedArticleIdsToday = stringSetPreferencesKey("learned_article_ids_today")
+    val hasCompletedRitualOnboarding = booleanPreferencesKey("has_completed_ritual_onboarding")
+    val ritualGoalReason = stringPreferencesKey("ritual_goal_reason")
+    val ritualCompletedDays = stringSetPreferencesKey("ritual_completed_days")
 }
 
 private fun String.toCategoryOrNull(): NewsCategory? =

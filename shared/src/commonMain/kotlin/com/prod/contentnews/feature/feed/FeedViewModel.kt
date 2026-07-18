@@ -2,6 +2,7 @@ package com.prod.contentnews.feature.feed
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
@@ -26,6 +27,7 @@ class FeedViewModel(
     private val saveArticle: SaveArticleUseCase,
     private val preferencesRepository: UserPreferencesRepository,
     private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
+    private val authRepository: AuthRepository? = null,
 ) : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading = _isLoading.asStateFlow()
@@ -51,8 +53,18 @@ class FeedViewModel(
     private val _selectedTopic = MutableStateFlow(FeedHub.ALL_LABEL)
     val selectedTopic = _selectedTopic.asStateFlow()
 
+    private val _ritualReadingActive = MutableStateFlow(false)
+    val ritualReadingActive = _ritualReadingActive.asStateFlow()
+
     private val _activeVideoArticleId = MutableStateFlow<String?>(null)
     val activeVideoArticleId = _activeVideoArticleId.asStateFlow()
+
+    val authUser = (authRepository?.getAuthState() ?: kotlinx.coroutines.flow.flowOf(null))
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
 
     private var lastRefreshEpochMillis = 0L
     private var viewTrackingJob: Job? = null
@@ -81,9 +93,31 @@ class FeedViewModel(
 
     fun selectTopic(topic: String) {
         if (_selectedTopic.value != topic) {
+            if (topic != FeedHub.DailyRitual.displayName) {
+                _ritualReadingActive.value = false
+            }
             _selectedTopic.value = topic
             _scrollToTopSignal.value += 1
             refresh(scrollToTop = true)
+        }
+    }
+
+    fun startRitualReading() {
+        _ritualReadingActive.value = true
+        if (_selectedTopic.value != FeedHub.DailyRitual.displayName) {
+            _selectedTopic.value = FeedHub.DailyRitual.displayName
+        }
+        _scrollToTopSignal.value += 1
+        refresh(scrollToTop = true)
+    }
+
+    fun exitRitualReading() {
+        _ritualReadingActive.value = false
+    }
+
+    fun completeRitualOnboarding(goalReason: String) {
+        viewModelScope.launch {
+            preferencesRepository.completeRitualOnboarding(goalReason)
         }
     }
 

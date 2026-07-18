@@ -3,6 +3,7 @@ package com.prod.contentnews.feature.feed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -23,11 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +69,12 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.feature.ritual.RitualDashboardScreen
+import com.prod.contentnews.feature.ritual.RitualGateScreen
+import com.prod.contentnews.feature.ritual.RitualOnboardingScreen
+import com.prod.contentnews.feature.ritual.ritualLast7DaySnapshot
+import com.prod.contentnews.feature.ritual.ritualTodayIso
+import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.ui.theme.FeedCardMuted
 import com.prod.contentnews.ui.theme.FeedTapBar
@@ -107,6 +110,7 @@ fun FeedRoute(
             saveArticle = dependencies.saveArticle,
             preferencesRepository = dependencies.preferencesRepository,
             newsAnalytics = dependencies.newsAnalytics,
+            authRepository = dependencies.authRepository,
         )
     }
     val articles by viewModel.feed.collectAsState()
@@ -118,6 +122,8 @@ fun FeedRoute(
     val loadErrorMessage by viewModel.loadErrorMessage.collectAsState()
     val refreshMessage by viewModel.refreshMessage.collectAsState()
     val selectedTopic by viewModel.selectedTopic.collectAsState()
+    val ritualReadingActive by viewModel.ritualReadingActive.collectAsState()
+    val authUser by viewModel.authUser.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
     val videoAutoplayEnabled = rememberVideoAutoplayEnabled(preferences.videoWifiOnly)
     var showAllFeedTopics by remember { mutableStateOf(false) }
@@ -204,17 +210,46 @@ fun FeedRoute(
                     },
                     scrollState = topicScrollState,
                     expandedLayout = expandedLayout,
-                    feedCanvas = feedCanvas,
                 )
 
-                LearnedStreakBar(
-                    streakDays = preferences.learnedStreakDays,
-                    learnedToday = preferences.learnedCountToday,
-                    feedCanvas = feedCanvas,
-                    feedCardInk = feedCardInk,
-                )
+                if (selectedTopic != FeedHub.DailyRitual.displayName) {
+                    LearnedStreakBar(
+                        streakDays = preferences.learnedStreakDays,
+                        learnedToday = preferences.learnedCountToday,
+                        feedCanvas = feedCanvas,
+                        feedCardInk = feedCardInk,
+                    )
+                }
 
+                val onDailyRitual = selectedTopic == FeedHub.DailyRitual.displayName
                 when {
+                    onDailyRitual && authUser == null -> {
+                        RitualGateScreen(
+                            authRepository = dependencies.authRepository,
+                            feedCardSurface = feedCardSurface,
+                            feedCardInk = feedCardInk,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    onDailyRitual && !preferences.hasCompletedRitualOnboarding -> {
+                        RitualOnboardingScreen(
+                            feedCardSurface = feedCardSurface,
+                            feedCardInk = feedCardInk,
+                            onComplete = viewModel::completeRitualOnboarding,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    onDailyRitual && !ritualReadingActive -> {
+                        RitualDashboardScreen(
+                            preferences = preferences,
+                            feedCardSurface = feedCardSurface,
+                            feedCardInk = feedCardInk,
+                            onStartReading = viewModel::startRitualReading,
+                            todayIso = ritualTodayIso(),
+                            last7DayIsos = ritualLast7DaySnapshot(),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     isLoading && articles.isEmpty() -> {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -248,6 +283,14 @@ fun FeedRoute(
                         }
                     }
                     else -> {
+                        val showRitualProgress = onDailyRitual && ritualReadingActive
+                        val ritualProgressLabel = remember(
+                            preferences.learnedCountToday,
+                            showRitualProgress,
+                        ) {
+                            val n = preferences.learnedCountToday.coerceAtMost(DAILY_RITUAL_GOAL)
+                            "$n/$DAILY_RITUAL_GOAL"
+                        }
                         val extraPages = if (viewModel.hasMoreFeed || isLoadingMore) 1 else 1
                         val pagerState = rememberPagerState(pageCount = { articles.size + extraPages })
                         val lastPage = articles.size
@@ -326,77 +369,117 @@ fun FeedRoute(
                             }
                         }
 
-                        CompositionLocalProvider(LocalCategoryImagePool provides categoryImagePool) {
-                            VerticalPager(
-                                state = pagerState,
-                                beyondViewportPageCount = 2,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .pointerInput(navigableTopics, selectedTopic, categorySwipeThresholdPx) {
-                                        var totalDrag = 0f
-                                        detectHorizontalDragGestures(
-                                            onDragStart = { totalDrag = 0f },
-                                            onDragEnd = {
-                                                when {
-                                                    totalDrag <= -categorySwipeThresholdPx ->
-                                                        onCategorySwipe(+1) // swipe left → next hub
-                                                    totalDrag >= categorySwipeThresholdPx ->
-                                                        onCategorySwipe(-1) // swipe right → previous hub
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            CompositionLocalProvider(LocalCategoryImagePool provides categoryImagePool) {
+                                VerticalPager(
+                                    state = pagerState,
+                                    beyondViewportPageCount = 2,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .pointerInput(navigableTopics, selectedTopic, categorySwipeThresholdPx) {
+                                            var totalDrag = 0f
+                                            detectHorizontalDragGestures(
+                                                onDragStart = { totalDrag = 0f },
+                                                onDragEnd = {
+                                                    when {
+                                                        totalDrag <= -categorySwipeThresholdPx ->
+                                                            onCategorySwipe(+1)
+                                                        totalDrag >= categorySwipeThresholdPx ->
+                                                            onCategorySwipe(-1)
+                                                    }
+                                                    totalDrag = 0f
+                                                },
+                                                onDragCancel = { totalDrag = 0f },
+                                                onHorizontalDrag = { _, dragAmount ->
+                                                    totalDrag += dragAmount
+                                                },
+                                            )
+                                        },
+                                ) { page ->
+                                    when {
+                                        page == lastPage -> {
+                                            if (isLoadingMore) {
+                                                Box(
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    CircularProgressIndicator()
                                                 }
-                                                totalDrag = 0f
-                                            },
-                                            onDragCancel = { totalDrag = 0f },
-                                            onHorizontalDrag = { _, dragAmount ->
-                                                totalDrag += dragAmount
-                                            },
-                                        )
-                                    },
-                            ) { page ->
-                                when {
-                                    page == lastPage -> {
-                                        if (isLoadingMore) {
-                                            Box(
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                CircularProgressIndicator()
+                                            } else {
+                                                AllCaughtUpCard(
+                                                    onRefresh = viewModel::refresh,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                                )
                                             }
-                                        } else {
-                                            AllCaughtUpCard(
-                                                onRefresh = viewModel::refresh,
+                                        }
+                                        else -> {
+                                            val article = articles.getOrNull(page) ?: articles.last()
+                                            InshortsArticleCard(
+                                                article = article,
+                                                imageModel = article.heroImageModel(dependencies.apiBaseUrl),
+                                                apiBaseUrl = dependencies.apiBaseUrl,
+                                                isActive = pagerState.settledPage == page,
+                                                videoAutoplayEnabled = videoAutoplayEnabled,
+                                                isLearned = article.id in preferences.learnedArticleIdsToday,
+                                                onOpen = { onOpenArticle(article.originalUrl) },
+                                                onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
+                                                onMarkLearned = { viewModel.markLearned(article.id) },
+                                                onShare = {
+                                                    viewModel.recordShare(article.id)
+                                                    com.prod.contentnews.platform.shareText(
+                                                        title = article.headline,
+                                                        text = "${article.headline}\n\n${article.feedBodyText()}\n\n${article.originalUrl}",
+                                                    )
+                                                },
+                                                expandedLayout = expandedLayout,
+                                                feedCardSurface = feedCardSurface,
+                                                feedCardInk = feedCardInk,
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                                    .padding(horizontal = 4.dp, vertical = 4.dp),
                                             )
                                         }
                                     }
-                                    else -> {
-                                        val article = articles.getOrNull(page) ?: articles.last()
-                                        InshortsArticleCard(
-                                            article = article,
-                                            imageModel = article.heroImageModel(dependencies.apiBaseUrl),
-                                            apiBaseUrl = dependencies.apiBaseUrl,
-                                            isActive = pagerState.settledPage == page,
-                                            videoAutoplayEnabled = videoAutoplayEnabled,
-                                            isLearned = article.id in preferences.learnedArticleIdsToday,
-                                            onOpen = { onOpenArticle(article.originalUrl) },
-                                            onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
-                                            onMarkLearned = { viewModel.markLearned(article.id) },
-                                            onShare = {
-                                                viewModel.recordShare(article.id)
-                                                com.prod.contentnews.platform.shareText(
-                                                    title = article.headline,
-                                                    text = "${article.headline}\n\n${article.feedBodyText()}\n\n${article.originalUrl}",
-                                                )
-                                            },
-                                            expandedLayout = expandedLayout,
-                                            feedCardSurface = feedCardSurface,
-                                            feedCardInk = feedCardInk,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                                        )
-                                    }
+                                }
+                            }
+                            if (showRitualProgress) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Mind Fuel",
+                                        modifier = Modifier
+                                            .clickable(onClick = viewModel::exitRitualReading)
+                                            .background(
+                                                color = feedCardSurface.copy(alpha = 0.92f),
+                                                shape = RoundedCornerShape(20.dp),
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            color = FeedAccent,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    )
+                                    Text(
+                                        text = ritualProgressLabel,
+                                        modifier = Modifier
+                                            .background(
+                                                color = FeedAccent,
+                                                shape = RoundedCornerShape(20.dp),
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                    )
                                 }
                             }
                         }
@@ -415,14 +498,13 @@ private fun FeedTopicStrip(
     scrollState: androidx.compose.foundation.ScrollState,
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
-    feedCanvas: Color,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(feedCanvas)
+            .background(Color(0xFF0E0E0E))
             .horizontalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         topics.forEach { topic ->
@@ -442,7 +524,7 @@ private fun FeedTopicStrip(
                         .clickable { onTopicSelected(topic) },
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) FeedAccent else FeedTopicMuted,
+                        color = if (selected) FeedAccent else Color(0xFFB8B8B8),
                         fontSize = if (expandedLayout) {
                             if (selected) 20.sp else 18.sp
                         } else {
@@ -514,7 +596,7 @@ private fun LearnedStreakBar(
         }
         if (learnedToday > 0) {
             if (isNotEmpty()) append(" · ")
-            append("$learnedToday learned today")
+            append("$learnedToday/$DAILY_RITUAL_GOAL learned today")
         }
     }
     Text(
@@ -554,16 +636,21 @@ fun InshortsArticleCard(
     val bodySize = if (expandedLayout) 23.sp else 16.sp
     val bodyLineHeight = if (expandedLayout) 35.sp else 25.sp
     val metaSize = if (expandedLayout) 16.sp else 12.sp
-    // ~16:10 phone hero, ~16:9 tablet hero via weight ratio
-    val imageSectionWeight = 1.0f
-    val textSectionWeight = if (expandedLayout) 0.78f else 0.72f
+    // More room for the ~100-word brief now that the open button is gone.
+    val imageSectionWeight = 0.92f
+    val textSectionWeight = if (expandedLayout) 0.95f else 0.88f
     var explainOpen by remember(article.id) { mutableStateOf(false) }
     val explain = remember(article.id, article.takeaways, article.whyItMatters, article.summary) {
         article.explainContent()
     }
+    val latestOnOpen by rememberUpdatedState(onOpen)
 
     Card(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(article.id) {
+                detectTapGestures(onDoubleTap = { latestOnOpen() })
+            },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -579,7 +666,6 @@ fun InshortsArticleCard(
                 categoryLabel = article.category.displayName,
                 publisherLabel = article.publisher.name,
                 isSaved = article.isSaved,
-                onOpen = onOpen,
                 onSavedChange = onSavedChange,
                 onShare = onShare,
                 feedCardSurface = feedCardSurface,
@@ -621,7 +707,8 @@ fun InshortsArticleCard(
                         lineHeight = bodyLineHeight,
                         color = FeedCardMuted,
                     ),
-                    maxLines = if (explainOpen) 4 else 14,
+                    // Enough lines for a ~100-word brief; no artificial mid-sentence cut.
+                    maxLines = if (explainOpen) 4 else 22,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -652,7 +739,6 @@ fun InshortsArticleCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TapToReadBar(onClick = onOpen)
         }
     }
 }
@@ -760,7 +846,6 @@ private fun ArticleHeroImage(
     categoryLabel: String,
     publisherLabel: String,
     isSaved: Boolean,
-    onOpen: () -> Unit,
     onSavedChange: (Boolean) -> Unit,
     onShare: () -> Unit,
     feedCardSurface: Color,
@@ -776,12 +861,6 @@ private fun ArticleHeroImage(
             isActive = isActive,
             videoAutoplayEnabled = videoAutoplayEnabled,
             modifier = Modifier.fillMaxSize(),
-        )
-        // Tap image → open original source article.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(onClick = onOpen),
         )
         Row(
             modifier = Modifier
@@ -856,45 +935,6 @@ private fun CategoryImagePlaceholder(
                     color = FeedCardMuted.copy(alpha = 0.85f),
                 ),
                 textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TapToReadBar(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Button(
-            onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = FeedAccent,
-                contentColor = Color.White,
-            ),
-            elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 4.dp,
-                pressedElevation = 2.dp,
-            ),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.OpenInNew,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "Open original",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
             )
         }
     }

@@ -125,6 +125,20 @@ enum class FeedHub(
             NewsCategory.Finance,
         ),
     ),
+    DailyRitual(
+        displayName = "Mind Fuel ⚡",
+        subtitle = "10 briefs a day — build your streak",
+        categories = setOf(
+            NewsCategory.ArtificialIntelligence,
+            NewsCategory.Technology,
+            NewsCategory.Education,
+            NewsCategory.WorldNews,
+            NewsCategory.GovernmentSchemes,
+            NewsCategory.GovernmentPolicies,
+            NewsCategory.DistrictNews,
+            NewsCategory.Finance,
+        ),
+    ),
     CuriosityCivic(
         displayName = "Curiosity & Civic",
         subtitle = "Science, schemes, money sense",
@@ -167,8 +181,10 @@ enum class FeedHub(
 
         fun stripLabelsForFeed(favoriteTopics: Set<String>): List<String> {
             val selectedHubs = entries.filter { hub ->
-                hub.displayName in favoriteTopics ||
-                    hub.categories.any { it.displayName in favoriteTopics }
+                hub != DailyRitual && (
+                    hub.displayName in favoriteTopics ||
+                        hub.categories.any { it.displayName in favoriteTopics }
+                    )
             }
             val hubs = if (selectedHubs.isNotEmpty()) {
                 selectedHubs
@@ -183,6 +199,7 @@ enum class FeedHub(
             }
             return buildList {
                 add(ALL_LABEL)
+                add(DailyRitual.displayName)
                 addAll(hubs.map { it.displayName })
                 add(VIDEOS_LABEL)
             }

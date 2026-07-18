@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
@@ -53,7 +52,6 @@ import com.prod.contentnews.feature.settings.SettingsRoute
 import com.prod.contentnews.ui.components.StartupLoadingScreen
 import com.prod.contentnews.ui.theme.ContentTheme
 import com.prod.contentnews.ui.theme.FeedAccent
-import com.prod.contentnews.ui.theme.FeedTopicMuted
 import com.prod.contentnews.ui.theme.feedCanvasColor
 
 @Composable
@@ -149,12 +147,11 @@ fun ContentApp(
                 },
                 contentWindowInsets = WindowInsets.statusBars,
                 bottomBar = {
-                    val feedNav = selectedTab == TopLevelRoute.Feed
                     NavigationBar(
                         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
                         windowInsets = WindowInsets(0.dp),
-                        containerColor = if (feedNav) feedCanvas else NavigationBarDefaults.containerColor,
-                        contentColor = if (feedNav) Color.White else MaterialTheme.colorScheme.onSurface,
+                        containerColor = Color(0xFF0E0E0E),
+                        contentColor = Color.White,
                     ) {
                         TopLevelRoute.entries.forEach { route ->
                             val selected = selectedTab == route
@@ -168,17 +165,13 @@ fun ContentApp(
                                     )
                                 },
                                 icon = { RouteGlyph(route) },
-                                colors = if (feedNav) {
-                                    NavigationBarItemDefaults.colors(
-                                        selectedIconColor = FeedAccent,
-                                        selectedTextColor = FeedAccent,
-                                        unselectedIconColor = FeedTopicMuted,
-                                        unselectedTextColor = FeedTopicMuted,
-                                        indicatorColor = Color.Transparent,
-                                    )
-                                } else {
-                                    NavigationBarItemDefaults.colors()
-                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = FeedAccent,
+                                    selectedTextColor = FeedAccent,
+                                    unselectedIconColor = Color(0xFFB8B8B8),
+                                    unselectedTextColor = Color(0xFFB8B8B8),
+                                    indicatorColor = Color.Transparent,
+                                ),
                             )
                         }
                     }

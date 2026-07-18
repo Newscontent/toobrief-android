@@ -84,10 +84,20 @@ internal val allFeedTopicLabels: List<String> = buildList {
     add(FeedHub.VIDEOS_LABEL)
 }
 
-/** Personalized strip: All + selected hubs + Videos (+ More for full list). */
+/** Personalized strip: All + Daily Ritual + selected hubs + Videos (+ More for full list). */
 internal fun buildFeedTopicLabels(favoriteTopics: Set<String>, showAllTopics: Boolean): List<String> {
-    if (showAllTopics) return allFeedTopicLabels
+    if (showAllTopics) {
+        return buildList {
+            add(FeedHub.ALL_LABEL)
+            add(FeedHub.DailyRitual.displayName)
+            addAll(FeedHub.entries.filter { it != FeedHub.DailyRitual }.map { it.displayName })
+            add(FeedHub.VIDEOS_LABEL)
+        }
+    }
     val labels = FeedHub.stripLabelsForFeed(favoriteTopics)
-    val hubCount = labels.count { it != FeedHub.ALL_LABEL && it != FeedHub.VIDEOS_LABEL }
-    return if (hubCount < FeedHub.entries.size) labels + "More" else labels
+    val hubCount = labels.count {
+        it != FeedHub.ALL_LABEL && it != FeedHub.VIDEOS_LABEL && it != FeedHub.DailyRitual.displayName
+    }
+    val otherHubs = FeedHub.entries.count { it != FeedHub.DailyRitual }
+    return if (hubCount < otherHubs) labels + "More" else labels
 }

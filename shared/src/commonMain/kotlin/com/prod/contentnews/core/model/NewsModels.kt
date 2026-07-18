@@ -106,7 +106,16 @@ data class UserNewsPreferences(
     val learnedCountToday: Int = 0,
     val lastLearnedDay: String? = null,
     val learnedArticleIdsToday: Set<String> = emptySet(),
+    val hasCompletedRitualOnboarding: Boolean = false,
+    val ritualGoalReason: String? = null,
+    val ritualCompletedDays: Set<String> = emptySet(),
 )
+
+/** Daily Ritual reading goal (learned stories per calendar day). */
+const val DAILY_RITUAL_GOAL = 10
+
+/** Streak milestone badges unlocked by consecutive completed ritual days. */
+val DAILY_RITUAL_BADGE_DAYS: List<Int> = listOf(3, 7, 14, 30)
 
 @Serializable
 enum class NewsRegion(val code: String, val displayName: String) {
