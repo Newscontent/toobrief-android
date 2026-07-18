@@ -42,6 +42,10 @@ class ArticleRow(Base):
     location = Column(String, nullable=True)
     tags = Column(Text, nullable=True)
     why_it_matters = Column(Text, nullable=True)
+    takeaways = Column(Text, nullable=True)
+    quiz_prompt = Column(Text, nullable=True)
+    quiz_options = Column(Text, nullable=True)
+    quiz_answer_index = Column(Integer, nullable=True)
     ai_confidence = Column(Float, nullable=True)
     editor_boost = Column(Float, nullable=False, default=0.0)
     source_id = Column(String, nullable=True)
@@ -255,6 +259,10 @@ def _ensure_article_metadata_columns(engine) -> None:
         "location": "VARCHAR",
         "tags": "TEXT",
         "why_it_matters": "TEXT",
+        "takeaways": "TEXT",
+        "quiz_prompt": "TEXT",
+        "quiz_options": "TEXT",
+        "quiz_answer_index": "INTEGER",
         "ai_confidence": "DOUBLE PRECISION",
         "editor_boost": "DOUBLE PRECISION NOT NULL DEFAULT 0",
         "source_id": "VARCHAR",
@@ -410,6 +418,22 @@ def tags_from_json(raw: str | None) -> list[str]:
         return [str(item) for item in value] if isinstance(value, list) else []
     except json.JSONDecodeError:
         return []
+
+
+def takeaways_to_json(takeaways: list[str]) -> str:
+    return json.dumps(takeaways[:5])
+
+
+def takeaways_from_json(raw: str | None) -> list[str]:
+    return tags_from_json(raw)[:5]
+
+
+def quiz_options_to_json(options: list[str]) -> str:
+    return json.dumps(options[:4])
+
+
+def quiz_options_from_json(raw: str | None) -> list[str]:
+    return tags_from_json(raw)[:4]
 
 
 def now_ms() -> int:

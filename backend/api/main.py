@@ -39,7 +39,9 @@ from models import (
     UserEventRow,
     create_session_factory,
     now_ms,
+    quiz_options_from_json,
     tags_from_json,
+    takeaways_from_json,
 )
 from feed_cache import cache_key, get_cached, invalidate_feed_cache, set_cached
 from ranking_service import sort_articles_for_feed
@@ -189,6 +191,10 @@ class ArticleDto(BaseModel):
     region: str = "global"
     tags: list[str] = []
     whyItMatters: Optional[str] = None
+    takeaways: list[str] = []
+    quizPrompt: Optional[str] = None
+    quizOptions: list[str] = []
+    quizAnswerIndex: Optional[int] = None
     mediaType: str = "image"
     videoUrl: Optional[str] = None
     hostedVideoUrl: Optional[str] = None
@@ -261,6 +267,10 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         region=getattr(row, "region", None) or "global",
         tags=tags_from_json(getattr(row, "tags", None)),
         whyItMatters=getattr(row, "why_it_matters", None),
+        takeaways=takeaways_from_json(getattr(row, "takeaways", None)),
+        quizPrompt=getattr(row, "quiz_prompt", None),
+        quizOptions=quiz_options_from_json(getattr(row, "quiz_options", None)),
+        quizAnswerIndex=getattr(row, "quiz_answer_index", None),
         mediaType=getattr(row, "media_type", None) or "image",
         videoUrl=getattr(row, "video_url", None),
         hostedVideoUrl=getattr(row, "hosted_video_url", None),

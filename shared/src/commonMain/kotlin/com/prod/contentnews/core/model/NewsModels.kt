@@ -18,6 +18,10 @@ data class Article(
     val trustSignals: List<TrustSignal> = emptyList(),
     val tags: List<String> = emptyList(),
     val whyItMatters: String? = null,
+    val takeaways: List<String> = emptyList(),
+    val quizPrompt: String? = null,
+    val quizOptions: List<String> = emptyList(),
+    val quizAnswerIndex: Int? = null,
     val mediaType: String = "image",
     val videoUrl: String? = null,
     val hostedVideoUrl: String? = null,
@@ -98,6 +102,10 @@ data class UserNewsPreferences(
     val notificationsEnabled: Boolean = true,
     val notificationTopics: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),
+    val learnedStreakDays: Int = 0,
+    val learnedCountToday: Int = 0,
+    val lastLearnedDay: String? = null,
+    val learnedArticleIdsToday: Set<String> = emptySet(),
 )
 
 @Serializable

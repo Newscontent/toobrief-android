@@ -26,6 +26,12 @@ data class ArticleEntity(
     val isRead: Boolean,
     val trustSignals: String,
     val feedRank: Int = 0,
+    val tags: String = "",
+    val whyItMatters: String? = null,
+    val takeaways: String = "",
+    val quizPrompt: String? = null,
+    val quizOptions: String = "",
+    val quizAnswerIndex: Int? = null,
     val mediaType: String = "image",
     val videoUrl: String? = null,
     val hostedVideoUrl: String? = null,
@@ -53,6 +59,12 @@ fun ArticleEntity.asExternalModel(): Article =
         isSaved = isSaved,
         isRead = isRead,
         trustSignals = trustSignals.toTrustSignals(),
+        tags = tags.toStringList(),
+        whyItMatters = whyItMatters?.sanitizeNewsText(),
+        takeaways = takeaways.toStringList(),
+        quizPrompt = quizPrompt?.sanitizeNewsText(),
+        quizOptions = quizOptions.toStringList(),
+        quizAnswerIndex = quizAnswerIndex,
         mediaType = mediaType,
         videoUrl = videoUrl,
         hostedVideoUrl = hostedVideoUrl,
@@ -79,6 +91,12 @@ fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.
         isRead = existing?.isRead ?: isRead,
         trustSignals = trustSignals.toStorageString(),
         feedRank = feedRank,
+        tags = tags.toStorageList(),
+        whyItMatters = whyItMatters,
+        takeaways = takeaways.toStorageList(),
+        quizPrompt = quizPrompt,
+        quizOptions = quizOptions.toStorageList(),
+        quizAnswerIndex = quizAnswerIndex,
         mediaType = mediaType,
         videoUrl = videoUrl,
         hostedVideoUrl = hostedVideoUrl,
@@ -102,4 +120,13 @@ private fun String.toTrustSignals(): List<TrustSignal> =
                 detail = parts.getOrElse(1) { "" },
             )
         }
+        .toList()
+
+private fun List<String>.toStorageList(): String =
+    joinToString(separator = "\n") { it.trim() }.trim()
+
+private fun String.toStringList(): List<String> =
+    lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
         .toList()

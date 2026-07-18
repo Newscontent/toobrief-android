@@ -1,4 +1,4 @@
-"""Optional AI enrichment via NVIDIA NIM — summaries and tags."""
+"""Optional AI enrichment via NVIDIA NIM — summaries, tags, and explain mode."""
 
 import json
 import logging
@@ -9,7 +9,7 @@ from typing import Optional
 
 import httpx
 
-from models import ArticleRow, tags_to_json
+from models import ArticleRow, quiz_options_to_json, tags_to_json, takeaways_to_json
 
 logger = logging.getLogger("trusted_news.ai")
 
@@ -86,9 +86,11 @@ def enrich_article_metadata(
         return None, None, [], 0.0
 
     prompt = (
-        "You are a news editor. Return JSON only with keys: "
+        "You are a news editor for exam and civic learners. Return JSON only with keys: "
         "summary (max 70 words), category, location, tags (array of strings), "
-        "why_it_matters (one sentence), confidence (0-1).\n"
+        "why_it_matters (one sentence), takeaways (array of exactly 3 short bullets), "
+        "quiz_prompt (one factual question), quiz_options (array of exactly 4 short answers), "
+        "quiz_answer_index (0-3 integer for the correct option), confidence (0-1).\n"
         f"Headline: {article.headline}\n"
         f"URL: {article.original_url}\n"
         f"Existing summary: {article.summary[:300]}"
@@ -102,6 +104,7 @@ def enrich_article_metadata(
         tags = [str(t) for t in (data.get("tags") or [])][:8]
         confidence = float(data.get("confidence") or 0.75)
         _apply_metadata_fields(article, data, tags)
+        _apply_explain_fields(article, data)
         return summary, why, tags, confidence
     except Exception as exc:
         logger.warning("AI enrichment failed for %s: %s", article.id, exc)
@@ -109,12 +112,15 @@ def enrich_article_metadata(
 
 
 def enrich_licensed_article(client: httpx.Client, article: ArticleRow) -> float:
-    """Full AI enrichment for LicensedSummary: category, tags, importance hint."""
+    """Full AI enrichment for LicensedSummary: category, tags, explain mode, importance."""
     if not _ai_enabled() or article.license != "LicensedSummary":
         return 0.0
     prompt = (
-        "You are a news editor. Return JSON only with keys: "
+        "You are a news editor for exam and civic learners. Return JSON only with keys: "
         "category, location, tags (array of strings), why_it_matters (one sentence), "
+        "takeaways (array of exactly 3 short bullets), "
+        "quiz_prompt (one factual question), quiz_options (array of exactly 4 short answers), "
+        "quiz_answer_index (0-3 integer for the correct option), "
         "importance_hint (0-100 integer), confidence (0-1). Do NOT rewrite the summary.\n"
         f"Headline: {article.headline}\n"
         f"Summary: {article.summary[:300]}"
@@ -128,6 +134,7 @@ def enrich_licensed_article(client: httpx.Client, article: ArticleRow) -> float:
         why = str(data.get("why_it_matters") or "").strip()
         if why:
             article.why_it_matters = why
+        _apply_explain_fields(article, data)
         hint = data.get("importance_hint")
         if hint is not None:
             article.importance_score = max(0.0, min(1.0, float(hint) / 100.0))
@@ -145,8 +152,11 @@ def enrich_article_tags_only(client: httpx.Client, article: ArticleRow) -> float
     if not _ai_enabled() or article.license != "LicensedSummary":
         return 0.0
     prompt = (
-        "You are a news editor. Return JSON only with keys: "
+        "You are a news editor for exam and civic learners. Return JSON only with keys: "
         "category, location, tags (array of strings), why_it_matters (one sentence), "
+        "takeaways (array of exactly 3 short bullets), "
+        "quiz_prompt (one factual question), quiz_options (array of exactly 4 short answers), "
+        "quiz_answer_index (0-3 integer for the correct option), "
         "confidence (0-1). Do NOT rewrite the summary.\n"
         f"Headline: {article.headline}\n"
         f"Summary: {article.summary[:300]}"
@@ -160,6 +170,7 @@ def enrich_article_tags_only(client: httpx.Client, article: ArticleRow) -> float
         why = str(data.get("why_it_matters") or "").strip()
         if why:
             article.why_it_matters = why
+        _apply_explain_fields(article, data)
         return float(data.get("confidence") or 0.8)
     except Exception as exc:
         logger.warning("AI tag enrichment failed for %s: %s", article.id, exc)
@@ -175,3 +186,34 @@ def _apply_metadata_fields(article: ArticleRow, data: dict, tags: list[str]) -> 
         article.location = location
     if tags:
         article.tags = tags_to_json(tags)
+
+
+def _apply_explain_fields(article: ArticleRow, data: dict) -> None:
+    takeaways = [
+        str(item).strip()
+        for item in (data.get("takeaways") or [])
+        if str(item).strip()
+    ][:3]
+    if takeaways:
+        article.takeaways = takeaways_to_json(takeaways)
+
+    quiz_prompt = str(data.get("quiz_prompt") or "").strip()
+    quiz_options = [
+        str(item).strip()
+        for item in (data.get("quiz_options") or [])
+        if str(item).strip()
+    ][:4]
+    answer_raw = data.get("quiz_answer_index")
+    answer_index: Optional[int] = None
+    if answer_raw is not None and quiz_options:
+        try:
+            answer_index = int(answer_raw)
+        except (TypeError, ValueError):
+            answer_index = None
+        if answer_index is not None and not (0 <= answer_index < len(quiz_options)):
+            answer_index = None
+
+    if quiz_prompt and quiz_options and answer_index is not None:
+        article.quiz_prompt = quiz_prompt
+        article.quiz_options = quiz_options_to_json(quiz_options)
+        article.quiz_answer_index = answer_index

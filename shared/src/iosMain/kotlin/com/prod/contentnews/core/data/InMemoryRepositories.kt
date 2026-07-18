@@ -199,4 +199,17 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
     override suspend fun clearRecentSearches() {
         mutablePreferences.value = mutablePreferences.value.copy(recentSearches = emptyList())
     }
+
+    override suspend fun markArticleLearned(articleId: String) {
+        val id = articleId.trim()
+        if (id.isEmpty()) return
+        val current = mutablePreferences.value
+        if (id in current.learnedArticleIdsToday) return
+        mutablePreferences.value = current.copy(
+            learnedStreakDays = current.learnedStreakDays.coerceAtLeast(1),
+            learnedCountToday = current.learnedCountToday + 1,
+            lastLearnedDay = "today",
+            learnedArticleIdsToday = current.learnedArticleIdsToday + id,
+        )
+    }
 }

@@ -3,9 +3,10 @@ package com.prod.contentnews.core.datastore
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -17,6 +18,8 @@ import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import java.io.IOException
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -40,28 +43,32 @@ class DataStoreUserPreferencesRepository(
                 }
             }
             .map { preferences ->
-            UserNewsPreferences(
-                hiddenCategories = preferences[PreferenceKeys.hiddenCategories]
-                    .orEmpty()
-                    .mapNotNull { stored -> stored.toCategoryOrNull() }
-                    .toSet(),
-                blockedPublisherIds = preferences[PreferenceKeys.blockedPublisherIds].orEmpty(),
-                blockedKeywords = preferences[PreferenceKeys.blockedKeywords].orEmpty(),
-                favoriteTopics = preferences[PreferenceKeys.favoriteTopics].orEmpty(),
-                language = preferences[PreferenceKeys.language].toEnumOrDefault(AppLanguage.English),
-                themeMode = preferences[PreferenceKeys.themeMode].toEnumOrDefault(AppThemeMode.System),
-                textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
-                videoWifiOnly = preferences[PreferenceKeys.videoWifiOnly] ?: false,
-                hasCompletedOnboarding = preferences[PreferenceKeys.hasCompletedOnboarding] ?: false,
-                region = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.Global),
-                notificationsEnabled = preferences[PreferenceKeys.notificationsEnabled] ?: true,
-                notificationTopics = preferences[PreferenceKeys.notificationTopics].orEmpty(),
-                recentSearches = preferences[PreferenceKeys.recentSearches]
-                    ?.split("|")
-                    ?.filter { term -> term.isNotBlank() }
-                    .orEmpty(),
-            )
-        }
+                UserNewsPreferences(
+                    hiddenCategories = preferences[PreferenceKeys.hiddenCategories]
+                        .orEmpty()
+                        .mapNotNull { stored -> stored.toCategoryOrNull() }
+                        .toSet(),
+                    blockedPublisherIds = preferences[PreferenceKeys.blockedPublisherIds].orEmpty(),
+                    blockedKeywords = preferences[PreferenceKeys.blockedKeywords].orEmpty(),
+                    favoriteTopics = preferences[PreferenceKeys.favoriteTopics].orEmpty(),
+                    language = preferences[PreferenceKeys.language].toEnumOrDefault(AppLanguage.English),
+                    themeMode = preferences[PreferenceKeys.themeMode].toEnumOrDefault(AppThemeMode.System),
+                    textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
+                    videoWifiOnly = preferences[PreferenceKeys.videoWifiOnly] ?: false,
+                    hasCompletedOnboarding = preferences[PreferenceKeys.hasCompletedOnboarding] ?: false,
+                    region = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.Global),
+                    notificationsEnabled = preferences[PreferenceKeys.notificationsEnabled] ?: true,
+                    notificationTopics = preferences[PreferenceKeys.notificationTopics].orEmpty(),
+                    recentSearches = preferences[PreferenceKeys.recentSearches]
+                        ?.split("|")
+                        ?.filter { term -> term.isNotBlank() }
+                        .orEmpty(),
+                    learnedStreakDays = preferences[PreferenceKeys.learnedStreakDays] ?: 0,
+                    learnedCountToday = preferences[PreferenceKeys.learnedCountToday] ?: 0,
+                    lastLearnedDay = preferences[PreferenceKeys.lastLearnedDay],
+                    learnedArticleIdsToday = preferences[PreferenceKeys.learnedArticleIdsToday].orEmpty(),
+                )
+            }
 
     override suspend fun setCategoryHidden(category: NewsCategory, hidden: Boolean) {
         updateSet(PreferenceKeys.hiddenCategories, category.name, hidden)
@@ -153,6 +160,44 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun markArticleLearned(articleId: String) {
+        val id = articleId.trim()
+        if (id.isEmpty()) return
+        val today = LocalDate.now().toString()
+        dataStore.edit { preferences ->
+            val lastDay = preferences[PreferenceKeys.lastLearnedDay]
+            val learnedToday = if (lastDay == today) {
+                preferences[PreferenceKeys.learnedArticleIdsToday].orEmpty()
+            } else {
+                emptySet()
+            }
+            if (id in learnedToday) return@edit
+
+            val previousStreak = preferences[PreferenceKeys.learnedStreakDays] ?: 0
+            val streak = when {
+                lastDay == null -> 1
+                lastDay == today -> previousStreak.coerceAtLeast(1)
+                else -> {
+                    val yesterday = LocalDate.now().minusDays(1).toString()
+                    if (lastDay == yesterday || daysBetween(lastDay, today) == 1L) {
+                        previousStreak + 1
+                    } else {
+                        1
+                    }
+                }
+            }
+            preferences[PreferenceKeys.lastLearnedDay] = today
+            preferences[PreferenceKeys.learnedStreakDays] = streak
+            preferences[PreferenceKeys.learnedArticleIdsToday] = learnedToday + id
+            preferences[PreferenceKeys.learnedCountToday] = learnedToday.size + 1
+        }
+    }
+
+    private fun daysBetween(fromDay: String, toDay: String): Long =
+        runCatching {
+            ChronoUnit.DAYS.between(LocalDate.parse(fromDay), LocalDate.parse(toDay))
+        }.getOrDefault(Long.MAX_VALUE)
+
     private suspend fun updateSet(key: Preferences.Key<Set<String>>, value: String, enabled: Boolean) {
         dataStore.edit { preferences ->
             val current = preferences[key].orEmpty()
@@ -175,6 +220,10 @@ private object PreferenceKeys {
     val notificationsEnabled = booleanPreferencesKey("notifications_enabled")
     val notificationTopics = stringSetPreferencesKey("notification_topics")
     val recentSearches = stringPreferencesKey("recent_searches")
+    val learnedStreakDays = intPreferencesKey("learned_streak_days")
+    val learnedCountToday = intPreferencesKey("learned_count_today")
+    val lastLearnedDay = stringPreferencesKey("last_learned_day")
+    val learnedArticleIdsToday = stringSetPreferencesKey("learned_article_ids_today")
 }
 
 private fun String.toCategoryOrNull(): NewsCategory? =

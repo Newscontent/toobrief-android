@@ -6,6 +6,7 @@ import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
+import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.network.NewsAnalytics
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
@@ -23,6 +24,7 @@ class FeedViewModel(
     private val refreshNews: RefreshNewsUseCase,
     private val loadMoreFeed: LoadMoreFeedUseCase,
     private val saveArticle: SaveArticleUseCase,
+    private val preferencesRepository: UserPreferencesRepository,
     private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
 ) : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
@@ -165,7 +167,14 @@ class FeedViewModel(
             if (_activeVideoArticleId.value == trackedId) {
                 lastTrackedArticleId = trackedId
                 newsAnalytics.recordView(trackedId, VIEW_DWELL_MS)
+                preferencesRepository.markArticleLearned(trackedId)
             }
+        }
+    }
+
+    fun markLearned(articleId: String) {
+        viewModelScope.launch {
+            preferencesRepository.markArticleLearned(articleId)
         }
     }
 

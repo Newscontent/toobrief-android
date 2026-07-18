@@ -82,6 +82,7 @@ import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.ui.theme.relativeLuminance
 import com.prod.contentnews.util.buildCategoryImagePool
+import com.prod.contentnews.util.explainContent
 import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.LocalCategoryImagePool
@@ -102,6 +103,7 @@ fun FeedRoute(
             refreshNews = dependencies.refreshNews,
             loadMoreFeed = dependencies.loadMoreFeed,
             saveArticle = dependencies.saveArticle,
+            preferencesRepository = dependencies.preferencesRepository,
             newsAnalytics = dependencies.newsAnalytics,
         )
     }
@@ -201,6 +203,13 @@ fun FeedRoute(
                     scrollState = topicScrollState,
                     expandedLayout = expandedLayout,
                     feedCanvas = feedCanvas,
+                )
+
+                LearnedStreakBar(
+                    streakDays = preferences.learnedStreakDays,
+                    learnedToday = preferences.learnedCountToday,
+                    feedCanvas = feedCanvas,
+                    feedCardInk = feedCardInk,
                 )
 
                 when {
@@ -356,8 +365,10 @@ fun FeedRoute(
                                             apiBaseUrl = dependencies.apiBaseUrl,
                                             isActive = pagerState.settledPage == page,
                                             videoAutoplayEnabled = videoAutoplayEnabled,
+                                            isLearned = article.id in preferences.learnedArticleIdsToday,
                                             onOpen = { onOpenArticle(article.originalUrl) },
                                             onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
+                                            onMarkLearned = { viewModel.markLearned(article.id) },
                                             onShare = {
                                                 viewModel.recordShare(article.id)
                                                 com.prod.contentnews.platform.shareText(
@@ -476,6 +487,39 @@ private fun AllCaughtUpCard(
 }
 
 @Composable
+private fun LearnedStreakBar(
+    streakDays: Int,
+    learnedToday: Int,
+    feedCanvas: Color,
+    feedCardInk: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (streakDays <= 0 && learnedToday <= 0) return
+    val label = buildString {
+        if (streakDays > 0) {
+            append(if (streakDays == 1) "1-day streak" else "$streakDays-day streak")
+        }
+        if (learnedToday > 0) {
+            if (isNotEmpty()) append(" · ")
+            append("$learnedToday learned today")
+        }
+    }
+    Text(
+        text = label,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(feedCanvas)
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelMedium.copy(
+            color = feedCardInk.copy(alpha = 0.7f),
+            fontWeight = FontWeight.Medium,
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
 fun InshortsArticleCard(
     article: Article,
     imageModel: String?,
@@ -489,6 +533,8 @@ fun InshortsArticleCard(
     expandedLayout: Boolean = false,
     feedCardSurface: Color = feedCardSurfaceColor(),
     feedCardInk: Color = feedCardInkColor(),
+    isLearned: Boolean = false,
+    onMarkLearned: () -> Unit = {},
 ) {
     val headlineSize = if (expandedLayout) 30.sp else 20.sp
     val headlineLineHeight = if (expandedLayout) 38.sp else 26.sp
@@ -498,6 +544,10 @@ fun InshortsArticleCard(
     // ~16:10 phone hero, ~16:9 tablet hero via weight ratio
     val imageSectionWeight = 1.0f
     val textSectionWeight = if (expandedLayout) 0.78f else 0.72f
+    var explainOpen by remember(article.id) { mutableStateOf(false) }
+    val explain = remember(article.id, article.takeaways, article.whyItMatters, article.summary) {
+        article.explainContent()
+    }
 
     Card(
         modifier = modifier
@@ -542,27 +592,46 @@ fun InshortsArticleCard(
                         lineHeight = headlineLineHeight,
                         color = feedCardInk,
                     ),
-                    maxLines = if (expandedLayout) 4 else 3,
+                    maxLines = if (explainOpen) {
+                        if (expandedLayout) 3 else 2
+                    } else if (expandedLayout) {
+                        4
+                    } else {
+                        3
+                    },
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(if (expandedLayout) 10.dp else 8.dp))
                 Text(
                     text = article.feedBodyText(),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f, fill = !explainOpen),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = bodySize,
                         lineHeight = bodyLineHeight,
                         color = FeedCardMuted,
                     ),
-                    maxLines = 14,
+                    maxLines = if (explainOpen) 4 else 14,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                ExplainModeSection(
+                    explainOpen = explainOpen,
+                    onToggle = { explainOpen = !explainOpen },
+                    takeaways = explain.takeaways,
+                    quizPrompt = explain.quizPrompt,
+                    quizOptions = explain.quizOptions,
+                    quizAnswerIndex = explain.quizAnswerIndex,
+                    isLearned = isLearned,
+                    onMarkLearned = onMarkLearned,
+                    feedCardInk = feedCardInk,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = buildString {
                         append(article.relativePublishedTime())
                         append("  |  ")
                         append(article.publisher.name)
+                        if (isLearned) append("  ·  Learned")
                     },
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = FeedCardMuted,
@@ -574,6 +643,98 @@ fun InshortsArticleCard(
             }
             TapToReadBar(onClick = onOpen)
         }
+    }
+}
+
+@Composable
+private fun ExplainModeSection(
+    explainOpen: Boolean,
+    onToggle: () -> Unit,
+    takeaways: List<String>,
+    quizPrompt: String?,
+    quizOptions: List<String>,
+    quizAnswerIndex: Int?,
+    isLearned: Boolean,
+    onMarkLearned: () -> Unit,
+    feedCardInk: Color,
+) {
+    var selectedOption by remember(quizPrompt, quizOptions) { mutableStateOf<Int?>(null) }
+    Text(
+        text = if (explainOpen) "Hide explain" else "Explain",
+        modifier = Modifier.clickable(onClick = onToggle),
+        style = MaterialTheme.typography.labelLarge.copy(
+            color = FeedAccent,
+            fontWeight = FontWeight.SemiBold,
+        ),
+    )
+    if (!explainOpen) return
+
+    Spacer(modifier = Modifier.height(6.dp))
+    takeaways.forEach { bullet ->
+        Text(
+            text = "· $bullet",
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = feedCardInk.copy(alpha = 0.88f),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+    }
+
+    if (!quizPrompt.isNullOrBlank() && quizOptions.size >= 2 && quizAnswerIndex != null) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = quizPrompt,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = feedCardInk,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        quizOptions.forEachIndexed { index, option ->
+            val picked = selectedOption == index
+            val correct = selectedOption != null && index == quizAnswerIndex
+            val wrong = picked && index != quizAnswerIndex
+            val tint = when {
+                correct -> FeedAccent
+                wrong -> feedCardInk.copy(alpha = 0.45f)
+                else -> FeedCardMuted
+            }
+            Text(
+                text = option,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = selectedOption == null) {
+                        selectedOption = index
+                        onMarkLearned()
+                    }
+                    .padding(vertical = 2.dp),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = tint,
+                    fontWeight = if (correct || picked) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    if (!isLearned) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Got it",
+            modifier = Modifier.clickable(onClick = onMarkLearned),
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = FeedAccent,
+                fontWeight = FontWeight.SemiBold,
+            ),
+        )
     }
 }
 

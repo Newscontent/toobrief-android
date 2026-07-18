@@ -43,4 +43,5 @@ interface UserPreferencesRepository {
     suspend fun setNotificationTopic(topic: String, enabled: Boolean)
     suspend fun addRecentSearch(query: String)
     suspend fun clearRecentSearches()
+    suspend fun markArticleLearned(articleId: String)
 }

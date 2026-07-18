@@ -113,6 +113,31 @@ enum class FeedHub(
             NewsCategory.Robotics,
         ),
     ),
+    ExamAndCurrentAffairs(
+        displayName = "Exam & Current Affairs",
+        subtitle = "UPSC / SSC / boards — facts that stick",
+        categories = setOf(
+            NewsCategory.DistrictNews,
+            NewsCategory.GovernmentSchemes,
+            NewsCategory.GovernmentPolicies,
+            NewsCategory.WorldNews,
+            NewsCategory.Education,
+            NewsCategory.Finance,
+        ),
+    ),
+    CuriosityCivic(
+        displayName = "Curiosity & Civic",
+        subtitle = "Science, schemes, money sense",
+        categories = setOf(
+            NewsCategory.Science,
+            NewsCategory.Space,
+            NewsCategory.GovernmentSchemes,
+            NewsCategory.Finance,
+            NewsCategory.Education,
+            NewsCategory.Healthcare,
+            NewsCategory.Agriculture,
+        ),
+    ),
     ;
 
     companion object {
@@ -121,8 +146,8 @@ enum class FeedHub(
 
         val defaultOnboardingSelection: Set<String> = setOf(
             ForEveryone.displayName,
+            ExamAndCurrentAffairs.displayName,
             HowToUseAi.displayName,
-            NewAiModels.displayName,
         )
 
         fun fromDisplayName(name: String): FeedHub? =
@@ -148,7 +173,13 @@ enum class FeedHub(
             val hubs = if (selectedHubs.isNotEmpty()) {
                 selectedHubs
             } else {
-                listOf(ForEveryone, NewAiModels, HowToUseAi, BuildersTech, JobsAndCareers)
+                listOf(
+                    ForEveryone,
+                    ExamAndCurrentAffairs,
+                    HowToUseAi,
+                    NewAiModels,
+                    CuriosityCivic,
+                )
             }
             return buildList {
                 add(ALL_LABEL)
