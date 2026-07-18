@@ -10,8 +10,8 @@ fun Article.isMetadataOnly(): Boolean =
     }
 
 /**
- * Ordered image sources: backend proxy first (sends Referer), then direct publisher media.
- * MetadataOnly articles still show images when URLs exist.
+ * Ordered image sources: direct publisher URLs first (fast when cacheable),
+ * then backend proxy (Referer + OG resolve) as fallback.
  */
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
     val base = apiBaseUrl.trimEnd('/')
@@ -24,8 +24,8 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
     if (base.isBlank()) return direct
 
     val proxy = "$base/v1/articles/$id/image?w=$widthPx"
-    // Prefer proxy for hotlink-prone publishers; still allow direct as fallback.
-    return (listOf(proxy) + direct).distinct()
+    // Direct first for speed; proxy recovers hotlink blocks / missing OG.
+    return (direct + listOf(proxy)).distinct()
 }
 
 /**
@@ -58,8 +58,8 @@ fun buildCategoryImagePool(articles: List<Article>, maxPerCategory: Int = 4): Ma
 }
 
 /**
- * Own candidates first when present; if this story has no image, prefer covers
- * from other same-category (then any) feed stories before proxy / placeholder.
+ * Own image candidates first; related category covers only after own sources
+ * (used by FallbackHeroImage error chain — never shown as primary when own exists).
  */
 fun Article.heroImageCandidatesWithRelated(
     apiBaseUrl: String,
@@ -67,6 +67,7 @@ fun Article.heroImageCandidatesWithRelated(
     widthPx: Int = 720,
 ): List<String> {
     val ownDirect = directImageUrls()
+    val own = heroImageCandidates(apiBaseUrl, widthPx)
     val sameCategory = relatedByCategory[category].orEmpty()
     val pool = if (sameCategory.isNotEmpty()) {
         sameCategory
@@ -74,12 +75,7 @@ fun Article.heroImageCandidatesWithRelated(
         relatedByCategory.values.flatten().distinct()
     }
     val related = pool.filter { it !in ownDirect }.take(3)
-    val own = heroImageCandidates(apiBaseUrl, widthPx)
-    return if (ownDirect.isEmpty()) {
-        (related + own).distinct()
-    } else {
-        (own + related).distinct()
-    }
+    return (own + related).distinct()
 }
 
 /**

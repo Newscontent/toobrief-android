@@ -1,5 +1,6 @@
 package com.prod.contentnews.core.domain
 
+import com.prod.contentnews.core.domain.FeedQuery
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.NewsAnalytics
@@ -79,9 +80,9 @@ class RefreshNewsUseCase(
     private val articleRepository: ArticleRepository,
     private val preferencesRepository: UserPreferencesRepository,
 ) {
-    suspend operator fun invoke(): FeedRefreshResult {
+    suspend operator fun invoke(query: FeedQuery = FeedQuery(replaceLocalFeed = true)): FeedRefreshResult {
         val preferences = preferencesRepository.preferences.first()
-        return articleRepository.refresh(preferences)
+        return articleRepository.refresh(preferences, query)
     }
 }
 
@@ -89,9 +90,9 @@ class LoadMoreFeedUseCase(
     private val articleRepository: ArticleRepository,
     private val preferencesRepository: UserPreferencesRepository,
 ) {
-    suspend operator fun invoke(): FeedLoadMoreResult {
+    suspend operator fun invoke(query: FeedQuery = FeedQuery()): FeedLoadMoreResult {
         val preferences = preferencesRepository.preferences.first()
-        return articleRepository.loadMore(preferences)
+        return articleRepository.loadMore(preferences, query)
     }
 
     fun hasMore(): Boolean = articleRepository.hasMoreFeed()

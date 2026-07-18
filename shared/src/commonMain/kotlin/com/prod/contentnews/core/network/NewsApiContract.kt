@@ -20,6 +20,8 @@ interface NewsRemoteDataSource {
         preferences: UserNewsPreferences = UserNewsPreferences(),
         deviceId: String = "anonymous",
         pageSize: Int = FEED_PAGE_SIZE,
+        categories: String = "",
+        contentType: String = "all",
     ): FeedPageResult
 
     suspend fun syncUserState(

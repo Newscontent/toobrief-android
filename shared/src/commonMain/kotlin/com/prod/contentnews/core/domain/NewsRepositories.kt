@@ -14,8 +14,14 @@ interface ArticleRepository {
     fun savedArticles(): Flow<List<Article>>
     fun search(query: String, preferences: UserNewsPreferences): Flow<List<Article>>
     fun article(id: String): Flow<Article?>
-    suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult
-    suspend fun loadMore(preferences: UserNewsPreferences): FeedLoadMoreResult
+    suspend fun refresh(
+        preferences: UserNewsPreferences,
+        query: FeedQuery = FeedQuery(),
+    ): FeedRefreshResult
+    suspend fun loadMore(
+        preferences: UserNewsPreferences,
+        query: FeedQuery = FeedQuery(),
+    ): FeedLoadMoreResult
     fun hasMoreFeed(): Boolean
     suspend fun setSaved(articleId: String, saved: Boolean)
     suspend fun markRead(articleId: String)

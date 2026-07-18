@@ -84,8 +84,10 @@ import com.prod.contentnews.ui.theme.relativeLuminance
 import com.prod.contentnews.util.buildCategoryImagePool
 import com.prod.contentnews.util.explainContent
 import com.prod.contentnews.util.feedBodyText
+import com.prod.contentnews.util.heroImageCandidatesWithRelated
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.LocalCategoryImagePool
+import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.rememberVideoAutoplayEnabled
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
@@ -294,24 +296,35 @@ fun FeedRoute(
                         }
 
                         val platformContext = LocalPlatformContext.current
-                        LaunchedEffect(pagerState.settledPage, articles.size, dependencies.apiBaseUrl) {
+                        val heroWidthPx = rememberHeroImageWidthPx()
+                        val categoryImagePool = remember(articles) { buildCategoryImagePool(articles) }
+                        LaunchedEffect(
+                            pagerState.settledPage,
+                            articles.size,
+                            dependencies.apiBaseUrl,
+                            heroWidthPx,
+                            categoryImagePool,
+                        ) {
                             val imageLoader = SingletonImageLoader.get(platformContext)
                             val prefetchStart = pagerState.settledPage + 1
-                            val prefetchEnd = (pagerState.settledPage + 2).coerceAtMost(articles.lastIndex)
+                            val prefetchEnd = (pagerState.settledPage + 3).coerceAtMost(articles.lastIndex)
                             for (index in prefetchStart..prefetchEnd) {
                                 val article = articles.getOrNull(index) ?: continue
-                                val model = article.heroImageModel(dependencies.apiBaseUrl) ?: continue
-                                val sized = if (model.contains("?")) "$model&w=720" else "$model?w=720"
-                                imageLoader.enqueue(
-                                    ImageRequest.Builder(platformContext)
-                                        .data(sized)
-                                        .size(Size(720, 480))
-                                        .build(),
+                                val candidates = article.heroImageCandidatesWithRelated(
+                                    apiBaseUrl = dependencies.apiBaseUrl,
+                                    relatedByCategory = categoryImagePool,
+                                    widthPx = heroWidthPx,
                                 )
+                                candidates.take(2).forEach { model ->
+                                    imageLoader.enqueue(
+                                        ImageRequest.Builder(platformContext)
+                                            .data(model)
+                                            .size(Size(heroWidthPx, (heroWidthPx * 2) / 3))
+                                            .build(),
+                                    )
+                                }
                             }
                         }
-
-                        val categoryImagePool = remember(articles) { buildCategoryImagePool(articles) }
 
                         CompositionLocalProvider(LocalCategoryImagePool provides categoryImagePool) {
                             VerticalPager(
@@ -373,7 +386,7 @@ fun FeedRoute(
                                                 viewModel.recordShare(article.id)
                                                 com.prod.contentnews.platform.shareText(
                                                     title = article.headline,
-                                                    text = "${article.headline}\n\n${article.originalUrl}",
+                                                    text = "${article.headline}\n\n${article.feedBodyText()}\n\n${article.originalUrl}",
                                                 )
                                             },
                                             expandedLayout = expandedLayout,
@@ -550,9 +563,7 @@ fun InshortsArticleCard(
     }
 
     Card(
-        modifier = modifier
-            .fillMaxSize()
-            .clickable(onClick = onOpen),
+        modifier = modifier.fillMaxSize(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),

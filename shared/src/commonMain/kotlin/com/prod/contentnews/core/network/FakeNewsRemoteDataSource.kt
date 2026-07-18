@@ -10,8 +10,25 @@ class FakeNewsRemoteDataSource : NewsRemoteDataSource {
         preferences: UserNewsPreferences,
         deviceId: String,
         pageSize: Int,
+        categories: String,
+        contentType: String,
     ): FeedPageResult {
         val all = latestArticles(preferences, deviceId)
+            .let { list ->
+                if (categories.isBlank()) {
+                    list
+                } else {
+                    val allowed = categories.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    list.filter { it.category.name in allowed }
+                }
+            }
+            .let { list ->
+                when (contentType) {
+                    "video" -> list.filter { it.mediaType == "video" }
+                    "image" -> list.filter { it.mediaType != "video" }
+                    else -> list
+                }
+            }
         val start = cursor?.let { id -> all.indexOfFirst { it.id == id } + 1 }?.coerceAtLeast(0) ?: 0
         val page = all.drop(start).take(pageSize)
         val next = if (start + pageSize < all.size) page.lastOrNull()?.id else null

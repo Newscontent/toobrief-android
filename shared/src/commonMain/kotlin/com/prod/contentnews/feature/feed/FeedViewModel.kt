@@ -83,13 +83,13 @@ class FeedViewModel(
         if (_selectedTopic.value != topic) {
             _selectedTopic.value = topic
             _scrollToTopSignal.value += 1
+            refresh(scrollToTop = true)
         }
     }
 
     fun refreshIfStale(maxAgeMillis: Long = STALE_FEED_MILLIS) {
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         if (now - lastRefreshEpochMillis >= maxAgeMillis) {
-            // Background / resume sync — do not yank the reader back to page 0.
             refresh(scrollToTop = false)
         }
     }
@@ -106,7 +106,10 @@ class FeedViewModel(
             } else {
                 _isRefreshing.value = true
             }
-            val refreshResult = runCatching { refreshNews() }
+            val feedQuery = feedQueryForTopic(_selectedTopic.value).copy(
+                replaceLocalFeed = scrollToTop,
+            )
+            val refreshResult = runCatching { refreshNews(feedQuery) }
             lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val hasCachedArticles = allArticles.value.isNotEmpty()
             val failureDetail = refreshResult.exceptionOrNull()?.message.orEmpty()
@@ -123,10 +126,10 @@ class FeedViewModel(
                         _refreshMessage.value = when {
                             result.newArticleCount > 0 -> {
                                 val label = if (result.newArticleCount == 1) "story" else "stories"
-                                "${result.newArticleCount} new $label added"
+                                "${result.newArticleCount} new $label"
                             }
-                            result.totalSynced > 0 -> "Feed updated — showing latest stories"
-                            else -> "You're up to date — pulled the latest feed"
+                            result.totalSynced > 0 -> "Showing latest for ${_selectedTopic.value}"
+                            else -> "You're up to date"
                         }
                         _scrollToTopSignal.value += 1
                     }
@@ -152,7 +155,7 @@ class FeedViewModel(
         if (currentIndex < totalCount - 3) return
         viewModelScope.launch {
             _isLoadingMore.value = true
-            runCatching { loadMoreFeed() }
+            runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
             _isLoadingMore.value = false
         }
     }

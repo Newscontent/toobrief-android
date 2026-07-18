@@ -90,8 +90,15 @@ object AndroidDependencyGraph {
         val preferencesRepository = DataStoreUserPreferencesRepository(appContext)
         val articleRepository = RoomArticleRepository(
             articleDao = db.articleDao(),
-            remoteFeedPage = { cursor, preferences, deviceId, pageSize ->
-                remoteDataSource.fetchFeedPage(cursor, preferences, deviceId, pageSize)
+            remoteFeedPage = { cursor, preferences, deviceId, pageSize, categories, contentType ->
+                remoteDataSource.fetchFeedPage(
+                    cursor = cursor,
+                    preferences = preferences,
+                    deviceId = deviceId,
+                    pageSize = pageSize,
+                    categories = categories,
+                    contentType = contentType,
+                )
             },
             remoteSearch = { query, preferences, deviceId ->
                 remoteDataSource.searchArticles(query, preferences, deviceId)

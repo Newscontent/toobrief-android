@@ -44,6 +44,9 @@ interface ArticleDao {
     @Query("DELETE FROM articles WHERE isSaved = 0")
     suspend fun deleteAllUnsavedArticles()
 
+    @Query("DELETE FROM articles WHERE isSaved = 0 AND category IN (:categories)")
+    suspend fun deleteUnsavedInCategories(categories: List<String>)
+
     @Query("DELETE FROM articles WHERE isSaved = 0 AND publishedAtEpochMillis < :cutoffMillis")
     suspend fun deleteStaleUnsavedArticles(cutoffMillis: Long)
 
@@ -58,6 +61,22 @@ interface ArticleDao {
     @Transaction
     suspend fun syncFeedFromRemote(remoteArticles: List<ArticleEntity>, staleCutoffMillis: Long) {
         deleteStaleUnsavedArticles(staleCutoffMillis)
+        mergeRemoteArticles(remoteArticles)
+    }
+
+    /**
+     * Pull-to-refresh: drop unsaved cache (optionally scoped to hub categories), then upsert.
+     */
+    @Transaction
+    suspend fun replaceFeedFromRemote(
+        remoteArticles: List<ArticleEntity>,
+        categoryNames: List<String>,
+    ) {
+        if (categoryNames.isEmpty()) {
+            deleteAllUnsavedArticles()
+        } else {
+            deleteUnsavedInCategories(categoryNames)
+        }
         mergeRemoteArticles(remoteArticles)
     }
 

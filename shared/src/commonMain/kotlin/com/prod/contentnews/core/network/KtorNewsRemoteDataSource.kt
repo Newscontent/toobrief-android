@@ -25,6 +25,8 @@ class KtorNewsRemoteDataSource(
         preferences: UserNewsPreferences,
         deviceId: String,
         pageSize: Int,
+        categories: String,
+        contentType: String,
     ): FeedPageResult {
         val normalizedBase = baseUrl.trimEnd('/')
         if (normalizedBase.isBlank()) {
@@ -37,7 +39,7 @@ class KtorNewsRemoteDataSource(
         }
         return runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
-                applyFeedParams(preferences, deviceId, pageSize, cursor)
+                applyFeedParams(preferences, deviceId, pageSize, cursor, categories, contentType)
                 header(HttpHeaders.CacheControl, "no-cache, no-store")
                 header("Pragma", "no-cache")
                 // Bust intermediary caches so pull-to-refresh always hits latest server data.
@@ -155,6 +157,8 @@ class KtorNewsRemoteDataSource(
         deviceId: String,
         pageSize: Int,
         cursor: String?,
+        categories: String = "",
+        contentType: String = "all",
     ) {
         if (apiKey.isNotBlank()) {
             header("X-API-Key", apiKey)
@@ -185,6 +189,12 @@ class KtorNewsRemoteDataSource(
         parameter("region", preferences.region.code)
         if (deviceId.isNotBlank()) {
             parameter("deviceId", deviceId)
+        }
+        if (categories.isNotBlank()) {
+            parameter("category", categories)
+        }
+        if (contentType.isNotBlank() && contentType != "all") {
+            parameter("contentType", contentType)
         }
     }
 }

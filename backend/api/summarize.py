@@ -27,7 +27,7 @@ META_DESCRIPTION_RE = re.compile(
 )
 
 
-FEED_SUMMARY_WORD_LIMIT = 70
+FEED_SUMMARY_WORD_LIMIT = 100
 
 
 def clean_news_text(value: str) -> str:

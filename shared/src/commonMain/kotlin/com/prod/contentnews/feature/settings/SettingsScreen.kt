@@ -309,10 +309,10 @@ fun SettingsRoute(
                     title = "Share EyeNewz",
                     subtitle = "Invite a friend",
                     onClick = {
-                        com.prod.contentnews.platform.shareText(
-                            title = "EyeNewz",
-                            text = "Stay informed with EyeNewz — concise tech & AI news.\nhttps://eyenewz.com",
-                        )
+                    com.prod.contentnews.platform.shareText(
+                        title = "EyeNewz",
+                        text = "Mind Fuel for India — AI, careers & current affairs in minutes.\nhttps://eyenewz.com",
+                    )
                     },
                     showDivider = true,
                 )

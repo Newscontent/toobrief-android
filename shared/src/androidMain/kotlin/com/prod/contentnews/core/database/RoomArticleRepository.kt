@@ -2,6 +2,7 @@ package com.prod.contentnews.core.database
 
 import com.prod.contentnews.core.domain.ArticleRepository
 import com.prod.contentnews.core.domain.FeedLoadMoreResult
+import com.prod.contentnews.core.domain.FeedQuery
 import com.prod.contentnews.core.domain.FeedRefreshResult
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
@@ -13,7 +14,14 @@ import kotlinx.coroutines.flow.map
 
 class RoomArticleRepository(
     private val articleDao: ArticleDao,
-    private val remoteFeedPage: suspend (String?, UserNewsPreferences, String, Int) -> FeedPageResult,
+    private val remoteFeedPage: suspend (
+        String?,
+        UserNewsPreferences,
+        String,
+        Int,
+        String,
+        String,
+    ) -> FeedPageResult,
     private val remoteSearch: suspend (String, UserNewsPreferences, String) -> List<Article>,
     private val remoteSync: suspend (String, UserNewsPreferences) -> Unit,
     private val deviceIdProvider: suspend () -> String,
@@ -60,34 +68,67 @@ class RoomArticleRepository(
 
     override fun hasMoreFeed(): Boolean = hasMore
 
-    override suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult {
+    override suspend fun refresh(
+        preferences: UserNewsPreferences,
+        query: FeedQuery,
+    ): FeedRefreshResult {
         val existingIds = articleDao.getAllArticleIds().toSet()
         val deviceId = deviceIdProvider()
         remoteSync(deviceId, preferences)
-        val page = remoteFeedPage(null, preferences, deviceId, FEED_PAGE_SIZE)
+        val page = remoteFeedPage(
+            null,
+            preferences,
+            deviceId,
+            FEED_PAGE_SIZE,
+            query.categories,
+            query.contentType,
+        )
         nextCursor = page.nextCursor
         hasMore = !page.nextCursor.isNullOrBlank()
-        val staleCutoff = kotlin.time.Clock.System.now().toEpochMilliseconds() - STALE_ARTICLE_MILLIS
+        val categoryNames = query.categories
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
         val newArticleCount = page.articles.count { article -> article.id !in existingIds }
-        articleDao.syncFeedFromRemote(
-            remoteArticles = page.articles.mapIndexed { index, article ->
-                article.asEntity(feedRank = index)
-            },
-            staleCutoffMillis = staleCutoff,
-        )
+        if (query.replaceLocalFeed) {
+            articleDao.replaceFeedFromRemote(
+                remoteArticles = page.articles.mapIndexed { index, article ->
+                    article.asEntity(feedRank = index)
+                },
+                categoryNames = categoryNames,
+            )
+        } else {
+            val staleCutoff = kotlin.time.Clock.System.now().toEpochMilliseconds() - STALE_ARTICLE_MILLIS
+            articleDao.syncFeedFromRemote(
+                remoteArticles = page.articles.mapIndexed { index, article ->
+                    article.asEntity(feedRank = index)
+                },
+                staleCutoffMillis = staleCutoff,
+            )
+        }
         return FeedRefreshResult(
             newArticleCount = newArticleCount,
             totalSynced = page.articles.size,
         )
     }
 
-    override suspend fun loadMore(preferences: UserNewsPreferences): FeedLoadMoreResult {
+    override suspend fun loadMore(
+        preferences: UserNewsPreferences,
+        query: FeedQuery,
+    ): FeedLoadMoreResult {
         val cursor = nextCursor
         if (!hasMore || cursor.isNullOrBlank()) {
             return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
         }
         val deviceId = deviceIdProvider()
-        val page = remoteFeedPage(cursor, preferences, deviceId, FEED_PAGE_SIZE)
+        val page = remoteFeedPage(
+            cursor,
+            preferences,
+            deviceId,
+            FEED_PAGE_SIZE,
+            query.categories,
+            query.contentType,
+        )
         nextCursor = page.nextCursor
         hasMore = !page.nextCursor.isNullOrBlank()
         if (page.articles.isEmpty()) {

@@ -627,7 +627,11 @@ def _build_feed_response(
             target_region = region or "in"
             query = query.filter(ArticleRow.region.in_([target_region, "global"]))
         if category:
-            query = query.filter(ArticleRow.category == category)
+            cats = [c.strip() for c in category.split(",") if c.strip()]
+            if len(cats) == 1:
+                query = query.filter(ArticleRow.category == cats[0])
+            elif len(cats) > 1:
+                query = query.filter(ArticleRow.category.in_(cats))
         rows = (
             query.order_by(
                 desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis)
@@ -910,6 +914,30 @@ def get_article(article_id: str, _: None = Depends(require_api_key)):
         return _row_to_dto(row)
 
 
+def _maybe_resize_image(
+    raw: bytes, content_type: str, width: int
+) -> tuple[bytes, str]:
+    """Downscale large heroes to [width] and prefer WebP when Pillow is available."""
+    try:
+        from io import BytesIO
+
+        from PIL import Image
+
+        image = Image.open(BytesIO(raw))
+        image.load()
+        if image.width > width:
+            ratio = width / float(image.width)
+            height = max(1, int(image.height * ratio))
+            image = image.resize((width, height), Image.Resampling.LANCZOS)
+        if image.mode not in ("RGB", "L"):
+            image = image.convert("RGB")
+        out = BytesIO()
+        image.save(out, format="WEBP", quality=82, method=4)
+        return out.getvalue(), "image/webp"
+    except Exception:
+        return raw, content_type
+
+
 @app.get("/v1/articles/{article_id}/image")
 def article_image(
     article_id: str,
@@ -961,9 +989,12 @@ def article_image(
                     )
                     if not content_type.startswith("image/"):
                         continue
+                    body, media_type = _maybe_resize_image(
+                        image_response.content, content_type, w
+                    )
                     return Response(
-                        content=image_response.content,
-                        media_type=content_type,
+                        content=body,
+                        media_type=media_type,
                         headers={"Cache-Control": "public, max-age=86400"},
                     )
                 except Exception:

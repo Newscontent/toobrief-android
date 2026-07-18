@@ -66,6 +66,21 @@ private val DiscoverTopics = listOf(
     "World",
 )
 
+private data class MosaicLane(
+    val title: String,
+    val subtitle: String,
+    val query: String,
+)
+
+private val MindFuelMosaic = listOf(
+    MosaicLane("Breaking", "Need-to-know now", "AI"),
+    MosaicLane("Explained", "Slow down & learn", "Science"),
+    MosaicLane("Careers", "Jobs & layoffs", "Jobs"),
+    MosaicLane("Exam CA", "Current affairs", "India"),
+    MosaicLane("AI Tool", "What to try", "Tech"),
+    MosaicLane("Viral briefs", "YT & Reddit takes", "Machine Learning"),
+)
+
 @Composable
 fun SearchRoute(
     dependencies: AppDependencies,
@@ -134,6 +149,27 @@ fun SearchRoute(
             )
         }
 
+        if (query.isBlank()) {
+            item {
+                Text(
+                    text = "Mind Fuel lanes",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Dopamine from learning — not infinite Reels.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                MindFuelMosaicGrid(
+                    lanes = MindFuelMosaic,
+                    cardSurface = cardSurface,
+                    onLane = viewModel::setQuery,
+                )
+            }
+        }
+
         if (query.isBlank() && preferences.recentSearches.isNotEmpty()) {
             item {
                 RecentSearchesRow(
@@ -183,6 +219,50 @@ fun SearchRoute(
 
         item {
             Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun MindFuelMosaicGrid(
+    lanes: List<MosaicLane>,
+    cardSurface: Color,
+    onLane: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        lanes.chunked(2).forEach { rowLanes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowLanes.forEach { lane ->
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onLane(lane.query) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = cardSurface,
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = lane.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = lane.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (rowLanes.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }

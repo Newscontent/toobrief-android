@@ -20,7 +20,7 @@ fun Article.isWeakSummary(): Boolean {
 }
 
 /**
- * 70-word brief for feed/detail UI, or null when the story is link-only metadata.
+ * ~100-word brief for feed/detail UI, or null when the story is link-only metadata.
  */
 fun Article.feedSummaryText(): String? {
     if (isMetadataOnly() || isWeakSummary()) return null
@@ -28,15 +28,15 @@ fun Article.feedSummaryText(): String? {
 }
 
 /**
- * Normalized feed body: every card targets the same word count using summary,
- * headline, why-it-matters, and tags before a short publisher context line.
+ * Normalized feed body: every card targets ~100 words using summary,
+ * headline, and light context — no depth layers.
  */
 fun Article.feedBodyText(): String {
     if (isMetadataOnly()) {
         return buildFeedBodyText(
             headline = headline,
             summary = "",
-            whyItMatters = whyItMatters,
+            whyItMatters = null,
             tags = tags,
             publisherName = publisher.name,
             categoryName = category.displayName,
@@ -46,7 +46,7 @@ fun Article.feedBodyText(): String {
     return buildFeedBodyText(
         headline = headline,
         summary = summary,
-        whyItMatters = whyItMatters,
+        whyItMatters = null,
         tags = tags,
         publisherName = publisher.name,
         categoryName = category.displayName,

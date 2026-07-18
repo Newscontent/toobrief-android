@@ -2,6 +2,7 @@ package com.prod.contentnews.core.data
 
 import com.prod.contentnews.core.domain.ArticleRepository
 import com.prod.contentnews.core.domain.FeedLoadMoreResult
+import com.prod.contentnews.core.domain.FeedQuery
 import com.prod.contentnews.core.domain.FeedRefreshResult
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.Article
@@ -57,10 +58,20 @@ class InMemoryArticleRepository(
 
     override fun hasMoreFeed(): Boolean = hasMoreFeed
 
-    override suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult {
+    override suspend fun refresh(
+        preferences: UserNewsPreferences,
+        query: FeedQuery,
+    ): FeedRefreshResult {
         mutex.withLock {
             val existingIds = articles.value.map { it.id }.toSet()
-            val page = remoteDataSource.fetchFeedPage(null, preferences, "ios", 20)
+            val page = remoteDataSource.fetchFeedPage(
+                cursor = null,
+                preferences = preferences,
+                deviceId = "ios",
+                pageSize = 20,
+                categories = query.categories,
+                contentType = query.contentType,
+            )
             hasMoreFeed = !page.nextCursor.isNullOrBlank()
             val remote = page.articles
             val existingById = articles.value.associateBy { it.id }
@@ -78,7 +89,10 @@ class InMemoryArticleRepository(
         }
     }
 
-    override suspend fun loadMore(preferences: UserNewsPreferences): FeedLoadMoreResult {
+    override suspend fun loadMore(
+        preferences: UserNewsPreferences,
+        query: FeedQuery,
+    ): FeedLoadMoreResult {
         return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
     }
 

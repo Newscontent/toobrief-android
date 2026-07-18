@@ -2,31 +2,37 @@ package com.prod.contentnews.util
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
 
-private const val DEFAULT_HERO_WIDTH_PX = 720
-private const val DEFAULT_HERO_HEIGHT_PX = 480
+private const val MIN_HERO_WIDTH_PX = 480
+private const val MAX_HERO_WIDTH_PX = 1440
 
 @Composable
 fun rememberHeroImageRequest(
     imageUrl: String?,
-    widthPx: Int = DEFAULT_HERO_WIDTH_PX,
-    heightPx: Int = DEFAULT_HERO_HEIGHT_PX,
+    widthPx: Int = rememberHeroImageWidthPx(),
+    heightPx: Int = (widthPx * 2) / 3,
 ): ImageRequest? {
     if (imageUrl.isNullOrBlank()) return null
     val context = LocalPlatformContext.current
     return ImageRequest.Builder(context)
         .data(imageUrl)
         .size(Size(widthPx, heightPx))
-        .crossfade(180)
+        .crossfade(120)
         .build()
 }
 
+/**
+ * Density-aware decode width so heroes stay sharp on high-DPI phones
+ * (~full card width at ~420dp).
+ */
 @Composable
 fun rememberHeroImageWidthPx(): Int {
     val density = LocalDensity.current
-    return with(density) { DEFAULT_HERO_WIDTH_PX }
+    val widthPx = with(density) { 420.dp.roundToPx() }
+    return widthPx.coerceIn(MIN_HERO_WIDTH_PX, MAX_HERO_WIDTH_PX)
 }

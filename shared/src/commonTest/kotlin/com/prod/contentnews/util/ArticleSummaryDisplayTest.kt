@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 class ArticleSummaryDisplayTest {
 
     @Test
-    fun buildFeedBodyTextPadsShortSummariesToSeventyWords() {
+    fun buildFeedBodyTextPadsShortSummariesToWordLimit() {
         val text = buildFeedBodyText(
             headline = "Here's how to block Meta from using your Instagram pictures for its AI",
             summary = "Meta has automatically opted all public accounts into its Muse Image AI.",
@@ -22,8 +22,8 @@ class ArticleSummaryDisplayTest {
     }
 
     @Test
-    fun buildFeedBodyTextCapsLongSummariesAtSeventyWords() {
-        val longSummary = List(90) { "word$it" }.joinToString(" ")
+    fun buildFeedBodyTextCapsLongSummariesAtWordLimit() {
+        val longSummary = List(120) { "word$it" }.joinToString(" ")
         val text = buildFeedBodyText(
             headline = "Headline",
             summary = longSummary,

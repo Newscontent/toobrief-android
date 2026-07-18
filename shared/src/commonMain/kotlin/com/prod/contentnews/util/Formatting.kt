@@ -18,7 +18,7 @@ fun formatRelativeTime(epochMillis: Long, nowMillis: Long = Clock.System.now().t
     }
 }
 
-const val FEED_SUMMARY_WORD_LIMIT = 70
+const val FEED_SUMMARY_WORD_LIMIT = 100
 
 private val htmlTagPattern = Regex("<[^>]+>")
 private val decimalEntityPattern = Regex("&#(\\d+);")

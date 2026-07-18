@@ -1,5 +1,6 @@
 package com.prod.contentnews.feature.feed
 
+import com.prod.contentnews.core.domain.FeedQuery
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.NewsCategory
@@ -16,7 +17,21 @@ internal fun filterArticlesByTopic(articles: List<Article>, topic: String): List
     return articles.filter { article -> article.category in categories }
 }
 
-private fun topicCategories(topic: String): Set<NewsCategory> {
+/** Server feed query for the selected hub strip label. */
+internal fun feedQueryForTopic(topic: String): FeedQuery {
+    if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
+        return FeedQuery(contentType = "video")
+    }
+    if (topic == FeedHub.ALL_LABEL || topic == "My Feed") {
+        return FeedQuery()
+    }
+    val categories = topicCategories(topic)
+    return FeedQuery(
+        categories = categories.joinToString(",") { it.name },
+    )
+}
+
+internal fun topicCategories(topic: String): Set<NewsCategory> {
     FeedHub.fromDisplayName(topic)?.let { return it.categories }
     return when (topic) {
         "AI" -> setOf(
@@ -48,6 +63,15 @@ private fun topicCategories(topic: String): Set<NewsCategory> {
         "Finance" -> setOf(NewsCategory.Finance, NewsCategory.Business)
         "Schemes" -> setOf(NewsCategory.GovernmentSchemes)
         "Jobs" -> setOf(NewsCategory.Jobs, NewsCategory.Hiring, NewsCategory.RemoteWork, NewsCategory.Layoffs)
+        "Science" -> setOf(NewsCategory.Science, NewsCategory.Space)
+        "Space" -> setOf(NewsCategory.Space)
+        "World" -> setOf(NewsCategory.WorldNews, NewsCategory.GovernmentPolicies)
+        "India" -> setOf(
+            NewsCategory.DistrictNews,
+            NewsCategory.GovernmentSchemes,
+            NewsCategory.GovernmentPolicies,
+            NewsCategory.Education,
+        )
         else -> NewsCategory.entries.firstOrNull { it.displayName.equals(topic, ignoreCase = true) }
             ?.let { setOf(it) }
             .orEmpty()

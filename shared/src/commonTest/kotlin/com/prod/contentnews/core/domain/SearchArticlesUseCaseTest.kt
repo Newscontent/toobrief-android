@@ -49,7 +49,17 @@ private class FakeArticleRepository(
 
     override fun article(id: String): Flow<Article?> = flowOf(articles.firstOrNull { it.id == id })
 
-    override suspend fun refresh(preferences: UserNewsPreferences): FeedRefreshResult = FeedRefreshResult(0, 0)
+    override suspend fun refresh(
+        preferences: UserNewsPreferences,
+        query: com.prod.contentnews.core.domain.FeedQuery,
+    ): FeedRefreshResult = FeedRefreshResult(0, 0)
+
+    override suspend fun loadMore(
+        preferences: UserNewsPreferences,
+        query: com.prod.contentnews.core.domain.FeedQuery,
+    ): FeedLoadMoreResult = FeedLoadMoreResult(0, false)
+
+    override fun hasMoreFeed(): Boolean = false
 
     override suspend fun setSaved(articleId: String, saved: Boolean) = Unit
 
