@@ -25,3 +25,5 @@ backend/**/__pycache__/
 *.pyc
 androidApp/release/
 NEWS_API_KEY.handoff
+ADMIN_PASSWORD.handoff
+backend/admin-secrets.env
