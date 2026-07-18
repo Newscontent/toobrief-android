@@ -42,6 +42,12 @@ OG_BACKFILL_LIMIT = 200
 SUMMARY_ENRICH_BUDGET = 100
 SUMMARY_BACKFILL_LIMIT = 100
 OG_USER_AGENT = "EyeNewzBot/1.0 (+https://eyenewz.com)"
+# Some publishers (e.g. ANI) reject bare python-httpx UAs; keep bot identity visible.
+RSS_USER_AGENT = "Mozilla/5.0 (compatible; EyeNewzBot/1.0; +https://eyenewz.com)"
+RSS_FETCH_HEADERS = {
+    "User-Agent": RSS_USER_AGENT,
+    "Accept": "application/rss+xml, application/xml, text/xml, */*",
+}
 IMG_SRC_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.IGNORECASE)
 VIDEO_SRC_RE = re.compile(
     r"""<(?:video|source)[^>]+src=["']([^"']+)["']""", re.IGNORECASE
@@ -415,6 +421,69 @@ FEED_SOURCES: list[FeedSource] = [
         publisher_id="indianexpress-india",
         publisher_name="Indian Express India",
         publisher_home_url="https://indianexpress.com/section/india/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://indianexpress.com/feed/",
+        publisher_id="the-indian-express",
+        publisher_name="The Indian Express",
+        publisher_home_url="https://indianexpress.com/",
+        category="WorldNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://indianexpress.com/section/cities/feed/",
+        publisher_id="indianexpress-cities",
+        publisher_name="Indian Express Cities",
+        publisher_home_url="https://indianexpress.com/section/cities/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://indianexpress.com/section/political-pulse/feed/",
+        publisher_id="indianexpress-political-pulse",
+        publisher_name="Indian Express Political Pulse",
+        publisher_home_url="https://indianexpress.com/section/political-pulse/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.freepressjournal.in/stories.rss",
+        publisher_id="free-press-journal",
+        publisher_name="Free Press Journal",
+        publisher_home_url="https://www.freepressjournal.in/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.timesnownews.com/feeds/gns-en-latest.xml",
+        publisher_id="times-now",
+        publisher_name="Times Now",
+        publisher_home_url="https://www.timesnownews.com/",
+        category="WorldNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.timesnownews.com/feeds/gns-en-india.xml",
+        publisher_id="times-now-india",
+        publisher_name="Times Now India",
+        publisher_home_url="https://www.timesnownews.com/india",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://aninews.in/rss/feed/category/national.xml",
+        publisher_id="ani-national",
+        publisher_name="ANI",
+        publisher_home_url="https://www.aninews.in/",
         category="DistrictNews",
         language="en",
         region="in",
@@ -1268,7 +1337,11 @@ def ingest_all_feeds(session: Session) -> int:
 
     logger = logging.getLogger("trusted_news.ingest")
     sync_sources_from_config(session)
-    client = httpx.Client(timeout=30.0, follow_redirects=True)
+    client = httpx.Client(
+        timeout=30.0,
+        follow_redirects=True,
+        headers=RSS_FETCH_HEADERS,
+    )
     published = 0
     feeds_ok = 0
     feeds_failed = 0
@@ -1368,7 +1441,7 @@ def ingest_all_feeds(session: Session) -> int:
                 source_id = f"rss:{source.publisher_id}"
                 started = time.time()
                 try:
-                    response = client.get(source.url)
+                    response = client.get(source.url, headers=RSS_FETCH_HEADERS)
                     response.raise_for_status()
                     parsed = feedparser.parse(response.content)
                     feeds_ok += 1
