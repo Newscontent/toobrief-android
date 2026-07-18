@@ -6,23 +6,25 @@ The web admin UI lives in a **separate repository**:
 
 - Edit design, pages, and styles only in `api-dashboard`.
 - The EyeNewz API repo keeps backend routes, auth, and data logic only.
-- On deploy, Docker clones `api-dashboard`, runs `npm run build`, and serves `dist/` at `/admin`.
+- On deploy, build the dashboard locally and bake `dist/` into the API image (no GitHub clone required).
 
-## Rebuild after dashboard changes
+## Rebuild after dashboard or API changes
 
 ```bash
-cd backend
-docker compose build api
-docker compose up -d api
+cd /opt/trusted-news/trusted-news/backend
+bash scripts/build-api-image.sh
+docker compose up -d api worker beat
 ```
 
-Set `GITHUB_TOKEN` in `backend/.env` (for private repo clone during build) and optional `API_DASHBOARD_REF` to pin a branch or tag.
+This copies `../api-dashboard/dist` into `admin-ui-dist/` and builds the Docker images.
+Optional `API_DASHBOARD_REF` is unused for local builds (kept for compatibility).
 
 ## Local dashboard development
 
 ```bash
-git clone https://github.com/Newscontent/api-dashboard.git
-cd api-dashboard
+cd /opt/trusted-news/api-dashboard
 npm install
-npm run dev
+npm run build
 ```
+
+Then run `bash scripts/build-api-image.sh` from `backend/`.

@@ -1,0 +1,3 @@
+# Built admin dashboard assets are copied in before image build; do not ignore them.
+!admin-ui-dist/
+!admin-ui-dist/**
