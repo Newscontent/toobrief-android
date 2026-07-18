@@ -1,4 +1,4 @@
-"""Optional AI enrichment via NVIDIA NIM — summaries, tags, and explain mode."""
+"""Optional AI enrichment via Gemini (preferred) or NVIDIA NIM — summaries, tags, explain."""
 
 import json
 import logging
@@ -13,6 +13,8 @@ from models import ArticleRow, quiz_options_to_json, tags_to_json, takeaways_to_
 
 logger = logging.getLogger("trusted_news.ai")
 
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_AI_MODEL = os.getenv("GEMINI_AI_MODEL", "gemini-flash-latest").strip()
 NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "").strip()
 NVIDIA_AI_MODEL = os.getenv("NVIDIA_AI_MODEL", "z-ai/glm-5.2").strip()
 NVIDIA_API_BASE = os.getenv(
@@ -29,7 +31,7 @@ _daily_usage = {"day": "", "count": 0}
 
 
 def _ai_enabled() -> bool:
-    return AI_ENRICHMENT_ENABLED and bool(NVIDIA_API_KEY)
+    return AI_ENRICHMENT_ENABLED and bool(GEMINI_API_KEY or NVIDIA_API_KEY)
 
 
 def _within_budget() -> bool:
@@ -48,9 +50,40 @@ def _record_ai_call() -> None:
     _daily_usage["count"] += 1
 
 
-def _nim_json(client: httpx.Client, prompt: str) -> dict:
-    if not _within_budget():
+def _extract_json_object(text: str) -> dict:
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if not match:
         return {}
+    return json.loads(match.group(0))
+
+
+def _gemini_json(client: httpx.Client, prompt: str) -> dict:
+    response = client.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{GEMINI_AI_MODEL}:generateContent",
+        params={"key": GEMINI_API_KEY},
+        json={"contents": [{"parts": [{"text": prompt}]}]},
+        timeout=45.0,
+    )
+    if response.status_code >= 400:
+        raise httpx.HTTPStatusError(
+            f"Gemini HTTP {response.status_code}",
+            request=response.request,
+            response=response,
+        )
+    response.raise_for_status()
+    _record_ai_call()
+    payload = response.json()
+    text = (
+        payload.get("candidates", [{}])[0]
+        .get("content", {})
+        .get("parts", [{}])[0]
+        .get("text", "")
+    )
+    return _extract_json_object(text)
+
+
+def _nim_json(client: httpx.Client, prompt: str) -> dict:
     response = client.post(
         f"{NVIDIA_API_BASE}/chat/completions",
         headers={
@@ -69,10 +102,23 @@ def _nim_json(client: httpx.Client, prompt: str) -> dict:
     _record_ai_call()
     payload = response.json()
     text = payload.get("choices", [{}])[0].get("message", {}).get("content", "")
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    if not match:
+    return _extract_json_object(text)
+
+
+def _ai_json(client: httpx.Client, prompt: str) -> dict:
+    """Prefer Gemini when configured; otherwise NVIDIA NIM."""
+    if not _within_budget():
         return {}
-    return json.loads(match.group(0))
+    if GEMINI_API_KEY:
+        try:
+            data = _gemini_json(client, prompt)
+            if data:
+                return data
+        except Exception as exc:
+            logger.warning("Gemini enrichment failed, trying NVIDIA: %s", exc)
+    if NVIDIA_API_KEY:
+        return _nim_json(client, prompt)
+    return {}
 
 
 def enrich_article_metadata(
@@ -96,7 +142,7 @@ def enrich_article_metadata(
         f"Existing summary: {article.summary[:300]}"
     )
     try:
-        data = _nim_json(client, prompt)
+        data = _ai_json(client, prompt)
         if not data:
             return None, None, [], 0.0
         summary = str(data.get("summary") or "").strip() or None
@@ -126,7 +172,7 @@ def enrich_licensed_article(client: httpx.Client, article: ArticleRow) -> float:
         f"Summary: {article.summary[:300]}"
     )
     try:
-        data = _nim_json(client, prompt)
+        data = _ai_json(client, prompt)
         if not data:
             return 0.0
         tags = [str(t) for t in (data.get("tags") or [])][:8]
@@ -162,7 +208,7 @@ def enrich_article_tags_only(client: httpx.Client, article: ArticleRow) -> float
         f"Summary: {article.summary[:300]}"
     )
     try:
-        data = _nim_json(client, prompt)
+        data = _ai_json(client, prompt)
         if not data:
             return 0.0
         tags = [str(t) for t in (data.get("tags") or [])][:8]
