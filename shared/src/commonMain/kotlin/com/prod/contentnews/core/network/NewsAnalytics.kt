@@ -14,12 +14,21 @@ data class AnalyticsEventPayload(
     val metadata: Map<String, String> = emptyMap(),
 )
 
+@Serializable
+data class PostcardEventPayload(
+    val postcardId: String,
+    val action: String,
+    val deviceId: String,
+)
+
 interface NewsAnalytics {
     suspend fun recordView(articleId: String, durationMs: Long = 0) = Unit
     suspend fun recordShare(articleId: String) = Unit
     suspend fun recordBookmark(articleId: String, saved: Boolean) = Unit
     suspend fun recordAdImpression(placement: String, metadata: Map<String, String> = emptyMap()) = Unit
     suspend fun recordAdClick(placement: String, metadata: Map<String, String> = emptyMap()) = Unit
+    suspend fun recordPostcardView(postcardId: String) = Unit
+    suspend fun recordPostcardShare(postcardId: String) = Unit
 }
 
 object NoOpNewsAnalytics : NewsAnalytics
@@ -56,6 +65,34 @@ class KtorNewsAnalytics(
         // Server has no /events/ad_* routes yet — keep client hook, do not POST into the void.
     }
 
+    override suspend fun recordPostcardView(postcardId: String) {
+        postPostcardEvent(postcardId, "view")
+    }
+
+    override suspend fun recordPostcardShare(postcardId: String) {
+        postPostcardEvent(postcardId, "share")
+    }
+
+    private suspend fun postPostcardEvent(postcardId: String, action: String) {
+        val normalizedBase = baseUrl.trimEnd('/')
+        if (normalizedBase.isBlank() || postcardId.isBlank()) return
+        runCatching {
+            httpClient.post("$normalizedBase/api/v1/events/postcard") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                contentType(ContentType.Application.Json)
+                setBody(
+                    PostcardEventPayload(
+                        postcardId = postcardId,
+                        action = action,
+                        deviceId = deviceIdProvider(),
+                    ),
+                )
+            }
+        }
+    }
+
     private suspend fun postEvent(
         eventType: String,
         articleId: String,
@@ -82,4 +119,4 @@ class KtorNewsAnalytics(
         }
     }
 }
-
+

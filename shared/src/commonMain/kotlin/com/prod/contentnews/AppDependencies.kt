@@ -11,6 +11,7 @@ import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.SearchArticlesUseCase
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.network.NewsAnalytics
+import com.prod.contentnews.core.network.NewsRemoteDataSource
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
 
 data class AppDependencies(
@@ -26,4 +27,5 @@ data class AppDependencies(
     val preferencesRepository: UserPreferencesRepository,
     val authRepository: AuthRepository,
     val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
+    val remoteDataSource: NewsRemoteDataSource? = null,
 )

@@ -239,6 +239,12 @@ class EventResponse(BaseModel):
     serverTimeEpochMillis: int
 
 
+class PostcardEventRequest(BaseModel):
+    postcardId: str
+    action: str
+    deviceId: str = "anonymous"
+
+
 class DeviceRegisterRequest(BaseModel):
     deviceId: str
     fcmToken: str
@@ -1091,6 +1097,54 @@ def record_hide(payload: EventRequest, _: None = Depends(require_api_key)):
 @app.post("/api/v1/events/video_view", response_model=EventResponse)
 def record_video_view(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("video_view", payload)
+
+
+@app.post("/api/v1/events/postcard", response_model=EventResponse)
+def record_postcard_event_route(
+    payload: PostcardEventRequest, _: None = Depends(require_api_key)
+):
+    from postcard_service import record_postcard_event
+
+    with SessionLocal() as session:
+        try:
+            record_postcard_event(
+                session,
+                postcard_id=payload.postcardId.strip(),
+                device_id=payload.deviceId,
+                action=payload.action,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EventResponse(accepted=True, serverTimeEpochMillis=now_ms())
+
+
+@app.get("/v1/postcards/active")
+@app.get("/api/v1/postcards/active")
+def active_postcards(_: None = Depends(require_api_key)):
+    from postcard_service import list_active_postcards
+
+    with SessionLocal() as session:
+        return {"postcards": list_active_postcards(session)}
+
+
+@app.get("/v1/media/postcards/{filename}")
+def serve_postcard_media(filename: str):
+    from postcard_service import POSTCARD_UPLOAD_DIR
+
+    safe = Path(filename).name
+    if safe != filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    path = POSTCARD_UPLOAD_DIR / safe
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Not found")
+    suffix = path.suffix.lower()
+    media_type = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+    }.get(suffix, "application/octet-stream")
+    return FileResponse(path, media_type=media_type)
 
 
 @app.post("/api/v1/feed/impression", response_model=EventResponse)

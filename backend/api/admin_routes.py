@@ -3,7 +3,7 @@
 from collections import defaultdict
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import desc, func
 
@@ -32,7 +32,13 @@ from admin_service import (
 )
 from feed_cache import invalidate_feed_cache
 from models import AdminActionRow, ArticleRow, now_ms
-
+from postcard_service import (
+    create_postcard,
+    delete_postcard,
+    list_postcards,
+    store_postcard_image,
+    update_postcard,
+)
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
 
@@ -73,6 +79,34 @@ class PendingArticlesResponse(BaseModel):
 class SourcePatchRequest(BaseModel):
     enabled: Optional[bool] = None
     trustScore: Optional[float] = None
+
+
+class PostcardCreateRequest(BaseModel):
+    title: str
+    imageUrl: str = ""
+    shareText: str = (
+        "Mind Fuel for India — short news that actually teaches you something."
+    )
+    ctaLabel: str = "Share App"
+    enabled: bool = False
+    sortOrder: int = 0
+    insertEveryN: int = 8
+    startsAtEpochMillis: Optional[int] = None
+    endsAtEpochMillis: Optional[int] = None
+
+
+class PostcardPatchRequest(BaseModel):
+    title: Optional[str] = None
+    imageUrl: Optional[str] = None
+    shareText: Optional[str] = None
+    ctaLabel: Optional[str] = None
+    enabled: Optional[bool] = None
+    sortOrder: Optional[int] = None
+    insertEveryN: Optional[int] = None
+    startsAtEpochMillis: Optional[int] = None
+    endsAtEpochMillis: Optional[int] = None
+    clearStartsAt: bool = False
+    clearEndsAt: bool = False
 
 
 def _get_session_factory(request: Request):
@@ -391,3 +425,101 @@ def admin_send_notification(
             row.sent = True
             session.commit()
     return {"accepted": True, "sent": sent}
+
+
+@router.get("/postcards")
+def admin_list_postcards(request: Request, _: str = Depends(require_admin)):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return {"postcards": list_postcards(session)}
+
+
+@router.post("/postcards")
+def admin_create_postcard(
+    body: PostcardCreateRequest,
+    request: Request,
+    _: str = Depends(require_admin),
+):
+    if not body.imageUrl.strip():
+        raise HTTPException(status_code=400, detail="imageUrl is required")
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        row = create_postcard(
+            session,
+            title=body.title,
+            image_url=body.imageUrl,
+            share_text=body.shareText,
+            cta_label=body.ctaLabel,
+            enabled=body.enabled,
+            sort_order=body.sortOrder,
+            insert_every_n=body.insertEveryN,
+            starts_at_epoch_millis=body.startsAtEpochMillis,
+            ends_at_epoch_millis=body.endsAtEpochMillis,
+        )
+        from postcard_service import postcard_to_dict
+
+        return postcard_to_dict(row, include_stats=True)
+
+
+@router.post("/postcards/upload")
+async def admin_upload_postcard_image(
+    file: UploadFile = File(...),
+    _: str = Depends(require_admin),
+):
+    data = await file.read()
+    try:
+        url = store_postcard_image(
+            data,
+            content_type=file.content_type or "application/octet-stream",
+            filename_hint=file.filename or "",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"imageUrl": url}
+
+
+@router.patch("/postcards/{postcard_id}")
+def admin_patch_postcard(
+    postcard_id: str,
+    body: PostcardPatchRequest,
+    request: Request,
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        try:
+            row = update_postcard(
+                session,
+                postcard_id,
+                title=body.title,
+                image_url=body.imageUrl,
+                share_text=body.shareText,
+                cta_label=body.ctaLabel,
+                enabled=body.enabled,
+                sort_order=body.sortOrder,
+                insert_every_n=body.insertEveryN,
+                starts_at_epoch_millis=body.startsAtEpochMillis,
+                ends_at_epoch_millis=body.endsAtEpochMillis,
+                clear_starts_at=body.clearStartsAt,
+                clear_ends_at=body.clearEndsAt,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        from postcard_service import postcard_to_dict
+
+        return postcard_to_dict(row, include_stats=True)
+
+
+@router.delete("/postcards/{postcard_id}")
+def admin_delete_postcard(
+    postcard_id: str,
+    request: Request,
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        try:
+            delete_postcard(session, postcard_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"accepted": True, "id": postcard_id}

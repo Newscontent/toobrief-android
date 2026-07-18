@@ -131,6 +131,7 @@ object AndroidDependencyGraph {
             preferencesRepository = preferencesRepository,
             authRepository = authRepository,
             newsAnalytics = newsAnalytics,
+            remoteDataSource = remoteDataSource,
         )
     }
 

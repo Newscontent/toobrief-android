@@ -8,7 +8,11 @@ import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.FeedHub
+import com.prod.contentnews.core.model.FeedPage
+import com.prod.contentnews.core.model.SharePostcard
+import com.prod.contentnews.core.model.buildFeedPages
 import com.prod.contentnews.core.network.NewsAnalytics
+import com.prod.contentnews.core.network.NewsRemoteDataSource
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,6 +30,7 @@ class FeedViewModel(
     private val saveArticle: SaveArticleUseCase,
     private val preferencesRepository: UserPreferencesRepository,
     private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
+    private val remoteDataSource: NewsRemoteDataSource? = null,
 ) : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading = _isLoading.asStateFlow()
@@ -54,9 +59,12 @@ class FeedViewModel(
     private val _activeVideoArticleId = MutableStateFlow<String?>(null)
     val activeVideoArticleId = _activeVideoArticleId.asStateFlow()
 
+    private val _activePostcard = MutableStateFlow<SharePostcard?>(null)
+
     private var lastRefreshEpochMillis = 0L
     private var viewTrackingJob: Job? = null
     private var lastTrackedArticleId: String? = null
+    private var lastTrackedPostcardId: String? = null
 
     private val allArticles = observeTrustedFeed().stateIn(
         scope = viewModelScope,
@@ -66,6 +74,14 @@ class FeedViewModel(
 
     val feed = combine(allArticles, selectedTopic) { articles, topic ->
         filterArticlesByTopic(articles, topic)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
+
+    val feedPages = combine(feed, _activePostcard) { articles, postcard ->
+        buildFeedPages(articles, postcard)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -106,6 +122,7 @@ class FeedViewModel(
             } else {
                 _isRefreshing.value = true
             }
+            refreshPostcards()
             val feedQuery = feedQueryForTopic(_selectedTopic.value).copy(
                 replaceLocalFeed = scrollToTop,
             )
@@ -150,13 +167,32 @@ class FeedViewModel(
         }
     }
 
-    fun loadMoreIfNeeded(currentIndex: Int, totalCount: Int) {
+    fun loadMoreIfNeeded(currentIndex: Int, storyCount: Int) {
         if (!hasMoreFeed || _isLoadingMore.value) return
-        if (currentIndex < totalCount - 3) return
+        if (currentIndex < storyCount - 3) return
         viewModelScope.launch {
             _isLoadingMore.value = true
             runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
             _isLoadingMore.value = false
+        }
+    }
+
+    fun onVisiblePageChanged(page: FeedPage?) {
+        when (page) {
+            is FeedPage.Story -> {
+                onVisibleArticleChanged(page.article.id)
+            }
+            is FeedPage.Postcard -> {
+                _activeVideoArticleId.value = null
+                val postcardId = page.postcard.id
+                if (postcardId != lastTrackedPostcardId) {
+                    lastTrackedPostcardId = postcardId
+                    viewModelScope.launch {
+                        newsAnalytics.recordPostcardView(postcardId)
+                    }
+                }
+            }
+            null -> onVisibleArticleChanged(null)
         }
     }
 
@@ -193,10 +229,23 @@ class FeedViewModel(
         }
     }
 
+    fun recordPostcardShare(postcardId: String) {
+        viewModelScope.launch {
+            newsAnalytics.recordPostcardShare(postcardId)
+        }
+    }
+
     fun recordAdImpression(placement: String) {
         viewModelScope.launch {
             newsAnalytics.recordAdImpression(placement)
         }
+    }
+
+    private suspend fun refreshPostcards() {
+        val remote = remoteDataSource ?: return
+        val cards = runCatching { remote.fetchActivePostcards() }.getOrDefault(emptyList())
+        // One active creative at a time; rotate by API sort order.
+        _activePostcard.value = cards.firstOrNull()
     }
 
     private companion object {

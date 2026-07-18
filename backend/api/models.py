@@ -194,6 +194,29 @@ class NotificationRow(Base):
     created_at_epoch_millis = Column(BigInteger, nullable=False)
 
 
+class PostcardRow(Base):
+    """In-feed share postcard creatives (Inshorts-style interstitial)."""
+
+    __tablename__ = "postcards"
+
+    id = Column(String, primary_key=True)
+    title = Column(String, nullable=False)
+    image_url = Column(String, nullable=False)
+    share_text = Column(Text, nullable=False, default="")
+    cta_label = Column(String, nullable=False, default="Share App")
+    enabled = Column(Boolean, nullable=False, default=False)
+    sort_order = Column(Integer, nullable=False, default=0)
+    insert_every_n = Column(Integer, nullable=False, default=8)
+    starts_at_epoch_millis = Column(BigInteger, nullable=True)
+    ends_at_epoch_millis = Column(BigInteger, nullable=True)
+    view_count = Column(Integer, nullable=False, default=0)
+    share_count = Column(Integer, nullable=False, default=0)
+    created_at_epoch_millis = Column(BigInteger, nullable=False)
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (Index("ix_postcards_enabled_sort", "enabled", "sort_order"),)
+
+
 class UserProfileRow(Base):
     __tablename__ = "user_profiles"
 
