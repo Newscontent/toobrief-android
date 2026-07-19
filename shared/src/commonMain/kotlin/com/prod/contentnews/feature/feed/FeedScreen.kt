@@ -218,7 +218,6 @@ fun FeedRoute(
                     },
                     scrollState = topicScrollState,
                     expandedLayout = expandedLayout,
-                    feedCanvas = feedCanvas,
                 )
 
                 if (selectedTopic != FeedHub.DailyRitual.displayName) {
@@ -533,12 +532,11 @@ private fun FeedTopicStrip(
     scrollState: androidx.compose.foundation.ScrollState,
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
-    feedCanvas: Color,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(feedCanvas)
+            .background(Color.Black)
             .horizontalScroll(scrollState)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -560,7 +558,7 @@ private fun FeedTopicStrip(
                         .clickable { onTopicSelected(topic) },
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) FeedAccent else FeedTopicMuted,
+                        color = if (selected) FeedAccent else Color(0xFFD1D5DB),
                         fontSize = if (expandedLayout) {
                             if (selected) 20.sp else 18.sp
                         } else {
