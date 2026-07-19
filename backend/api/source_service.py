@@ -95,6 +95,45 @@ def is_api_provider_enabled(session: Session, provider_name: str) -> bool:
     return bool(row.enabled)
 
 
+def set_provider_enabled(session: Session, provider_name: str, enabled: bool) -> dict:
+    """Enable/disable all sources for a provider; clear error_count on enable."""
+    name = (provider_name or "").strip().lower()
+    if not name:
+        raise ValueError("provider_name required")
+
+    if name == "rss":
+        rows = (
+            session.query(SourceRow)
+            .filter(
+                (SourceRow.provider_name == "rss") | (SourceRow.source_type == "rss")
+            )
+            .all()
+        )
+    else:
+        rows = (
+            session.query(SourceRow)
+            .filter(
+                (SourceRow.provider_name == name) | (SourceRow.id == f"api:{name}")
+            )
+            .all()
+        )
+
+    if not rows:
+        return {"provider": name, "updated": 0, "enabled": enabled, "found": False}
+
+    for row in rows:
+        row.enabled = enabled
+        if enabled:
+            row.error_count = 0
+    session.commit()
+    return {
+        "provider": name,
+        "updated": len(rows),
+        "enabled": enabled,
+        "found": True,
+    }
+
+
 def get_api_key(session: Session, provider_name: str) -> Optional[str]:
     """Resolve API key from sources table, falling back to environment."""
     from ingest import API_PROVIDERS

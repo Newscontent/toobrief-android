@@ -256,6 +256,7 @@ class DeviceTokenRow(Base):
     device_id = Column(String, nullable=False)
     fcm_token = Column(String, nullable=False)
     platform = Column(String, nullable=False, default="android")
+    created_at_epoch_millis = Column(BigInteger, nullable=True)
     updated_at_epoch_millis = Column(BigInteger, nullable=False)
 
     __table_args__ = (Index("ix_device_tokens_device_id", "device_id", unique=True),)
@@ -267,6 +268,7 @@ def create_session_factory(database_url: str):
     _ensure_article_metadata_columns(engine)
     _ensure_user_profiles_table(engine)
     _ensure_feed_impressions_table(engine)
+    _ensure_device_token_columns(engine)
     _ensure_indexes(engine)
     _ensure_search_vector(engine)
     return sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -362,6 +364,34 @@ def _ensure_feed_impressions_table(engine) -> None:
             text(
                 "CREATE INDEX IF NOT EXISTS ix_feed_impressions_device_time "
                 "ON feed_impressions (device_id, recorded_at_epoch_millis)"
+            )
+        )
+
+
+def _ensure_device_token_columns(engine) -> None:
+    inspector = inspect(engine)
+    if "device_tokens" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("device_tokens")}
+    with engine.begin() as connection:
+        if "created_at_epoch_millis" not in existing:
+            connection.execute(
+                text(
+                    "ALTER TABLE device_tokens "
+                    "ADD COLUMN created_at_epoch_millis BIGINT"
+                )
+            )
+            connection.execute(
+                text(
+                    "UPDATE device_tokens "
+                    "SET created_at_epoch_millis = updated_at_epoch_millis "
+                    "WHERE created_at_epoch_millis IS NULL"
+                )
+            )
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_device_tokens_created_at "
+                "ON device_tokens (created_at_epoch_millis)"
             )
         )
 

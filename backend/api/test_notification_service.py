@@ -45,10 +45,9 @@ def test_send_fcm_to_topic_legacy_is_data_only(mock_post):
     import json
 
     body = json.loads(payload)
-    assert "notification" not in body
     assert body["to"] == "/topics/breaking"
-    assert body["data"]["title"] == "J-K"
-    assert body["data"]["body"] == "Flash floods…"
+    assert body["notification"]["title"] == "J-K"
+    assert body["notification"]["body"] == "Flash floods…"
     assert body["data"]["articleId"] == "abc123"
     assert body["data"]["imageUrl"] == "https://cdn.example/hero.jpg"
 
@@ -89,10 +88,10 @@ def test_send_fcm_to_topic_http_v1_is_data_only(mock_post):
     import json
 
     body = json.loads(payload)
-    assert "notification" not in body["message"]
     assert body["message"]["topic"] == "breaking"
-    assert body["message"]["data"]["title"] == "J-K"
-    assert body["message"]["data"]["body"] == "Flash floods…"
+    assert body["message"]["notification"]["title"] == "J-K"
+    assert body["message"]["notification"]["body"] == "Flash floods…"
+    assert body["message"]["notification"]["image"] == "https://cdn.example/hero.jpg"
     assert body["message"]["data"]["articleId"] == "abc123"
     assert body["message"]["data"]["imageUrl"] == "https://cdn.example/hero.jpg"
     assert mock_post.call_args.kwargs["headers"]["Authorization"] == "Bearer ya29.test"

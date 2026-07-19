@@ -1228,18 +1228,22 @@ def register_device(
             .filter(DeviceTokenRow.device_id == device_id)
             .first()
         )
+        now = now_ms()
         if existing is None:
             session.add(
                 DeviceTokenRow(
                     device_id=device_id,
                     fcm_token=token,
                     platform=body.platform,
-                    updated_at_epoch_millis=now_ms(),
+                    created_at_epoch_millis=now,
+                    updated_at_epoch_millis=now,
                 )
             )
         else:
             existing.fcm_token = token
             existing.platform = body.platform
-            existing.updated_at_epoch_millis = now_ms()
+            if existing.created_at_epoch_millis is None:
+                existing.created_at_epoch_millis = existing.updated_at_epoch_millis or now
+            existing.updated_at_epoch_millis = now
         session.commit()
     return {"accepted": True, "deviceId": device_id}

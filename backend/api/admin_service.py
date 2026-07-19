@@ -7,11 +7,17 @@ from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
 from ingest_status import load_ingest_status
-from admin_ops import article_admin_image_url
+from admin_ops import (
+    article_admin_image_url,
+    get_ops_health,
+    get_providers_status,
+)
 from models import (
+    AdminActionRow,
     ApiUsageRow,
     ArticleRow,
     DeviceTokenRow,
+    FeedImpressionRow,
     NotificationRow,
     RawArticleRow,
     SourceRow,
@@ -21,6 +27,17 @@ from models import (
 
 def _ms(days: float = 0, hours: float = 0) -> int:
     return int(time.time() * 1000) - int((days * 24 + hours) * 3600 * 1000)
+
+
+def _device_created_col():
+    return func.coalesce(
+        DeviceTokenRow.created_at_epoch_millis,
+        DeviceTokenRow.updated_at_epoch_millis,
+    )
+
+
+def _utc_day_start_ms(epoch_ms: int) -> int:
+    return epoch_ms - (epoch_ms % 86_400_000)
 
 
 def get_dashboard_stats(session: Session) -> dict:
@@ -89,6 +106,21 @@ def get_dashboard_stats(session: Session) -> dict:
         if source.enabled and (source.error_count or 0) >= 3
     ]
 
+    recent_actions = (
+        session.query(AdminActionRow)
+        .order_by(desc(AdminActionRow.recorded_at_epoch_millis))
+        .limit(20)
+        .all()
+    )
+    action_article_ids = {row.article_id for row in recent_actions}
+    headlines: dict = {}
+    if action_article_ids:
+        headlines = dict(
+            session.query(ArticleRow.id, ArticleRow.headline)
+            .filter(ArticleRow.id.in_(action_article_ids))
+            .all()
+        )
+
     return {
         "generatedAtEpochMillis": now,
         "articles": {
@@ -149,6 +181,17 @@ def get_dashboard_stats(session: Session) -> dict:
                 "publishedAtEpochMillis": row.published_at_epoch_millis,
             }
             for row in recent_articles
+        ],
+        "recentActions": [
+            {
+                "articleId": row.article_id,
+                "headline": headlines.get(row.article_id),
+                "action": row.action,
+                "actor": row.actor,
+                "note": row.note,
+                "recordedAtEpochMillis": row.recorded_at_epoch_millis,
+            }
+            for row in recent_actions
         ],
     }
 
@@ -312,10 +355,287 @@ def get_analytics(session: Session) -> dict:
         {"category": category, "events": count}
         for category, count in category_counts.most_common(10)
     ]
+    push = get_notification_stats(session)
+    growth = _growth_snapshot(session)
     return {
         "devices": device_count,
         "eventsLast7d": dict(event_counts),
         "topCategories": top_categories,
+        "push": {
+            "fcmConfigured": push["fcmConfigured"],
+            "devicesTotal": push["devicesTotal"],
+            "pushesSent24h": push["pushesSent24h"],
+            "pushesSent7d": push["pushesSent7d"],
+            "pushesSent": push["pushesSent"],
+        },
+        "growth": {
+            "newDevices24h": growth["newDevices24h"],
+            "newDevices7d": growth["newDevices7d"],
+            "dau": growth["dau"],
+            "wau": growth["wau"],
+        },
+        "series14d": _daily_series(session, days=14),
+        "impressions": _impression_aggregates(session),
+    }
+
+
+def _growth_snapshot(session: Session) -> dict:
+    created = _device_created_col()
+    devices_total = session.query(func.count(DeviceTokenRow.id)).scalar() or 0
+    new_24h = (
+        session.query(func.count(DeviceTokenRow.id))
+        .filter(created >= _ms(hours=24))
+        .scalar()
+        or 0
+    )
+    new_7d = (
+        session.query(func.count(DeviceTokenRow.id))
+        .filter(created >= _ms(days=7))
+        .scalar()
+        or 0
+    )
+    dau = (
+        session.query(func.count(func.distinct(UserEventRow.device_id)))
+        .filter(UserEventRow.recorded_at_epoch_millis >= _ms(hours=24))
+        .scalar()
+        or 0
+    )
+    wau = (
+        session.query(func.count(func.distinct(UserEventRow.device_id)))
+        .filter(UserEventRow.recorded_at_epoch_millis >= _ms(days=7))
+        .scalar()
+        or 0
+    )
+    events_24h = (
+        session.query(UserEventRow.event_type, func.count(UserEventRow.id))
+        .filter(UserEventRow.recorded_at_epoch_millis >= _ms(hours=24))
+        .group_by(UserEventRow.event_type)
+        .all()
+    )
+    top_rows = (
+        session.query(
+            UserEventRow.article_id,
+            func.count(UserEventRow.id).label("events"),
+        )
+        .filter(UserEventRow.recorded_at_epoch_millis >= _ms(hours=24))
+        .group_by(UserEventRow.article_id)
+        .order_by(desc("events"))
+        .limit(8)
+        .all()
+    )
+    article_ids = [aid for aid, _ in top_rows]
+    article_headlines: dict = {}
+    if article_ids:
+        article_headlines = dict(
+            session.query(ArticleRow.id, ArticleRow.headline)
+            .filter(ArticleRow.id.in_(article_ids))
+            .all()
+        )
+    return {
+        "devicesTotal": int(devices_total),
+        "newDevices24h": int(new_24h),
+        "newDevices7d": int(new_7d),
+        "dau": int(dau),
+        "wau": int(wau),
+        "eventsLast24h": {
+            event_type: int(count) for event_type, count in events_24h
+        },
+        "topArticles24h": [
+            {
+                "articleId": aid,
+                "headline": article_headlines.get(aid) or aid,
+                "events": int(count),
+            }
+            for aid, count in top_rows
+        ],
+    }
+
+
+def _daily_series(session: Session, days: int = 14) -> dict:
+    now = int(time.time() * 1000)
+    day0 = _utc_day_start_ms(now)
+    created = _device_created_col()
+    new_devices = []
+    dau_series = []
+    impressions = []
+    for offset in range(days - 1, -1, -1):
+        start = day0 - offset * 86_400_000
+        end = start + 86_400_000
+        new_count = (
+            session.query(func.count(DeviceTokenRow.id))
+            .filter(created >= start, created < end)
+            .scalar()
+            or 0
+        )
+        dau = (
+            session.query(func.count(func.distinct(UserEventRow.device_id)))
+            .filter(
+                UserEventRow.recorded_at_epoch_millis >= start,
+                UserEventRow.recorded_at_epoch_millis < end,
+            )
+            .scalar()
+            or 0
+        )
+        imp_count = (
+            session.query(func.count(FeedImpressionRow.id))
+            .filter(
+                FeedImpressionRow.recorded_at_epoch_millis >= start,
+                FeedImpressionRow.recorded_at_epoch_millis < end,
+            )
+            .scalar()
+            or 0
+        )
+        avg_dwell = (
+            session.query(func.avg(FeedImpressionRow.dwell_ms))
+            .filter(
+                FeedImpressionRow.recorded_at_epoch_millis >= start,
+                FeedImpressionRow.recorded_at_epoch_millis < end,
+                FeedImpressionRow.dwell_ms.isnot(None),
+            )
+            .scalar()
+        )
+        label = time.strftime("%Y-%m-%d", time.gmtime(start / 1000))
+        new_devices.append({"day": label, "count": int(new_count)})
+        dau_series.append({"day": label, "count": int(dau)})
+        impressions.append(
+            {
+                "day": label,
+                "count": int(imp_count),
+                "avgDwellMs": round(float(avg_dwell), 1) if avg_dwell else None,
+            }
+        )
+    return {
+        "newDevices": new_devices,
+        "dau": dau_series,
+        "impressions": impressions,
+    }
+
+
+def _impression_aggregates(session: Session) -> dict:
+    cutoff = _ms(days=7)
+    total = (
+        session.query(func.count(FeedImpressionRow.id))
+        .filter(FeedImpressionRow.recorded_at_epoch_millis >= cutoff)
+        .scalar()
+        or 0
+    )
+    avg_dwell = (
+        session.query(func.avg(FeedImpressionRow.dwell_ms))
+        .filter(
+            FeedImpressionRow.recorded_at_epoch_millis >= cutoff,
+            FeedImpressionRow.dwell_ms.isnot(None),
+        )
+        .scalar()
+    )
+    return {
+        "impressionsLast7d": int(total),
+        "avgDwellMsLast7d": round(float(avg_dwell), 1) if avg_dwell else None,
+    }
+
+
+def get_cockpit(session: Session) -> dict:
+    health = get_ops_health(session)
+    providers = get_providers_status(session)
+    growth = _growth_snapshot(session)
+    push = get_notification_stats(session)
+    ingest = load_ingest_status()
+    raw_pending = (
+        session.query(func.count(RawArticleRow.id))
+        .filter(RawArticleRow.processed.is_(False))
+        .scalar()
+        or 0
+    )
+
+    attention: list[dict] = []
+    checks = health.get("checks") or {}
+    celery = checks.get("celery") or {}
+    if celery.get("status") == "down":
+        attention.append(
+            {
+                "id": "celery-down",
+                "severity": "error",
+                "message": "Celery workers not responding",
+                "action": None,
+            }
+        )
+    fcm = checks.get("fcm") or {}
+    if not fcm.get("configured"):
+        attention.append(
+            {
+                "id": "fcm-off",
+                "severity": "warn",
+                "message": "FCM is not configured",
+                "action": None,
+            }
+        )
+    ingest_check = checks.get("ingest") or {}
+    if ingest_check.get("status") in {"down", "degraded"}:
+        attention.append(
+            {
+                "id": "ingest-stale",
+                "severity": "error"
+                if ingest_check.get("status") == "down"
+                else "warn",
+                "message": f"Ingest {ingest_check.get('status')}"
+                + (f": {ingest.last_error}" if ingest.last_error else ""),
+                "action": "run_ingest",
+            }
+        )
+    for provider in providers.get("providers") or []:
+        if provider.get("autoDisabled") or (
+            provider.get("status") == "down" and not provider.get("enabled")
+        ):
+            attention.append(
+                {
+                    "id": f"provider-{provider['provider']}",
+                    "severity": "error",
+                    "message": f"Provider {provider['provider']} disabled/down",
+                    "action": "enable_provider",
+                    "provider": provider["provider"],
+                }
+            )
+        elif provider.get("status") == "down":
+            attention.append(
+                {
+                    "id": f"provider-failing-{provider['provider']}",
+                    "severity": "warn",
+                    "message": f"Provider {provider['provider']} failing",
+                    "action": "disable_provider",
+                    "provider": provider["provider"],
+                }
+            )
+
+    disabled_count = sum(
+        1
+        for p in (providers.get("providers") or [])
+        if p.get("autoDisabled") or p.get("status") == "disabled"
+    )
+    down_count = sum(
+        1 for p in (providers.get("providers") or []) if p.get("status") == "down"
+    )
+
+    return {
+        "generatedAtEpochMillis": int(time.time() * 1000),
+        "status": health.get("status"),
+        "health": health,
+        "growth": growth,
+        "push": push,
+        "ingest": {
+            "lastSuccessEpochMillis": ingest.last_success_epoch_ms,
+            "lastError": ingest.last_error,
+            "feedsOk": ingest.last_feeds_ok,
+            "feedsFailed": ingest.last_feeds_failed,
+            "published": ingest.published,
+            "pendingReview": ingest.pending_review,
+            "rawQueuePending": int(raw_pending),
+        },
+        "providers": {
+            "enabledNewsProviders": providers.get("enabledNewsProviders") or [],
+            "disabledCount": disabled_count,
+            "downCount": down_count,
+            "items": providers.get("providers") or [],
+        },
+        "attention": attention,
     }
 
 
@@ -337,3 +657,62 @@ def list_notifications(session: Session, limit: int = 50) -> list[dict]:
         }
         for row in rows
     ]
+
+
+def get_notification_stats(session: Session) -> dict:
+    import os
+
+    fcm_configured = bool(
+        os.getenv("FCM_SERVER_KEY", "").strip()
+        or os.getenv("FCM_SERVICE_ACCOUNT_FILE", "").strip()
+    )
+    now = int(time.time() * 1000)
+    day_ago = now - 24 * 60 * 60 * 1000
+    week_ago = now - 7 * 24 * 60 * 60 * 1000
+
+    total = session.query(func.count(NotificationRow.id)).scalar() or 0
+    sent_total = (
+        session.query(func.count(NotificationRow.id))
+        .filter(NotificationRow.sent.is_(True))
+        .scalar()
+        or 0
+    )
+    sent_24h = (
+        session.query(func.count(NotificationRow.id))
+        .filter(NotificationRow.sent.is_(True))
+        .filter(NotificationRow.created_at_epoch_millis >= day_ago)
+        .scalar()
+        or 0
+    )
+    sent_7d = (
+        session.query(func.count(NotificationRow.id))
+        .filter(NotificationRow.sent.is_(True))
+        .filter(NotificationRow.created_at_epoch_millis >= week_ago)
+        .scalar()
+        or 0
+    )
+    device_total = session.query(func.count(DeviceTokenRow.id)).scalar() or 0
+    android_devices = (
+        session.query(func.count(DeviceTokenRow.id))
+        .filter(DeviceTokenRow.platform == "android")
+        .scalar()
+        or 0
+    )
+    latest_token_ms = session.query(
+        func.max(DeviceTokenRow.updated_at_epoch_millis)
+    ).scalar()
+    latest_send_ms = session.query(
+        func.max(NotificationRow.created_at_epoch_millis)
+    ).scalar()
+
+    return {
+        "fcmConfigured": fcm_configured,
+        "devicesTotal": int(device_total),
+        "androidDevices": int(android_devices),
+        "pushesTotal": int(total),
+        "pushesSent": int(sent_total),
+        "pushesSent24h": int(sent_24h),
+        "pushesSent7d": int(sent_7d),
+        "latestDeviceTokenEpochMillis": latest_token_ms,
+        "latestPushEpochMillis": latest_send_ms,
+    }

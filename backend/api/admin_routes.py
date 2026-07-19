@@ -32,8 +32,10 @@ from admin_ops import (
 )
 from admin_service import (
     get_analytics,
+    get_cockpit,
     get_dashboard_stats,
     get_ingest_details,
+    get_notification_stats,
     list_articles,
     list_notifications,
     list_sources,
@@ -158,6 +160,58 @@ def admin_providers(request: Request, _: str = Depends(require_admin)):
         return get_providers_status(session)
 
 
+@router.post("/providers/{provider_name}/enable")
+def admin_enable_provider(
+    provider_name: str,
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    from source_service import set_provider_enabled
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        result = set_provider_enabled(session, provider_name, True)
+        if not result.get("found"):
+            raise HTTPException(status_code=404, detail="Provider not found")
+        session.add(
+            AdminActionRow(
+                article_id=f"provider:{result['provider']}",
+                action="enable_provider",
+                actor=actor,
+                note=f"updated={result['updated']}",
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+        return {"accepted": True, **result}
+
+
+@router.post("/providers/{provider_name}/disable")
+def admin_disable_provider(
+    provider_name: str,
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    from source_service import set_provider_enabled
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        result = set_provider_enabled(session, provider_name, False)
+        if not result.get("found"):
+            raise HTTPException(status_code=404, detail="Provider not found")
+        session.add(
+            AdminActionRow(
+                article_id=f"provider:{result['provider']}",
+                action="disable_provider",
+                actor=actor,
+                note=f"updated={result['updated']}",
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+        return {"accepted": True, **result}
+
+
 @router.get("/providers/failures")
 def admin_provider_failures(
     request: Request,
@@ -185,6 +239,13 @@ def admin_dashboard(
     SessionLocal = _get_session_factory(request)
     with SessionLocal() as session:
         return get_dashboard_stats(session)
+
+
+@router.get("/cockpit")
+def admin_cockpit(request: Request, _: str = Depends(require_admin)):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return get_cockpit(session)
 
 
 @router.get("/articles")
@@ -300,11 +361,110 @@ def admin_ingest(request: Request, _: str = Depends(require_admin)):
 
 
 @router.post("/ingest/run")
-def admin_run_ingest(_: str = Depends(require_admin)):
+def admin_run_ingest(
+    request: Request,
+    actor: str = Depends(require_admin),
+):
     from celery_app import celery_app
 
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        session.add(
+            AdminActionRow(
+                article_id="system",
+                action="run_ingest",
+                actor=actor,
+                note="",
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
     task = celery_app.send_task("tasks.run_ingest")
     return {"accepted": True, "taskId": task.id}
+
+
+@router.post("/jobs/publish-pending")
+def admin_publish_pending(
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    from celery_app import celery_app
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        session.add(
+            AdminActionRow(
+                article_id="system",
+                action="publish_pending",
+                actor=actor,
+                note="",
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+    task = celery_app.send_task("tasks.publish_pending_raw")
+    return {"accepted": True, "taskId": task.id}
+
+
+@router.post("/jobs/recompute-rankings")
+def admin_recompute_rankings(
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    from celery_app import celery_app
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        session.add(
+            AdminActionRow(
+                article_id="system",
+                action="recompute_rankings",
+                actor=actor,
+                note="",
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+    task = celery_app.send_task("tasks.recompute_rankings")
+    return {"accepted": True, "taskId": task.id}
+
+
+@router.post("/notifications/test")
+def admin_test_notification(
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    from notification_service import (
+        queue_notification,
+        send_fcm_to_registered_devices,
+        send_fcm_to_topic,
+    )
+
+    title = "EyeNewz test"
+    body = "Test push from admin cockpit"
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        row = queue_notification(session, title=title, body=body, article_id=None)
+        topic_sent = send_fcm_to_topic("breaking", title, body, {})
+        device_sent = send_fcm_to_registered_devices(session, title, body, {})
+        if topic_sent or device_sent > 0:
+            row.sent = True
+        session.add(
+            AdminActionRow(
+                article_id="system",
+                action="test_push",
+                actor=actor,
+                note=f"deviceSent={device_sent}",
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+    return {
+        "accepted": True,
+        "sent": bool(topic_sent or device_sent > 0),
+        "topicSent": bool(topic_sent),
+        "deviceSent": device_sent,
+    }
 
 
 @router.get("/analytics")
@@ -322,7 +482,10 @@ def admin_notifications(
 ):
     SessionLocal = _get_session_factory(request)
     with SessionLocal() as session:
-        return {"notifications": list_notifications(session, limit=limit)}
+        return {
+            "notifications": list_notifications(session, limit=limit),
+            "stats": get_notification_stats(session),
+        }
 
 
 def _admin_update_article(
@@ -415,10 +578,15 @@ def admin_send_notification(
     request: Request,
     _: str = Depends(require_admin),
 ):
-    from notification_service import queue_notification, send_fcm_to_topic
+    from notification_service import (
+        queue_notification,
+        send_fcm_to_registered_devices,
+        send_fcm_to_topic,
+    )
 
     SessionLocal = _get_session_factory(request)
     sent = False
+    device_sent = 0
     with SessionLocal() as session:
         row = queue_notification(
             session,
@@ -431,16 +599,29 @@ def admin_send_notification(
             fcm_data["articleId"] = body.articleId
         if body.imageUrl and body.imageUrl.strip():
             fcm_data["imageUrl"] = body.imageUrl.strip()
+        # Topic for subscribed users + direct fan-out to registered tokens
+        # (Play Store installs often miss topic-only delivery).
         sent = send_fcm_to_topic(
             body.topic,
             body.title,
             body.body,
             fcm_data,
         )
-        if sent:
+        device_sent = send_fcm_to_registered_devices(
+            session,
+            body.title,
+            body.body,
+            fcm_data,
+        )
+        if sent or device_sent > 0:
             row.sent = True
             session.commit()
-    return {"accepted": True, "sent": sent}
+    return {
+        "accepted": True,
+        "sent": bool(sent or device_sent > 0),
+        "topicSent": bool(sent),
+        "deviceSent": device_sent,
+    }
 
 
 @router.get("/postcards")
