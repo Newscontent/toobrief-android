@@ -149,54 +149,55 @@ User can always **pull to refresh** for immediate API fetch.
 
 ---
 
-## V2 plan — Push notifications (breaking news)
+## Push notifications (breaking news + BigPicture)
 
-**Status:** Not implemented in V1. Roadmap for a real-world “instant” feel.
+**Status:** Wired end-to-end. Backend sends **data-only** FCM (`title`, `body`, `imageUrl`, `articleId`). Android `ContentNewsMessagingService` downloads the image and shows a BigPicture notification; tap opens `MainActivity` with `articleId`, and `ContentApp` presents an `ArticleRoute` overlay (Back dismisses).
 
-### Architecture (proposed)
+### Architecture
 
 ```mermaid
 flowchart LR
-    Ingest[ingest.py] -->|new article ids| Notify[notification service]
-    Notify --> FCM[Firebase Cloud Messaging]
-    FCM --> Device[Android app]
-    Device --> Tap[Open article in app]
+    AdminOrBreaking[Admin send / breaking_news] -->|data-only FCM| FCM[Firebase Cloud Messaging]
+    FCM --> Service[ContentNewsMessagingService]
+    Service -->|BigPicture| Tray[Notification tray]
+    Tray -->|tap articleId| Main[MainActivity]
+    Main --> Overlay[ArticleRoute overlay]
 ```
 
-### Implementation steps
+### How to verify
 
-| Phase | Task | Owner |
-|-------|------|-------|
-| 1 | Firebase project + `google-services.json` (already optional for Crashlytics) | Android |
-| 2 | Add FCM dependency + `FirebaseMessagingService` in `androidApp` | Android |
-| 3 | Store device FCM tokens in PostgreSQL (`device_tokens` table) | Backend |
-| 4 | `POST /v1/devices/register` endpoint | Backend |
-| 5 | After ingest, if `new_article_count > 0`, send batched FCM data message | Backend |
-| 6 | User settings: “Breaking news alerts” toggle (DataStore + sync) | Android |
-| 7 | Play Console — declare notifications permission (Android 13+) | Product |
+1. Enable notifications in Settings (subscribe to **breaking**).
+2. Ensure backend `FCM_SERVER_KEY` is set.
+3. Send:
 
-### Design decisions for V2
+```http
+POST /api/v1/admin/notifications/send
+Content-Type: application/json
 
-| Topic | Recommendation |
-|-------|----------------|
-| **Frequency** | Max 1 notification per ingest cycle; batch “3 new stories” not per-article spam |
-| **Categories** | Respect hidden categories from preferences |
-| **Quiet hours** | Optional 22:00–08:00 local time |
-| **MetadataOnly** | Include HN headlines in alerts or exclude — product choice |
-| **Cost** | FCM free tier sufficient for early users |
-
-### Files to create (V2)
-
-```
-backend/api/notifications.py
-backend/api/models.py          # DeviceToken row
-androidApp/.../TrustedNewsMessagingService.kt
-shared/.../feature/settings/   # alert toggle
+{
+  "title": "J-K",
+  "body": "Flash floods…",
+  "articleId": "<id>",
+  "imageUrl": "https://…/hero.jpg",
+  "topic": "breaking"
+}
 ```
 
-### Until V2 ships
+4. Expand the tray alert (big image), then tap to open the article.
 
-- **10 min ingest** + **2 h background sync** + **pull-to-refresh** is the production pattern.
+### Key files
+
+| Layer | Path |
+|-------|------|
+| FCM send | `backend/api/notification_service.py` |
+| Admin API | `backend/api/admin_routes.py` (`POST /notifications/send`) |
+| Breaking | `backend/api/breaking_news.py` |
+| Android service | `androidApp/.../push/ContentNewsMessagingService.kt` |
+| Deep link | `androidApp/.../MainActivity.kt`, `shared/.../ContentApp.kt` |
+
+### Until you enable FCM
+
+- **10 min ingest** + **2 h background sync** + **pull-to-refresh** remains the baseline freshness pattern.
 - Set expectations in Play Store listing: “Updated frequently from trusted RSS sources.”
 
 ---

@@ -32,11 +32,17 @@ def maybe_notify_breaking_story(session: Session, article: ArticleRow) -> None:
     title = "Breaking: " + article.headline[:80]
     body = article.summary[:120] if article.summary else article.headline[:120]
     queue_notification(session, title=title, body=body, article_id=article.id)
+    fcm_data: dict[str, str] = {
+        "articleId": article.id,
+        "clusterId": article.cluster_id,
+    }
+    if article.image_url:
+        fcm_data["imageUrl"] = article.image_url
     sent = send_fcm_to_topic(
         "breaking",
         title,
         body,
-        {"articleId": article.id, "clusterId": article.cluster_id},
+        fcm_data,
     )
     if sent:
         logger.info("Breaking notification sent for article %s", article.id)

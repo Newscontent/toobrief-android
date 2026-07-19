@@ -45,14 +45,27 @@ def queue_notification(
 def send_fcm_to_topic(
     topic: str, title: str, body: str, data: dict | None = None
 ) -> bool:
+    """Send a data-only FCM message so Android can render BigPicture locally."""
     if not FCM_ENABLED:
         logger.info("FCM disabled; would notify topic=%s title=%s", topic, title)
         return False
     safe_topic = sanitize_fcm_topic(topic)
+    payload_data: dict[str, str] = {
+        "title": title,
+        "body": body,
+    }
+    for key, value in (data or {}).items():
+        if value is None:
+            continue
+        text = str(value).strip()
+        if text:
+            payload_data[str(key)] = text
     payload = {
         "to": f"/topics/{safe_topic}",
-        "notification": {"title": title, "body": body},
-        "data": {str(k): str(v) for k, v in (data or {}).items()},
+        "priority": "high",
+        "content_available": True,
+        # Data-only: no top-level "notification" so MessagingService always handles display.
+        "data": payload_data,
     }
     try:
         response = httpx.post(

@@ -65,6 +65,7 @@ class AdminNotificationRequest(BaseModel):
     title: str
     body: str
     articleId: Optional[str] = None
+    imageUrl: Optional[str] = None
     topic: str = "breaking"
 
 
@@ -425,11 +426,16 @@ def admin_send_notification(
             body=body.body,
             article_id=body.articleId,
         )
+        fcm_data: dict[str, str] = {}
+        if body.articleId:
+            fcm_data["articleId"] = body.articleId
+        if body.imageUrl and body.imageUrl.strip():
+            fcm_data["imageUrl"] = body.imageUrl.strip()
         sent = send_fcm_to_topic(
             body.topic,
             body.title,
             body.body,
-            {"articleId": body.articleId or ""},
+            fcm_data,
         )
         if sent:
             row.sent = True

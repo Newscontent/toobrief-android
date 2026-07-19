@@ -1,13 +1,29 @@
 package com.prod.contentnews.push
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.prod.contentnews.BuildConfig
+import com.prod.contentnews.MainActivity
+import com.prod.contentnews.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.net.HttpURLConnection
+import java.net.URL
 
 class ContentNewsMessagingService : FirebaseMessagingService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -28,7 +44,125 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        Log.d(TAG, "Push received from=${message.from} data=${message.data}")
+        val data = message.data
+        Log.d(TAG, "Push received from=${message.from} data=$data")
+        val title = data["title"].orEmpty().ifBlank {
+            message.notification?.title.orEmpty()
+        }
+        val body = data["body"].orEmpty().ifBlank {
+            message.notification?.body.orEmpty()
+        }
+        if (title.isBlank() && body.isBlank()) {
+            Log.w(TAG, "Ignoring empty FCM payload")
+            return
+        }
+        val articleId = data[PushIntents.EXTRA_ARTICLE_ID].orEmpty()
+        val imageUrl = data["imageUrl"].orEmpty()
+        serviceScope.launch {
+            val bitmap = if (imageUrl.isNotBlank()) downloadBitmap(imageUrl) else null
+            showBigPictureNotification(
+                title = title.ifBlank { getString(R.string.app_name) },
+                body = body,
+                articleId = articleId,
+                image = bitmap,
+            )
+        }
+    }
+
+    private fun showBigPictureNotification(
+        title: String,
+        body: String,
+        articleId: String,
+        image: Bitmap?,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(TAG, "POST_NOTIFICATIONS not granted; skipping tray notification")
+            return
+        }
+        ensureChannel()
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            action = PushIntents.ACTION_OPEN_ARTICLE
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (articleId.isNotBlank()) {
+                putExtra(PushIntents.EXTRA_ARTICLE_ID, articleId)
+            }
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            articleId.hashCode(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val style =
+            if (image != null) {
+                NotificationCompat.BigPictureStyle()
+                    .bigPicture(image)
+                    .bigLargeIcon(null as Bitmap?)
+                    .setSummaryText(body)
+            } else {
+                NotificationCompat.BigTextStyle().bigText(body)
+            }
+        val builder = NotificationCompat.Builder(this, PushIntents.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(style)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+        if (image != null) {
+            builder.setLargeIcon(image)
+        }
+        val notificationId = if (articleId.isNotBlank()) {
+            articleId.hashCode()
+        } else {
+            (title + body).hashCode()
+        }
+        runCatching {
+            NotificationManagerCompat.from(this).notify(notificationId, builder.build())
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to post notification", error)
+        }
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(PushIntents.CHANNEL_ID) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                PushIntents.CHANNEL_ID,
+                PushIntents.CHANNEL_NAME,
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Breaking news alerts"
+            },
+        )
+    }
+
+    private fun downloadBitmap(imageUrl: String): Bitmap? {
+        return runCatching {
+            val connection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                instanceFollowRedirects = true
+                requestMethod = "GET"
+            }
+            try {
+                connection.inputStream.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to download notification image: $imageUrl", error)
+        }.getOrNull()
     }
 
     private companion object {
