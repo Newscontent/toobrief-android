@@ -3,7 +3,16 @@
 from collections import defaultdict
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from pydantic import BaseModel
 from sqlalchemy import desc, func
 
@@ -39,6 +48,7 @@ from postcard_service import (
     store_postcard_image,
     update_postcard,
 )
+
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
 

@@ -15,12 +15,10 @@ from media_config import PUBLIC_API_BASE_URL
 from media_storage import upload_bytes
 from models import PostcardRow, UserEventRow, now_ms
 
-DEFAULT_SHARE_BASE = os.getenv("POSTCARD_SHARE_BASE_URL", "https://eyenewz.com").strip().rstrip(
-    "/"
+DEFAULT_SHARE_BASE = (
+    os.getenv("POSTCARD_SHARE_BASE_URL", "https://eyenewz.com").strip().rstrip("/")
 )
-MEDIA_STORAGE_DIR = Path(
-    os.getenv("MEDIA_STORAGE_DIR", "/var/lib/trusted_news/media")
-)
+MEDIA_STORAGE_DIR = Path(os.getenv("MEDIA_STORAGE_DIR", "/var/lib/trusted_news/media"))
 POSTCARD_UPLOAD_DIR = MEDIA_STORAGE_DIR / "postcards"
 ALLOWED_IMAGE_TYPES = {
     "image/jpeg": ".jpg",
@@ -43,7 +41,9 @@ def share_link_for(postcard_id: str) -> str:
     )
 
 
-def postcard_to_dict(row: PostcardRow, *, include_stats: bool = False) -> dict[str, Any]:
+def postcard_to_dict(
+    row: PostcardRow, *, include_stats: bool = False
+) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "id": row.id,
         "title": row.title,
@@ -68,7 +68,9 @@ def postcard_to_dict(row: PostcardRow, *, include_stats: bool = False) -> dict[s
 def list_postcards(session: Session) -> list[dict[str, Any]]:
     rows = (
         session.query(PostcardRow)
-        .order_by(PostcardRow.sort_order.asc(), PostcardRow.updated_at_epoch_millis.desc())
+        .order_by(
+            PostcardRow.sort_order.asc(), PostcardRow.updated_at_epoch_millis.desc()
+        )
         .all()
     )
     return [postcard_to_dict(row, include_stats=True) for row in rows]
@@ -79,7 +81,9 @@ def list_active_postcards(session: Session) -> list[dict[str, Any]]:
     rows = (
         session.query(PostcardRow)
         .filter(PostcardRow.enabled.is_(True))
-        .order_by(PostcardRow.sort_order.asc(), PostcardRow.updated_at_epoch_millis.desc())
+        .order_by(
+            PostcardRow.sort_order.asc(), PostcardRow.updated_at_epoch_millis.desc()
+        )
         .all()
     )
     active: list[dict[str, Any]] = []
