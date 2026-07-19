@@ -19,6 +19,7 @@ Complete these in order:
 - [ ] Run tests locally per [05-testing.md](05-testing.md)
 - [ ] Read [09-roles-and-responsibilities.md](09-roles-and-responsibilities.md) — who owns what
 - [ ] Bookmark [CHEATSHEET.md](CHEATSHEET.md) — daily commands
+- [ ] Skim [../intern-plans/README.md](../intern-plans/README.md) — product/engineering plans archive for interns
 
 **Day 2–3:** [04-development-workflow.md](04-development-workflow.md) + [08-adding-features.md](08-adding-features.md)  
 **Before any release:** [06-deployment-and-cicd.md](06-deployment-and-cicd.md) + [07-compliance-and-legal.md](07-compliance-and-legal.md)
@@ -47,6 +48,7 @@ Complete these in order:
 |------|---------|
 | [../SETUP.md](../SETUP.md) | Founder setup: org, VPS, DNS, Play Store |
 | [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md) | CI/CD secrets reference |
+| [../intern-plans/README.md](../intern-plans/README.md) | Copies of Cursor product/engineering plans for interns |
 | [../../README.md](../../README.md) | Project overview |
 
 ---

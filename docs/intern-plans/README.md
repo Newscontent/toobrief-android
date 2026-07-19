@@ -1,47 +1,99 @@
 # Intern plans archive
 
-Product and engineering plans built for EyeNewz / trusted-news. Start here before diving into code.
+Product and engineering plans built for **EyeNewz / trusted-news**. Start here before diving into code.
 
 ## How to use
 
 1. Read this index top-to-bottom for context.
 2. Open the matching `.md` plan for the area you are working on.
-3. Full Cursor plan history (including older draft versions) is under `archive-all-versions/`.
+3. Full Cursor plan history (including older draft versions) is under [`archive-all-versions/`](./archive-all-versions/).
 
-## Plans (latest version of each)
+Folder: [`docs/intern-plans/`](./)
 
-- [Auto-publish + reject-only + live dashboard](./auto-publish_reject-only.md) — `auto-publish_reject-only`
-  - Make publishing fully automatic (no pending/approve gate), keep Reject for take-downs, and make the admin dashboard refresh live across key ops screens with a simple activity feed.
-- [EyeNewz Inshorts-Style Landing Page](./eyenewz_landing_page.md) — `eyenewz_landing_page`
-  - Build an Inshorts-inspired static marketing site for EyeNewz at eyenewz.com using HTML/CSS in this repo, served by the existing nginx setup with a simple deploy script (same pattern as legal pages).
-- [Fresh feed, sharp images, real categories + product roadmap](./fresh_feed_product_lanes.md) — `fresh_feed_product_lanes`
-  - Fix the three concrete app problems first (stale refresh, blurry/slow images, category-specific feeds), then outline a phased product strategy so EyeNewz becomes an anti–brain-rot learning feed for exam aspirants, tech/AI readers, and curious youth—without cloning Inshorts or illegally scraping Instagram.
-- [EyeNewz news pipeline vs Inshorts + adding News18](./news18_ingest_path.md) — `news18_ingest_path`
-  - EyeNewz already runs an Inshorts-like aggregator pipeline (RSS/APIs → clean → dedupe/cluster → 60-word summary → quality gate → ranked feed). News18 is not configured today; we will add it via RSS sources plus a GNews domain fallback because News18 RSS currently returns 403 from the VPS.
-- [News APIs for EyeNewz — can you use them?](./news_api_go-no-go.md) — `news_api_go-no-go`
-  - "Assessment of which news APIs you can use in EyeNewz as a public consumer app: what you already run, what is safe only with paid/commercial terms, and what should stay discovery-only (not free republication of publisher text/images)."
-- [Production News Ingestion & Ranking Pipeline](./news_pipeline_ranking.md) — `news_pipeline_ranking`
-  - "Trusted News already has ~70% of a production news pipeline (Celery ingest, dedup, clustering, heuristic ranking, Redis cache, cursor-based feed API). This plan closes the remaining gaps to match an Inshorts-style architecture: faster ingestion, stronger dedup/diversity, richer scoring, true infinite feed on Android, server-side personalization, production image handling, and optional in-feed video via Media3."
-- [Powerful EyeNewz Admin Dashboard](./powerful_admin_dashboard.md) — `powerful_admin_dashboard`
-  - "Turn EyeNewz admin into a real ops panel: fix rate-limit 429s on admin, add live health/provider failure APIs, and upgrade the React dashboard (api-dashboard) with light/dark mode, Health + Providers pages, and usable (non-JSON-dump) screens — then rebuild and deploy to admin.eyenewz.com."
-- [Production Backend Architecture — Assessment and Phased Plan](./production_backend_evolution.md) — `production_backend_evolution`
-  - Your architecture plan is sound and achievable, but it should be treated as a phased evolution of the existing FastAPI monolith—not a greenfield rewrite. Roughly 40% of “Week 1–2” is already live; the highest-value next steps are queue-backed ingest, better dedup/clustering, and analytics—while deferring admin dashboard, Meilisearch, and full AI until legal/ops are ready.
-- [Realtime Ops + Growth Cockpit (MVP)](./realtime_ops_cockpit.md) — `realtime_ops_cockpit`
-  - Build an MVP live Ops + Growth cockpit on the existing admin dashboard by surfacing data already stored (devices, events, impressions, providers, ingest, push), adding one-click fix actions for common failures, and faster live refresh—without waiting on Play Console for “downloads.”
-- [In-feed share postcards (Inshorts-style)](./share_postcard_cards.md) — `share_postcard_cards`
-  - "Recommend an Inshorts-style in-feed share postcard: design creatives outside the app, upload via admin dashboard, insert between articles, and share a Play Store / website link with UTM campaign tags — no referral codes."
-- [Web Admin Dashboard Plan](./web_admin_dashboard.md) — `web_admin_dashboard`
-  - Yes — a web admin dashboard is feasible and fits the current architecture. Build a browser-based admin UI served from the FastAPI backend, backed by new read/control APIs over existing Postgres data, with proper login (JWT) instead of pasting API keys in the UI.
+---
 
 ## Suggested reading order for new interns
 
-1. `production_backend_evolution` — how the backend is structured
-2. `web_admin_dashboard` / `powerful_admin_dashboard` — admin UI
-3. `news_pipeline_ranking` / `fresh_feed_product_lanes` — feed & ranking
-4. `news_api_go-no-go` / `news18_ingest_path` — ingest providers
-5. `auto-publish_reject-only` — publish/reject flow
-6. `share_postcard_cards` — in-feed postcards
-7. `eyenewz_landing_page` — marketing site
-8. `realtime_ops_cockpit` — live Ops + Growth cockpit (current)
+1. [`trusted_news_v1`](./trusted_news_v1.md) — original V1 product slice
+2. [`production_backend_evolution`](./production_backend_evolution.md) — how the backend is structured
+3. [`web_admin_dashboard`](./web_admin_dashboard.md) / [`powerful_admin_dashboard`](./powerful_admin_dashboard.md) — admin UI
+4. [`news_pipeline_ranking`](./news_pipeline_ranking.md) / [`fresh_feed_product_lanes`](./fresh_feed_product_lanes.md) — feed & ranking
+5. [`news_api_go-no-go`](./news_api_go-no-go.md) / [`news18_ingest_path`](./news18_ingest_path.md) — ingest providers
+6. [`world-class_news_app`](./world-class_news_app.md) / [`world_ui_plan`](./world_ui_plan.md) — product + UI direction
+7. [`eyenewz_impact_roadmap`](./eyenewz_impact_roadmap.md) / [`unique_feed_swipe`](./unique_feed_swipe.md) — differentiation & growth
+8. [`daily_ritual_streaks`](./daily_ritual_streaks.md) — login-gated Daily Ritual
+9. [`share_postcard_cards`](./share_postcard_cards.md) — in-feed share postcards
+10. [`bigpicture_fcm_notifications`](./bigpicture_fcm_notifications.md) / [`notification_allow_prompt`](./notification_allow_prompt.md) — push notifications
+11. [`realtime_ops_cockpit`](./realtime_ops_cockpit.md) — live Ops + Growth cockpit
 
-_Synced from Cursor plans. Latest unique plans: 11. Archive copies: 22._
+---
+
+## Plans (latest version of each)
+
+### Product & roadmap
+
+- [Trusted News V1 Plan](./trusted_news_v1.md) — `trusted_news_v1`  
+  Privacy-first Android news app: tech feed, offline, source transparency, personalization foundations.
+- [World-Class News App — Product & Engineering Plan](./world-class_news_app.md) — `world-class_news_app`  
+  Media/feed reliability, redesign from mockups, mobile/tablet, growth toward revenue.
+- [World-Class News App UI Plan](./world_ui_plan.md) — `world_ui_plan`  
+  Staged Compose UI modernization for phone and tablet.
+- [EyeNewz: World-class differentiation & impact roadmap](./eyenewz_impact_roadmap.md) — `eyenewz_impact_roadmap`  
+  Differentiate from Inshorts; Mind Fuel / learning-feed product path.
+- [EyeNewz 90-day plan: beat Inshorts + AI habit](./unique_feed_swipe.md) — `unique_feed_swipe`  
+  90-day habit/growth plan (AI-for-everyone, free monetization path).
+- [Pulse Feed: 2050 Viral News Overhaul](./viral_pulse_news_overhaul.md) — `viral_pulse_news_overhaul`  
+  High-engagement mixed media “Pulse Feed” concept.
+- [EyeNewz vs Inshorts — feature gap](./inshorts_feature_gap.md) — `inshorts_feature_gap`  
+  What we have vs Inshorts marketing feature list.
+- [EyeNewz Inshorts-Style Landing Page](./eyenewz_landing_page.md) — `eyenewz_landing_page`  
+  Static marketing site at eyenewz.com (HTML/CSS + nginx).
+
+### Feed, media & UX
+
+- [Fresh feed, sharp images, real categories + product roadmap](./fresh_feed_product_lanes.md) — `fresh_feed_product_lanes`  
+  Fix stale refresh, blurry images, category feeds; then phased learning-feed strategy.
+- [How Inshorts Gets Images and Videos on Posts](./inshorts_media_explainer.md) — `inshorts_media_explainer`  
+  Image/video patterns and how this repo implements them.
+- [Fix share, images, video, Google Sign-In, CTA](./fix_share_media_auth.md) — `fix_share_media_auth`  
+  Share sheet, heroes, YouTube 153, Sign-In, Open original CTA.
+- [EyeNewz Daily Ritual (login-gated streaks)](./daily_ritual_streaks.md) — `daily_ritual_streaks`  
+  Daily reading streak / ritual flow (welcome, dashboard, ritual mode).
+- [In-feed share postcards (Inshorts-style)](./share_postcard_cards.md) — `share_postcard_cards`  
+  Admin-uploaded postcards with Play Store / site share + UTM.
+
+### Backend, ingest & admin
+
+- [Production Backend Architecture — Assessment and Phased Plan](./production_backend_evolution.md) — `production_backend_evolution`  
+  Evolve the FastAPI monolith (queue ingest, dedup, analytics) without a greenfield rewrite.
+- [Production News Ingestion & Ranking Pipeline](./news_pipeline_ranking.md) — `news_pipeline_ranking`  
+  Close gaps vs Inshorts-style pipeline: ingest, diversity, ranking, infinite feed, images.
+- [News APIs for EyeNewz — can you use them?](./news_api_go-no-go.md) — `news_api_go-no-go`  
+  Which news APIs are safe for a public consumer app.
+- [EyeNewz news pipeline vs Inshorts + adding News18](./news18_ingest_path.md) — `news18_ingest_path`  
+  Existing aggregator path; add News18 via RSS + GNews fallback.
+- [Web Admin Dashboard Plan](./web_admin_dashboard.md) — `web_admin_dashboard`  
+  Browser admin UI + JWT over Postgres ops data.
+- [Powerful EyeNewz Admin Dashboard](./powerful_admin_dashboard.md) — `powerful_admin_dashboard`  
+  Live health/providers, light/dark, usable ops screens → admin.eyenewz.com.
+- [Auto-publish + reject-only + live dashboard](./auto-publish_reject-only.md) — `auto-publish_reject-only`  
+  Automatic publish; Reject for take-downs; live admin refresh.
+- [Realtime Ops + Growth Cockpit (MVP)](./realtime_ops_cockpit.md) — `realtime_ops_cockpit`  
+  Live ops from devices/events/ingest/push with one-click fix actions.
+
+### Push notifications (recent)
+
+- [BigPicture-style news notifications (FCM)](./bigpicture_fcm_notifications.md) — `bigpicture_fcm_notifications`  
+  Data-only FCM + BigPicture tray alerts + tap opens article.
+- [TOI-style BigPicture push notifications](./toi-style_fcm_notifications.md) — `toi-style_fcm_notifications`  
+  Earlier TOI-style push plan (see BigPicture plan for shipped approach).
+- [Allow-notifications prompt on install](./notification_allow_prompt.md) — `notification_allow_prompt`  
+  Android 13+ system “Allow notifications?” on first open; ship via Play Store AAB.
+
+---
+
+## Archive
+
+Older Cursor draft versions (same topic, multiple hashes) live in [`archive-all-versions/`](./archive-all-versions/). Prefer the canonical files above unless you need history.
+
+_Synced from Cursor plans for EyeNewz / Newscontent interns._
