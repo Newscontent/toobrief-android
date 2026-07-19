@@ -255,6 +255,23 @@ ADMIN_STATIC_DIR = Path(__file__).parent / "static" / "admin"
 
 
 def _row_to_dto(row: ArticleRow) -> ArticleDto:
+    from media_config import article_image_public_url, public_api_configured
+
+    raw_image = row.image_url
+    raw_thumb = getattr(row, "thumbnail_url", None) or raw_image
+    raw_poster = getattr(row, "poster_url", None) or raw_image
+    # Prefer same proxied URLs admin uses so app heroes survive hotlink blocks
+    # and articles without stored image_url can still resolve via OG scrape.
+    if public_api_configured():
+        proxy = article_image_public_url(row.id, width=720)
+        image_url = proxy
+        thumbnail_url = proxy
+        poster_url = proxy
+    else:
+        image_url = raw_image
+        thumbnail_url = raw_thumb
+        poster_url = raw_poster
+
     return ArticleDto(
         id=row.id,
         headline=row.headline,
@@ -266,8 +283,8 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         publishedAtEpochMillis=row.published_at_epoch_millis,
         category=row.category,
         readingTimeMinutes=int(row.reading_time_minutes),
-        imageUrl=row.image_url,
-        thumbnailUrl=getattr(row, "thumbnail_url", None) or row.image_url,
+        imageUrl=image_url,
+        thumbnailUrl=thumbnail_url,
         license=row.license,
         language=getattr(row, "language", None) or "en",
         region=getattr(row, "region", None) or "global",
@@ -282,7 +299,7 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         hostedVideoUrl=getattr(row, "hosted_video_url", None),
         videoMimeType=getattr(row, "video_mime_type", None),
         videoDurationMs=getattr(row, "video_duration_ms", None),
-        posterUrl=getattr(row, "poster_url", None) or row.image_url,
+        posterUrl=poster_url,
     )
 
 
@@ -629,9 +646,16 @@ def _build_feed_response(
             .filter(ArticleRow.publish_status == "published")
         )
         query = _apply_language_scope(query, language)
-        if region or local:
-            target_region = region or "in"
-            query = query.filter(ArticleRow.region.in_([target_region, "global"]))
+        # "global" means worldwide / no region filter — otherwise India (and other)
+        # published articles are hidden when the app default region is Global.
+        if local:
+            target_region = (region or "in").strip().lower()
+            if target_region and target_region != "global":
+                query = query.filter(ArticleRow.region.in_([target_region, "global"]))
+        elif region:
+            target_region = region.strip().lower()
+            if target_region and target_region != "global":
+                query = query.filter(ArticleRow.region.in_([target_region, "global"]))
         if category:
             cats = [c.strip() for c in category.split(",") if c.strip()]
             if len(cats) == 1:
@@ -659,7 +683,8 @@ def _build_feed_response(
             user_interest_by_category=interests,
             trending_by_cluster=trending,
             source_trust_by_id=trust_scores,
-            user_region=region or ("in" if local else ""),
+            # Prefer India even when client still sends region=global.
+            user_region=region or ("in" if local else "in"),
             topic_affinity=topic_affinity,
         )
         rows = apply_cluster_dedup(rows)
@@ -948,6 +973,8 @@ def article_image(
     w: int = Query(default=720, ge=240, le=1440),
 ):
     # Public so <img src> works in admin dashboard and clients without custom headers.
+    from image_resolver import is_generic_publisher_image_url
+
     with SessionLocal() as session:
         row = session.get(ArticleRow, article_id)
         if row is None:
@@ -955,19 +982,30 @@ def article_image(
 
         with httpx.Client(timeout=20.0, follow_redirects=True) as client:
             image_candidates: list[str] = []
-            if row.image_url:
-                image_candidates.append(row.image_url)
-            if row.poster_url and row.poster_url not in image_candidates:
-                image_candidates.append(row.poster_url)
+
+            def add_candidate(url: Optional[str], *, front: bool = False) -> None:
+                if not url or is_generic_publisher_image_url(url):
+                    return
+                if url in image_candidates:
+                    return
+                if front:
+                    image_candidates.insert(0, url)
+                else:
+                    image_candidates.append(url)
+
+            add_candidate(row.image_url)
+            add_candidate(getattr(row, "poster_url", None))
+            add_candidate(getattr(row, "thumbnail_url", None))
 
             resolved = resolve_article_image_url(session, client, row)
-            if resolved and resolved not in image_candidates:
-                image_candidates.insert(0, resolved)
-            elif not image_candidates:
+            add_candidate(resolved, front=True)
+
+            if not image_candidates or (
+                row.image_url and is_generic_publisher_image_url(row.image_url)
+            ):
                 page_media = fetch_page_media(client, row.original_url)
-                image_candidates.extend(
-                    url for url in page_media.image_urls if url not in image_candidates
-                )
+                for url in page_media.image_urls:
+                    add_candidate(url)
 
             if not image_candidates:
                 fallback = publisher_favicon_url(row.publisher_home_url)
@@ -996,10 +1034,16 @@ def article_image(
                     body, media_type = _maybe_resize_image(
                         image_response.content, content_type, w
                     )
+                    ctype = (content_type or "").lower()
+                    if "icon" in ctype or image_url.lower().endswith((".ico", ".svg")):
+                        continue
+                    # Tiny bitmaps are usually logos / 1x1 trackers — keep looking.
+                    if len(body) < 8000 and "placeholder" not in image_url.lower():
+                        continue
                     return Response(
                         content=body,
                         media_type=media_type,
-                        headers={"Cache-Control": "public, max-age=86400"},
+                        headers={"Cache-Control": "public, max-age=3600"},
                     )
                 except Exception:
                     continue

@@ -98,7 +98,7 @@ data class UserNewsPreferences(
     val textSize: TextSizePreference = TextSizePreference.Default,
     val videoWifiOnly: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
-    val region: NewsRegion = NewsRegion.Global,
+    val region: NewsRegion = NewsRegion.India,
     val notificationsEnabled: Boolean = true,
     val notificationTopics: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),

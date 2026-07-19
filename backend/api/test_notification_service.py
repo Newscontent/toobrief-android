@@ -22,9 +22,11 @@ def test_sanitize_fcm_topic_breaking_passthrough():
 
 
 @patch("notification_service.FCM_ENABLED", True)
+@patch("notification_service._load_service_account", return_value=None)
+@patch("notification_service._project_id", return_value="")
 @patch("notification_service.FCM_SERVER_KEY", "test-key")
 @patch("notification_service.httpx.post")
-def test_send_fcm_to_topic_is_data_only(mock_post):
+def test_send_fcm_to_topic_legacy_is_data_only(mock_post):
     mock_response = MagicMock()
     mock_response.raise_for_status = MagicMock()
     mock_post.return_value = mock_response
@@ -49,3 +51,48 @@ def test_send_fcm_to_topic_is_data_only(mock_post):
     assert body["data"]["body"] == "Flash floods…"
     assert body["data"]["articleId"] == "abc123"
     assert body["data"]["imageUrl"] == "https://cdn.example/hero.jpg"
+
+
+@patch("notification_service.FCM_ENABLED", True)
+@patch("notification_service._get_access_token", return_value="ya29.test")
+@patch(
+    "notification_service._project_id",
+    return_value="trusted-news-6748e",
+)
+@patch(
+    "notification_service._load_service_account",
+    return_value={
+        "type": "service_account",
+        "project_id": "trusted-news-6748e",
+        "client_email": "sa@example.com",
+        "private_key": "unused-in-test",
+        "token_uri": "https://oauth2.googleapis.com/token",
+    },
+)
+@patch("notification_service.httpx.post")
+def test_send_fcm_to_topic_http_v1_is_data_only(mock_post):
+    mock_response = MagicMock()
+    mock_response.raise_for_status = MagicMock()
+    mock_post.return_value = mock_response
+
+    assert send_fcm_to_topic(
+        "breaking",
+        "J-K",
+        "Flash floods…",
+        {
+            "articleId": "abc123",
+            "imageUrl": "https://cdn.example/hero.jpg",
+        },
+    )
+
+    payload = mock_post.call_args.kwargs["content"]
+    import json
+
+    body = json.loads(payload)
+    assert "notification" not in body["message"]
+    assert body["message"]["topic"] == "breaking"
+    assert body["message"]["data"]["title"] == "J-K"
+    assert body["message"]["data"]["body"] == "Flash floods…"
+    assert body["message"]["data"]["articleId"] == "abc123"
+    assert body["message"]["data"]["imageUrl"] == "https://cdn.example/hero.jpg"
+    assert mock_post.call_args.kwargs["headers"]["Authorization"] == "Bearer ya29.test"

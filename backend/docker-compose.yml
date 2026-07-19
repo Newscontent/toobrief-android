@@ -79,6 +79,8 @@ services:
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_AI_MODEL: ${NVIDIA_AI_MODEL:-z-ai/glm-5.2}
       FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
       VIDEO_PROCESSING_ENABLED: ${VIDEO_PROCESSING_ENABLED:-true}
       VIDEO_CLIP_MAX_SECONDS: ${VIDEO_CLIP_MAX_SECONDS:-10}
       VIDEO_MAX_FEED_DURATION_MS: ${VIDEO_MAX_FEED_DURATION_MS:-15000}
@@ -92,6 +94,7 @@ services:
       S3_REGION: ${S3_REGION:-auto}
     volumes:
       - media_data:/var/lib/trusted_news/media
+      - ${FCM_HOST_CREDENTIALS_PATH:-./secrets/firebase-adminsdk.json}:/run/secrets/firebase-adminsdk.json:ro
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -139,6 +142,9 @@ services:
       GEMINI_AI_MODEL: ${GEMINI_AI_MODEL:-gemini-flash-latest}
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_AI_MODEL: ${NVIDIA_AI_MODEL:-z-ai/glm-5.2}
+      FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
       VIDEO_PROCESSING_ENABLED: ${VIDEO_PROCESSING_ENABLED:-true}
       VIDEO_CLIP_MAX_SECONDS: ${VIDEO_CLIP_MAX_SECONDS:-10}
       VIDEO_MAX_FEED_DURATION_MS: ${VIDEO_MAX_FEED_DURATION_MS:-15000}
@@ -152,6 +158,7 @@ services:
       S3_REGION: ${S3_REGION:-auto}
     volumes:
       - media_data:/var/lib/trusted_news/media
+      - ${FCM_HOST_CREDENTIALS_PATH:-./secrets/firebase-adminsdk.json}:/run/secrets/firebase-adminsdk.json:ro
 
   beat:
     build:

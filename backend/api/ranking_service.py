@@ -121,6 +121,8 @@ def sort_articles_for_feed(
     user_region: str = "",
     topic_affinity: dict[str, float] | None = None,
 ) -> list[ArticleRow]:
+    from image_resolver import is_generic_publisher_image_url
+
     interests = user_interest_by_category or {}
     topic_boost = topic_affinity or {}
     trending = trending_by_cluster or {}
@@ -141,6 +143,12 @@ def sort_articles_for_feed(
             location_match=location,
             source_trust=trust,
         )
+        # Prefer stories with a real photo over publisher logo / empty heroes.
+        image = (row.image_url or "").strip()
+        if image and not is_generic_publisher_image_url(image):
+            score *= 1.15
+        else:
+            score *= 0.8
         scored.append((score, row))
     scored.sort(key=lambda item: (-item[0], -item[1].published_at_epoch_millis))
     return [row for _, row in scored]
@@ -148,8 +156,20 @@ def sort_articles_for_feed(
 
 def location_match_score(article: ArticleRow, region: str) -> float:
     if not region:
+        # Product default: surface India stories first for undecided users.
+        if article.region == "in":
+            return 1.0
+        if article.region == "global":
+            return 0.35
         return 0.0
-    if article.region == region:
+    normalized = region.strip().lower()
+    if normalized in {"", "global", "international", "world"}:
+        if article.region == "in":
+            return 1.0
+        if article.region == "global":
+            return 0.4
+        return 0.15
+    if article.region == normalized:
         return 1.0
     if article.region == "global":
         return 0.35

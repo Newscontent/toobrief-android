@@ -59,7 +59,7 @@ class DataStoreUserPreferencesRepository(
                     textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
                     videoWifiOnly = preferences[PreferenceKeys.videoWifiOnly] ?: false,
                     hasCompletedOnboarding = preferences[PreferenceKeys.hasCompletedOnboarding] ?: false,
-                    region = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.Global),
+                    region = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.India),
                     notificationsEnabled = preferences[PreferenceKeys.notificationsEnabled] ?: true,
                     notificationTopics = preferences[PreferenceKeys.notificationTopics].orEmpty(),
                     recentSearches = preferences[PreferenceKeys.recentSearches]

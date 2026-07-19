@@ -766,7 +766,8 @@ def _fetch_newsdata(
             "apikey": api_key,
             "language": _language(),
             "country": _country(),
-            "size": 50,
+            # NewsData free tier rejects size > 10.
+            "size": min(10, max(1, limit)),
         }
         if next_page:
             params["page"] = next_page
@@ -810,7 +811,8 @@ def _fetch_currents(
             params={
                 "language": _language(),
                 "country": _country(),
-                "page_size": min(100, limit),
+                # Currents free tier rejects page_size > 20.
+                "page_size": min(20, max(1, limit)),
                 "page": page,
             },
         )
@@ -842,41 +844,37 @@ def _fetch_gnews(
     client: httpx.Client, api_key: str, limit: int, request_limit: int
 ) -> list[ArticleRow]:
     articles: list[ArticleRow] = []
-    page = 1
-    for _ in range(request_limit):
-        response = client.get(
-            "https://gnews.io/api/v4/top-headlines",
-            params={
-                "apikey": api_key,
-                "lang": _language(),
-                "country": _country(),
-                "max": min(100, limit),
-                "page": page,
-            },
+    # Free tier rate-limits pagination hard; fetch a single page only.
+    _ = request_limit
+    response = client.get(
+        "https://gnews.io/api/v4/top-headlines",
+        params={
+            "apikey": api_key,
+            "lang": _language(),
+            "country": _country(),
+            "max": min(10, max(1, limit)),
+            "page": 1,
+        },
+    )
+    response.raise_for_status()
+    payload = response.json()
+    for item in payload.get("articles") or []:
+        source = item.get("source") or {}
+        article = _api_article(
+            url=item.get("url") or "",
+            title=item.get("title") or "",
+            summary=item.get("description") or item.get("content") or "",
+            publisher_name=source.get("name") or "GNews",
+            publisher_home_url=source.get("url"),
+            provider_name="GNews",
+            published_at=item.get("publishedAt"),
+            category="DistrictNews",
+            image_url=item.get("image"),
+            language=_language(),
+            region=_country(),
         )
-        response.raise_for_status()
-        payload = response.json()
-        batch = payload.get("articles") or []
-        for item in batch:
-            source = item.get("source") or {}
-            article = _api_article(
-                url=item.get("url") or "",
-                title=item.get("title") or "",
-                summary=item.get("description") or item.get("content") or "",
-                publisher_name=source.get("name") or "GNews",
-                publisher_home_url=source.get("url"),
-                provider_name="GNews",
-                published_at=item.get("publishedAt"),
-                category="DistrictNews",
-                image_url=item.get("image"),
-                language=_language(),
-                region=_country(),
-            )
-            if article:
-                articles.append(article)
-        if not batch or len(articles) >= limit:
-            break
-        page += 1
+        if article:
+            articles.append(article)
     return articles[:limit]
 
 
@@ -999,16 +997,9 @@ def _published_ms(entry) -> int:
 
 def _upgrade_image_url(url: str) -> str:
     """Prefer full-size hero images over common thumbnail/resized CDN variants."""
-    upgraded = url.strip()
-    upgraded = re.sub(
-        r"-\d+x\d+(?=\.(?:jpg|jpeg|png|webp)(?:\?|$))",
-        "",
-        upgraded,
-        flags=re.IGNORECASE,
-    )
-    upgraded = re.sub(r"/thumbs?/", "/", upgraded, flags=re.IGNORECASE)
-    upgraded = re.sub(r"/thumbnail/", "/", upgraded, flags=re.IGNORECASE)
-    upgraded = re.sub(r"/resize/\d+x\d+/", "/", upgraded, flags=re.IGNORECASE)
+    from image_resolver import upgrade_image_url as shared_upgrade
+
+    upgraded = shared_upgrade(url)
 
     parsed = urlparse(upgraded)
     if not parsed.query:
@@ -1180,12 +1171,25 @@ def resolve_article_image_url(
     client: httpx.Client,
     article: ArticleRow,
 ) -> Optional[str]:
-    if article.image_url:
-        upgraded = _upgrade_image_url(article.image_url)
+    from image_resolver import fetch_page_media, is_generic_publisher_image_url
+
+    current = (article.image_url or "").strip() or None
+    if current and not is_generic_publisher_image_url(current):
+        upgraded = _upgrade_image_url(current)
         if upgraded != article.image_url:
             article.image_url = upgraded
             session.commit()
         return article.image_url
+
+    # Clear generic publisher defaults so we can replace with a real story photo.
+    if current and is_generic_publisher_image_url(current):
+        article.image_url = None
+        if article.thumbnail_url and is_generic_publisher_image_url(article.thumbnail_url):
+            article.thumbnail_url = None
+        if article.poster_url and is_generic_publisher_image_url(article.poster_url):
+            article.poster_url = None
+        session.commit()
+
     if article.license == "MetadataOnly":
         return None
 
@@ -1213,33 +1217,29 @@ def backfill_missing_images(
     client: Optional[httpx.Client] = None,
     limit: int = OG_BACKFILL_LIMIT,
 ) -> int:
+    from image_resolver import is_generic_publisher_image_url
+
     own_client = client is None
     http = client or httpx.Client(timeout=30.0, follow_redirects=True)
     updated = 0
     try:
         rows = (
             session.query(ArticleRow)
-            .filter(ArticleRow.image_url.is_(None))
             .filter(ArticleRow.license == "LicensedSummary")
             .order_by(desc(ArticleRow.published_at_epoch_millis))
-            .limit(limit)
+            .limit(max(limit * 3, limit))
             .all()
         )
         for row in rows:
-            media = fetch_page_media(http, row.original_url)
-            if not media.image_urls:
+            if updated >= limit:
+                break
+            needs = not row.image_url or is_generic_publisher_image_url(row.image_url)
+            if not needs:
                 continue
-            row.image_url = media.image_urls[0]
-            if not row.thumbnail_url:
-                row.thumbnail_url = media.image_urls[0]
-            if media.video_url:
-                row.video_url = media.video_url
-                row.media_type = "video"
-            if media.poster_url or media.image_urls:
-                row.poster_url = media.poster_url or media.image_urls[0]
-            updated += 1
-        if updated:
-            session.commit()
+            before = row.image_url
+            resolved = resolve_article_image_url(session, http, row)
+            if resolved and resolved != before:
+                updated += 1
     finally:
         if own_client:
             http.close()

@@ -10,8 +10,8 @@ fun Article.isMetadataOnly(): Boolean =
     }
 
 /**
- * Ordered image sources: direct publisher URLs first (fast when cacheable),
- * then backend proxy (Referer + OG resolve) as fallback.
+ * Ordered image sources: backend proxy first (matches admin thumbnails,
+ * survives hotlink blocks, can resolve OG), then direct publisher URLs.
  */
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
     val base = apiBaseUrl.trimEnd('/')
@@ -24,8 +24,8 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
     if (base.isBlank()) return direct
 
     val proxy = "$base/v1/articles/$id/image?w=$widthPx"
-    // Direct first for speed; proxy recovers hotlink blocks / missing OG.
-    return (direct + listOf(proxy)).distinct()
+    // Proxy first so feed parity matches admin; skip duplicate if DTO already used proxy.
+    return (listOf(proxy) + direct.filter { it != proxy }).distinct()
 }
 
 /**

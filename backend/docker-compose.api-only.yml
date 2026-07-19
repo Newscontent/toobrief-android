@@ -64,12 +64,15 @@ services:
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_AI_MODEL: ${NVIDIA_AI_MODEL:-z-ai/glm-5.2}
       FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
       VIDEO_PROCESSING_ENABLED: ${VIDEO_PROCESSING_ENABLED:-false}
       PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
       MEDIA_STORAGE_DIR: /var/lib/trusted_news/media
       SENTRY_DSN: ${SENTRY_DSN:-}
     volumes:
       - media_data:/var/lib/trusted_news/media
+      - ${FCM_HOST_CREDENTIALS_PATH:-./secrets/firebase-adminsdk.json}:/run/secrets/firebase-adminsdk.json:ro
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:

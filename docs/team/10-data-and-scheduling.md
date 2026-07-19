@@ -167,7 +167,7 @@ flowchart LR
 ### How to verify
 
 1. Enable notifications in Settings (subscribe to **breaking**).
-2. Ensure backend `FCM_SERVER_KEY` is set.
+2. Ensure backend FCM is configured (`FCM_SERVICE_ACCOUNT_FILE` preferred, or legacy `FCM_SERVER_KEY`).
 3. Send:
 
 ```http

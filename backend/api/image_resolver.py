@@ -46,7 +46,77 @@ SKIP_IMG_HINTS = (
     "tracking",
     "analytics",
     "doubleclick",
+    "scorecardresearch",
+    "googletagmanager",
+    "google-analytics",
+    "facebook.com/tr",
+    "fbcdn.net/safe_image",
+    "chartbeat",
+    "outbrain",
+    "taboola",
+    "adsystem",
+    "adsafeprotected",
+    "/ads/",
+    "beacon",
 )
+
+# Site-wide / brand defaults that look like a hero but aren't story photos.
+GENERIC_IMAGE_HINTS = (
+    "/theme/images/og-image",
+    "/og-image.png",
+    "/og-image.jpg",
+    "/default-og",
+    "/default_og",
+    "/default-share",
+    "/share-default",
+    "/brand-logo",
+    "/publisher-logo",
+    "/site-logo",
+    "placeholder",
+    "no-image",
+    "noimage",
+    "default_image",
+    "default-image",
+    "fallback-image",
+    "apple-touch-icon",
+    "favicon",
+)
+
+
+def is_generic_publisher_image_url(url: str) -> bool:
+    """True for publisher default OG/logos that should not be used as story heroes."""
+    if not url:
+        return True
+    lowered = url.strip().lower()
+    if any(hint in lowered for hint in SKIP_IMG_HINTS):
+        return True
+    if any(hint in lowered for hint in GENERIC_IMAGE_HINTS):
+        return True
+    path = lowered.split("?", 1)[0]
+    if path.endswith(
+        (
+            "/og.png",
+            "/og.jpg",
+            "/og.webp",
+            "/social.png",
+            "/social.jpg",
+            ".svg",
+            ".gif",
+        )
+    ):
+        return True
+    if any(
+        token in lowered
+        for token in (
+            "account-page",
+            "arrow.svg",
+            "/theme/images/",
+            "/assets/icons/",
+            "/static/icons/",
+        )
+    ):
+        return True
+    return False
 
 
 @dataclass
@@ -66,7 +136,10 @@ def normalize_image_url(url: str, base_url: Optional[str] = None) -> Optional[st
         cleaned = "https://" + cleaned[7:]
     if not cleaned.startswith("https://"):
         return None
-    return upgrade_image_url(cleaned)
+    upgraded = upgrade_image_url(cleaned)
+    if is_generic_publisher_image_url(upgraded):
+        return None
+    return upgraded
 
 
 def upgrade_image_url(url: str) -> str:
@@ -80,6 +153,32 @@ def upgrade_image_url(url: str) -> str:
     upgraded = re.sub(r"/thumbs?/", "/", upgraded, flags=re.IGNORECASE)
     upgraded = re.sub(r"/thumbnail/", "/", upgraded, flags=re.IGNORECASE)
     upgraded = re.sub(r"/resize/\d+x\d+/", "/", upgraded, flags=re.IGNORECASE)
+
+    # Publisher CDN URL repairs (RSS often omits /thumb/ which returns 404).
+    timesnow = re.match(
+        r"^(https://(?:images\.timesnownews\.com|static\.tnn\.in))/msid-([^/]+)/(.+)$",
+        upgraded,
+        flags=re.IGNORECASE,
+    )
+    if timesnow:
+        upgraded = f"{timesnow.group(1)}/thumb/msid-{timesnow.group(2)}/{timesnow.group(3)}"
+
+    etimg = re.match(
+        r"^(https://img\.etimg\.com)/msid-([^/]+)/(.+)$",
+        upgraded,
+        flags=re.IGNORECASE,
+    )
+    if etimg:
+        upgraded = f"{etimg.group(1)}/thumb/msid-{etimg.group(2)}/{etimg.group(3)}"
+
+    et_photo = re.match(
+        r"^(https://img\.etimg\.com)/photo/(?:msid-)?(\d+)(?:\.cms)?$",
+        upgraded,
+        flags=re.IGNORECASE,
+    )
+    if et_photo:
+        upgraded = f"{et_photo.group(1)}/photo/{et_photo.group(2)}.cms"
+
     return upgraded
 
 
@@ -112,8 +211,11 @@ def fetch_page_media(client: httpx.Client, page_url: str) -> PageMedia:
         normalized = normalize_image_url(url or "", page_url)
         if not normalized or normalized in seen:
             return
+        # Extra guard for body <img> paths that slip past normalize.
         lowered = normalized.lower()
         if any(hint in lowered for hint in SKIP_IMG_HINTS):
+            return
+        if is_generic_publisher_image_url(normalized):
             return
         seen.add(normalized)
         image_urls.append(normalized)
@@ -215,7 +317,32 @@ def _article_body_image_urls(html_text: str, page_url: str) -> list[str]:
     urls: list[str] = []
     for match in IMG_SRC_RE.finditer(html_text):
         normalized = normalize_image_url(match.group(1), page_url)
-        if normalized:
+        if not normalized or is_generic_publisher_image_url(normalized):
+            continue
+        # Prefer CDN / content hosts over same-origin chrome/UI assets.
+        lowered = normalized.lower()
+        if any(
+            host in lowered
+            for host in (
+                "thgim.com",
+                "etimes",
+                "etimg",
+                "timesnow",
+                "indianexpress",
+                "wp.com",
+                "cloudfront",
+                "akamai",
+                "imgsize",
+                "msid-",
+                "/uploads/",
+                "/photo/",
+                "/media/",
+                "/images/",
+                ".jpg",
+                ".jpeg",
+                ".webp",
+            )
+        ):
             urls.append(normalized)
         if len(urls) >= 8:
             break
