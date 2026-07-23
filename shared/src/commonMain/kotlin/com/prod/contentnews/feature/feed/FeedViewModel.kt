@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
+import com.prod.contentnews.core.domain.MarkArticleReadUseCase
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.UserPreferencesRepository
+import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.FeedPage
 import com.prod.contentnews.core.model.SharePostcard
@@ -15,12 +18,17 @@ import com.prod.contentnews.core.model.buildFeedPages
 import com.prod.contentnews.core.network.NewsAnalytics
 import com.prod.contentnews.core.network.NewsRemoteDataSource
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
+import com.prod.contentnews.platform.ArticleSpeechReader
+import com.prod.contentnews.platform.NoOpArticleSpeechReader
+import com.prod.contentnews.util.buildSpeakScript
+import com.prod.contentnews.util.speechLanguageTag
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,10 +37,12 @@ class FeedViewModel(
     private val refreshNews: RefreshNewsUseCase,
     private val loadMoreFeed: LoadMoreFeedUseCase,
     private val saveArticle: SaveArticleUseCase,
+    private val markArticleRead: MarkArticleReadUseCase,
     private val preferencesRepository: UserPreferencesRepository,
     private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
     private val authRepository: AuthRepository? = null,
     private val remoteDataSource: NewsRemoteDataSource? = null,
+    private val articleSpeechReader: ArticleSpeechReader = NoOpArticleSpeechReader(),
 ) : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading = _isLoading.asStateFlow()
@@ -64,6 +74,9 @@ class FeedViewModel(
     private val _activeVideoArticleId = MutableStateFlow<String?>(null)
     val activeVideoArticleId = _activeVideoArticleId.asStateFlow()
 
+    private val _speakingArticleId = MutableStateFlow<String?>(null)
+    val speakingArticleId = _speakingArticleId.asStateFlow()
+
     val authUser = (authRepository?.getAuthState() ?: kotlinx.coroutines.flow.flowOf(null))
         .stateIn(
             scope = viewModelScope,
@@ -75,6 +88,7 @@ class FeedViewModel(
 
     private var lastRefreshEpochMillis = 0L
     private var viewTrackingJob: Job? = null
+    private var speechWatchJob: Job? = null
     private var lastTrackedArticleId: String? = null
     private var lastTrackedPostcardId: String? = null
 
@@ -109,12 +123,20 @@ class FeedViewModel(
 
     fun selectTopic(topic: String) {
         if (_selectedTopic.value != topic) {
+            stopSpeaking()
             if (topic != FeedHub.DailyRitual.displayName) {
                 _ritualReadingActive.value = false
             }
             _selectedTopic.value = topic
             _scrollToTopSignal.value += 1
-            refresh(scrollToTop = true)
+            viewModelScope.launch {
+                newsAnalytics.recordHubSwitch(topic)
+            }
+            if (topic == FeedHub.DailyRitual.displayName) {
+                enterRitualReadingIfReady()
+            } else {
+                refresh(scrollToTop = true)
+            }
         }
     }
 
@@ -134,12 +156,36 @@ class FeedViewModel(
     fun completeRitualOnboarding(goalReason: String) {
         viewModelScope.launch {
             preferencesRepository.completeRitualOnboarding(goalReason)
+            startRitualReading()
+        }
+    }
+
+    /** After Mind Fuel sign-in (or re-opening the hub) jump into streak posts when appropriate. */
+    fun onRitualAuthReady() {
+        if (_selectedTopic.value != FeedHub.DailyRitual.displayName) return
+        enterRitualReadingIfReady()
+    }
+
+    private fun enterRitualReadingIfReady() {
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val signedIn = authUser.value != null ||
+                authRepository?.getAuthState()?.first() != null
+            if (signedIn &&
+                prefs.hasCompletedRitualOnboarding &&
+                prefs.learnedCountToday < DAILY_RITUAL_GOAL
+            ) {
+                startRitualReading()
+            } else {
+                refresh(scrollToTop = true)
+            }
         }
     }
 
     fun refreshIfStale(maxAgeMillis: Long = STALE_FEED_MILLIS) {
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         if (now - lastRefreshEpochMillis >= maxAgeMillis) {
+            // Rebuild unseen queue without yanking the pager mid-read.
             refresh(scrollToTop = false)
         }
     }
@@ -148,6 +194,10 @@ class FeedViewModel(
         _refreshMessage.value = null
     }
 
+    /**
+     * Rebuilds the feed from stories the user has not marked read yet.
+     * @param scrollToTop Jump to the first unread card (PTR, cold start, topic, All caught up).
+     */
     fun refresh(scrollToTop: Boolean = true) {
         viewModelScope.launch {
             val showInitialLoader = allArticles.value.isEmpty()
@@ -158,10 +208,9 @@ class FeedViewModel(
             }
             refreshPostcards()
             val feedQuery = feedQueryForTopic(_selectedTopic.value).copy(
-                replaceLocalFeed = scrollToTop,
+                replaceLocalFeed = true,
             )
             val refreshResult = runCatching { refreshNews(feedQuery) }
-            lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val hasCachedArticles = allArticles.value.isNotEmpty()
             val failureDetail = refreshResult.exceptionOrNull()?.message.orEmpty()
             _loadError.value = refreshResult.isFailure && !hasCachedArticles
@@ -172,15 +221,16 @@ class FeedViewModel(
             }
             when {
                 refreshResult.isSuccess -> {
+                    lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
                     val result = refreshResult.getOrThrow()
                     if (scrollToTop) {
                         _refreshMessage.value = when {
-                            result.newArticleCount > 0 -> {
+                            result.totalSynced > 0 && result.newArticleCount > 0 -> {
                                 val label = if (result.newArticleCount == 1) "story" else "stories"
-                                "${result.newArticleCount} new $label"
+                                "${result.newArticleCount} new unread $label"
                             }
-                            result.totalSynced > 0 -> "Showing latest for ${_selectedTopic.value}"
-                            else -> "You're up to date"
+                            result.totalSynced > 0 -> "Showing unread for ${_selectedTopic.value}"
+                            else -> "You're up to date — no unread stories"
                         }
                         _scrollToTopSignal.value += 1
                     }
@@ -206,7 +256,10 @@ class FeedViewModel(
         if (currentIndex < storyCount - 3) return
         viewModelScope.launch {
             _isLoadingMore.value = true
-            runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
+            val result = runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
+            if (result.isFailure) {
+                _refreshMessage.value = "Couldn't load more stories — try again."
+            }
             _isLoadingMore.value = false
         }
     }
@@ -217,6 +270,7 @@ class FeedViewModel(
                 onVisibleArticleChanged(page.article.id)
             }
             is FeedPage.Postcard -> {
+                stopSpeaking()
                 _activeVideoArticleId.value = null
                 val postcardId = page.postcard.id
                 if (postcardId != lastTrackedPostcardId) {
@@ -232,6 +286,10 @@ class FeedViewModel(
 
     fun onVisibleArticleChanged(articleId: String?) {
         _activeVideoArticleId.value = articleId
+        val speakingId = _speakingArticleId.value
+        if (speakingId != null && speakingId != articleId) {
+            stopSpeaking()
+        }
         if (articleId.isNullOrBlank() || articleId == lastTrackedArticleId) return
         viewTrackingJob?.cancel()
         val trackedId = articleId
@@ -239,15 +297,85 @@ class FeedViewModel(
             delay(VIEW_DWELL_MS)
             if (_activeVideoArticleId.value == trackedId) {
                 lastTrackedArticleId = trackedId
-                newsAnalytics.recordView(trackedId, VIEW_DWELL_MS)
-                preferencesRepository.markArticleLearned(trackedId)
+                markArticleRead(trackedId, VIEW_DWELL_MS)
+                val ritualDone = preferencesRepository.markArticleLearned(trackedId)
+                if (ritualDone) {
+                    val prefs = preferencesRepository.preferences.first()
+                    newsAnalytics.recordRitualComplete(
+                        mapOf(
+                            "streakDays" to prefs.learnedStreakDays.toString(),
+                            "goal" to DAILY_RITUAL_GOAL.toString(),
+                        ),
+                    )
+                }
             }
         }
     }
 
+    fun toggleSpeak(article: Article) {
+        if (_speakingArticleId.value == article.id) {
+            stopSpeaking()
+            return
+        }
+        val script = buildSpeakScript(article)
+        if (script.isBlank()) return
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val languageTag = speechLanguageTag(article, prefs.language)
+            speechWatchJob?.cancel()
+            speechWatchJob = null
+            articleSpeechReader.stop()
+            _speakingArticleId.value = article.id
+            articleSpeechReader.speak(script, languageTag)
+            watchSpeechCompletion(article.id)
+        }
+    }
+
+    fun stopSpeaking() {
+        speechWatchJob?.cancel()
+        speechWatchJob = null
+        articleSpeechReader.stop()
+        _speakingArticleId.value = null
+    }
+
+    private fun watchSpeechCompletion(articleId: String) {
+        speechWatchJob?.cancel()
+        speechWatchJob = viewModelScope.launch {
+            // If the engine never starts (ERROR / NoOp), clear stuck UI after a short wait.
+            delay(750)
+            if (!articleSpeechReader.isSpeaking.value && _speakingArticleId.value == articleId) {
+                _speakingArticleId.value = null
+                return@launch
+            }
+            var sawSpeaking = articleSpeechReader.isSpeaking.value
+            articleSpeechReader.isSpeaking.collect { speaking ->
+                if (speaking) {
+                    sawSpeaking = true
+                } else if (sawSpeaking && _speakingArticleId.value == articleId) {
+                    _speakingArticleId.value = null
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        stopSpeaking()
+        super.onCleared()
+    }
+
     fun markLearned(articleId: String) {
         viewModelScope.launch {
-            preferencesRepository.markArticleLearned(articleId)
+            val ritualDone = preferencesRepository.markArticleLearned(articleId)
+            if (ritualDone) {
+                val prefs = preferencesRepository.preferences.first()
+                newsAnalytics.recordRitualComplete(
+                    mapOf(
+                        "streakDays" to prefs.learnedStreakDays.toString(),
+                        "goal" to DAILY_RITUAL_GOAL.toString(),
+                        "source" to "explicit",
+                    ),
+                )
+            }
         }
     }
 
@@ -283,7 +411,7 @@ class FeedViewModel(
     }
 
     private companion object {
-        const val STALE_FEED_MILLIS = 5 * 60 * 1_000L
+        const val STALE_FEED_MILLIS = 2 * 60 * 1_000L
         const val VIEW_DWELL_MS = 2_000L
 
         fun formatFeedLoadError(detail: String): String = when {

@@ -27,6 +27,7 @@ val FeedCardSurfaceDark = Color(0xFF1E1E1E)
 val FeedCardInk = Color(0xFF111111)
 val FeedCardInkDark = Color(0xFFF5F5F5)
 val FeedCardMuted = Color(0xFF6B7280)
+val FeedCardMutedDark = Color(0xFFB0B8C4)
 val FeedTopicMuted = Color(0xFF9CA3AF)
 val FeedAccent = BrandRed
 val FeedTapBar = Color(0xFF1C4559)

@@ -109,10 +109,27 @@ data class UserNewsPreferences(
     val hasCompletedRitualOnboarding: Boolean = false,
     val ritualGoalReason: String? = null,
     val ritualCompletedDays: Set<String> = emptySet(),
+    /** ISO date for today's Spark Drop pack. */
+    val sparkDropDate: String? = null,
+    /** Ordered article ids in today's 5-Spark Drop. */
+    val sparkDropArticleIds: List<String> = emptyList(),
+    /** Spark ids the user finished in today's Drop. */
+    val sparkCompletedIds: Set<String> = emptySet(),
+    /** Encoded as "articleId|emoji". */
+    val sparkReacts: Set<String> = emptySet(),
+    val sparkChallengeDate: String? = null,
+    val sparkChallengeScore: Int = 0,
+    val sparkChallengeBestWeekly: Int = 0,
 )
 
 /** Daily Ritual reading goal (learned stories per calendar day). */
 const val DAILY_RITUAL_GOAL = 10
+
+/** Daily Spark Drop size (Reels-style 2-minute habit). */
+const val DAILY_SPARK_DROP_SIZE = 5
+
+/** FCM topic for morning Spark Drop pushes. */
+const val DAILY_SPARK_FCM_TOPIC = "daily_spark"
 
 /** Streak milestone badges unlocked by consecutive completed ritual days. */
 val DAILY_RITUAL_BADGE_DAYS: List<Int> = listOf(3, 7, 14, 30)

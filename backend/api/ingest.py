@@ -1166,6 +1166,46 @@ def _fetch_og_image(client: httpx.Client, page_url: str) -> Optional[str]:
     return fetch_best_image(client, page_url)
 
 
+def _image_url_fetchable(
+    client: httpx.Client,
+    url: str,
+    *,
+    referer: Optional[str] = None,
+    min_bytes: int = 8000,
+) -> bool:
+    """True when the URL returns a real image payload (not a tracker/logo)."""
+    from image_resolver import IMAGE_FETCH_USER_AGENTS, is_generic_publisher_image_url
+
+    if not url or is_generic_publisher_image_url(url):
+        return False
+    for user_agent in IMAGE_FETCH_USER_AGENTS:
+        try:
+            response = client.get(
+                url,
+                headers={
+                    "User-Agent": user_agent,
+                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                    "Referer": referer or "https://www.google.com/",
+                    "Accept-Language": "en-US,en;q=0.9",
+                },
+                timeout=12.0,
+            )
+            if response.status_code in (401, 403):
+                continue
+            response.raise_for_status()
+            content_type = (response.headers.get("content-type") or "").lower()
+            if not content_type.startswith("image/"):
+                return False
+            if "icon" in content_type:
+                return False
+            if len(response.content) < min_bytes:
+                return False
+            return True
+        except Exception:
+            continue
+    return False
+
+
 def resolve_article_image_url(
     session: Session,
     client: httpx.Client,
@@ -1178,8 +1218,14 @@ def resolve_article_image_url(
         upgraded = _upgrade_image_url(current)
         if upgraded != article.image_url:
             article.image_url = upgraded
+            current = upgraded
             session.commit()
-        return article.image_url
+        # Only trust the URL if it is actually fetchable (IE CDN etc.).
+        if _image_url_fetchable(
+            client, current, referer=article.original_url
+        ):
+            return article.image_url
+        # Stored URL looks real but is blocked/dead — fall through to page scrape.
 
     # Clear generic publisher defaults so we can replace with a real story photo.
     if current and is_generic_publisher_image_url(current):
@@ -1199,7 +1245,24 @@ def resolve_article_image_url(
         article.video_url = media.video_url
         article.media_type = "video"
         changed = True
-    if media.image_urls:
+    chosen_image: Optional[str] = None
+    for candidate in media.image_urls:
+        if _image_url_fetchable(client, candidate, referer=article.original_url):
+            chosen_image = candidate
+            break
+    if chosen_image:
+        article.image_url = chosen_image
+        if not article.thumbnail_url or is_generic_publisher_image_url(
+            article.thumbnail_url or ""
+        ):
+            article.thumbnail_url = chosen_image
+        if not article.poster_url or is_generic_publisher_image_url(
+            article.poster_url or ""
+        ):
+            article.poster_url = media.poster_url or chosen_image
+        changed = True
+    elif media.image_urls and not article.image_url:
+        # Keep best-effort URL even if validation failed (offline CDN edge cases).
         article.image_url = media.image_urls[0]
         if not article.thumbnail_url:
             article.thumbnail_url = media.image_urls[0]
@@ -1209,7 +1272,7 @@ def resolve_article_image_url(
     if changed:
         session.commit()
         return article.image_url
-    return None
+    return article.image_url if article.image_url else None
 
 
 def backfill_missing_images(
@@ -1391,22 +1454,39 @@ def ingest_all_feeds(session: Session) -> int:
             ):
                 duplicates_removed += 1
                 return
-            if (
-                not article.image_url
-                and article.license == "LicensedSummary"
-                and og_fetches_remaining > 0
-            ):
-                media = fetch_page_media(client, article.original_url)
-                og_fetches_remaining -= 1
-                if media.video_url:
-                    article.video_url = media.video_url
-                    article.media_type = "video"
-                if media.image_urls:
-                    article.image_url = media.image_urls[0]
-                    if not article.thumbnail_url:
-                        article.thumbnail_url = media.image_urls[0]
-                    if not article.poster_url:
-                        article.poster_url = media.poster_url or media.image_urls[0]
+            if article.license == "LicensedSummary" and og_fetches_remaining > 0:
+                needs_image = not article.image_url
+                if article.image_url and not _image_url_fetchable(
+                    client,
+                    article.image_url,
+                    referer=article.original_url,
+                ):
+                    needs_image = True
+                if needs_image:
+                    media = fetch_page_media(client, article.original_url)
+                    og_fetches_remaining -= 1
+                    if media.video_url:
+                        article.video_url = media.video_url
+                        article.media_type = "video"
+                    chosen = None
+                    for candidate in media.image_urls:
+                        if _image_url_fetchable(
+                            client, candidate, referer=article.original_url
+                        ):
+                            chosen = candidate
+                            break
+                    if chosen:
+                        article.image_url = chosen
+                        if not article.thumbnail_url:
+                            article.thumbnail_url = chosen
+                        if not article.poster_url:
+                            article.poster_url = media.poster_url or chosen
+                    elif media.image_urls and not article.image_url:
+                        article.image_url = media.image_urls[0]
+                        if not article.thumbnail_url:
+                            article.thumbnail_url = media.image_urls[0]
+                        if not article.poster_url:
+                            article.poster_url = media.poster_url or media.image_urls[0]
             if (
                 article.license == "LicensedSummary"
                 and summary_enrich_remaining > 0

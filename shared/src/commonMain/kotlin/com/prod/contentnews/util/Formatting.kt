@@ -2,9 +2,55 @@ package com.prod.contentnews.util
 
 import com.prod.contentnews.core.model.Article
 import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 fun Article.relativePublishedTime(): String =
     formatRelativeTime(publishedAtEpochMillis, Clock.System.now().toEpochMilliseconds())
+
+/** WhatsApp-friendly share body: headline + short brief + link + brand. */
+fun buildWhatsAppShareText(article: Article): String {
+    val brief = article.feedBodyText()
+        .lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .take(2)
+        .joinToString(" ")
+        .ifBlank { article.summary.take(160) }
+    return buildString {
+        append("*")
+        append(article.headline.trim())
+        append("*\n\n")
+        if (brief.isNotBlank()) {
+            append(brief)
+            append("\n\n")
+        }
+        append(article.originalUrl.trim())
+        append("\n\n— EyeNewz · Mind Fuel for India")
+    }
+}
+
+fun Article.absolutePublishedDate(): String {
+    val localDate = Instant.fromEpochMilliseconds(publishedAtEpochMillis)
+        .toLocalDateTime(TimeZone.currentSystemDefault())
+        .date
+    val month = when (localDate.monthNumber) {
+        1 -> "Jan"
+        2 -> "Feb"
+        3 -> "Mar"
+        4 -> "Apr"
+        5 -> "May"
+        6 -> "Jun"
+        7 -> "Jul"
+        8 -> "Aug"
+        9 -> "Sep"
+        10 -> "Oct"
+        11 -> "Nov"
+        else -> "Dec"
+    }
+    return "${localDate.dayOfMonth} $month ${localDate.year}"
+}
 
 fun formatRelativeTime(epochMillis: Long, nowMillis: Long = Clock.System.now().toEpochMilliseconds()): String {
     val diffMillis = (nowMillis - epochMillis).coerceAtLeast(0)

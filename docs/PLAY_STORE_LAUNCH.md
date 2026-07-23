@@ -68,12 +68,16 @@ Upload to eyenewz.com:
 ### Google Sign-In (Firebase) — required for Profile “Sign in with Google”
 
 1. Firebase Console → Authentication → Sign-in method → enable **Google**
-2. Project settings → Your Android app (`com.prod.contentnews`) → add:
-   - Debug keystore SHA-1
-   - Play Console **App signing** SHA-1 (and upload key SHA-1 if different)
+2. Project settings → Your Android app (`com.prod.contentnews`) → add **all** of these SHA-1 fingerprints:
+   - Debug keystore SHA-1 (`~/.android/debug.keystore`, password `android`)
+   - Play Console → Setup → App integrity → **App signing key certificate** SHA-1  
+     (this is what Play Store installs use — missing this is the #1 “Sign in not working” cause)
+   - Upload key SHA-1 if different from App signing
 3. Download fresh `google-services.json` into `androidApp/google-services.json`  
    (must include a Web client with `"client_type": 3` so `default_web_client_id` is generated)
-4. Rebuild the app after placing the file
+4. Rebuild / reinstall the app after placing the file
+
+**Quick check:** Debug builds use your debug SHA (already registered if local sign-in works). Play/internal-test builds use the **App signing** SHA — add that fingerprint or Sign-In fails with developer error (status 10).
 
 Until that is configured, release builds hide the long developer error and show “Sign-in coming soon”.
 
@@ -81,11 +85,13 @@ Until that is configured, release builds hide the long developer error and show 
 
 ## PART D — Play Console
 
-**Short description:** Concise trusted tech news. Read summaries, open sources, finish in 5 minutes.
+**Short description:** Mind Fuel for India — AI, careers & current affairs in 60 seconds.
 
 **Privacy URL:** https://eyenewz.com/privacy
 
 **Data safety:** Crash logs (Crashlytics), cached articles on device, no account, no data sold.
+
+**Store creatives checklist:** [STORE_LISTING_CREATIVES.md](STORE_LISTING_CREATIVES.md)
 
 Upload AAB → Production or Closed testing → Start rollout.
 

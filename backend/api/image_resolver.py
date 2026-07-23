@@ -12,8 +12,14 @@ from urllib.parse import urljoin
 import httpx
 
 BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+)
+# Fallback when publishers block Chrome UA (still better than custom bots).
+BROWSER_USER_AGENT_ALT = (
     "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 )
+IMAGE_FETCH_USER_AGENTS = (BROWSER_USER_AGENT, BROWSER_USER_AGENT_ALT)
 OG_IMAGE_RE = re.compile(
     r'<meta[^>]+(?:property=["\']og:image(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']'
     r'|content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url)?["\'])',

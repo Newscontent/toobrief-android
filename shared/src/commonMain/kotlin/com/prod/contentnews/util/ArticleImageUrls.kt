@@ -9,23 +9,67 @@ fun Article.isMetadataOnly(): Boolean =
         signal.label == "Rights" && signal.detail == "MetadataOnly"
     }
 
+/** True for placehold.co / logos / icons that must never appear as feed heroes. */
+fun isPlaceholderOrGenericImageUrl(url: String): Boolean {
+    val lowered = url.trim().lowercase()
+    if (lowered.isEmpty()) return true
+    if (!isHttpUrl(lowered)) return true
+    val hints = listOf(
+        "placehold.co",
+        "placeholder",
+        "via.placeholder",
+        "dummyimage",
+        "favicon",
+        "apple-touch-icon",
+        "default-og",
+        "default_share",
+        "fallback-image",
+        "/assets/icons/",
+        "/static/icons/",
+        "/theme/images/",
+    )
+    if (hints.any { it in lowered }) return true
+    val path = lowered.split("?", limit = 2).first()
+    return path.endsWith(".svg") || path.endsWith(".ico") || path.endsWith(".gif")
+}
+
 /**
- * Ordered image sources: backend proxy first (matches admin thumbnails,
- * survives hotlink blocks, can resolve OG), then direct publisher URLs.
+ * Story has a real cover photo the feed is allowed to show.
+ * Videos with a playable URL are allowed even without a poster.
+ */
+fun Article.hasFeedVisual(): Boolean {
+    if (mediaType == "video" && !videoUrl.isNullOrBlank()) return true
+    return hasRealCoverImage()
+}
+
+fun Article.hasRealCoverImage(): Boolean =
+    listOfNotNull(posterUrl, imageUrl, thumbnailUrl)
+        .any { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) }
+
+/**
+ * Ordered image sources: backend proxy first (hotlink-safe), then publisher CDN.
+ * Never invents a proxy when the article has no stored cover.
+ * After DTO fix, imageUrl is the CDN — Coil falls back to it if proxy 404s.
  */
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
     val base = apiBaseUrl.trimEnd('/')
     val direct = listOfNotNull(
-        posterUrl?.takeIf(::isHttpUrl),
-        imageUrl?.takeIf(::isHttpUrl),
-        thumbnailUrl?.takeIf { isHttpUrl(it) && it != imageUrl },
+        posterUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
+        imageUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
+        thumbnailUrl?.takeIf {
+            isHttpUrl(it) && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
+        },
     ).distinct()
 
+    if (direct.isEmpty()) return emptyList()
     if (base.isBlank()) return direct
 
     val proxy = "$base/v1/articles/$id/image?w=$widthPx"
-    // Proxy first so feed parity matches admin; skip duplicate if DTO already used proxy.
-    return (listOf(proxy) + direct.filter { it != proxy }).distinct()
+    // Prefer CDN ahead of an already-proxied imageUrl left in old cache.
+    val nonProxyDirect = direct.filterNot {
+        it == proxy || (it.contains("/v1/articles/") && it.contains("/image"))
+    }
+    return (listOf(proxy) + nonProxyDirect).distinct()
 }
 
 /**
@@ -33,9 +77,11 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
  */
 fun Article.directImageUrls(): List<String> =
     listOfNotNull(
-        posterUrl?.takeIf(::isHttpUrl),
-        imageUrl?.takeIf(::isHttpUrl),
-        thumbnailUrl?.takeIf { isHttpUrl(it) && it != imageUrl },
+        posterUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
+        imageUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
+        thumbnailUrl?.takeIf {
+            isHttpUrl(it) && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
+        },
     ).distinct()
 
 /**
@@ -68,13 +114,14 @@ fun Article.heroImageCandidatesWithRelated(
 ): List<String> {
     val ownDirect = directImageUrls()
     val own = heroImageCandidates(apiBaseUrl, widthPx)
+    if (own.isEmpty()) return emptyList()
     val sameCategory = relatedByCategory[category].orEmpty()
     val pool = if (sameCategory.isNotEmpty()) {
         sameCategory
     } else {
         relatedByCategory.values.flatten().distinct()
     }
-    val related = pool.filter { it !in ownDirect }.take(3)
+    val related = pool.filter { it !in ownDirect && !isPlaceholderOrGenericImageUrl(it) }.take(3)
     return (own + related).distinct()
 }
 

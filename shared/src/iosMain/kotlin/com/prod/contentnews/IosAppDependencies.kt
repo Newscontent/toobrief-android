@@ -3,7 +3,9 @@ package com.prod.contentnews
 import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.auth.IosAuthRepository
 import com.prod.contentnews.core.data.InMemoryArticleRepository
+import com.prod.contentnews.core.data.InMemoryNotificationInboxRepository
 import com.prod.contentnews.core.data.InMemoryUserPreferencesRepository
+import com.prod.contentnews.core.domain.EnsureArticleUseCase
 import com.prod.contentnews.core.domain.MarkArticleReadUseCase
 import com.prod.contentnews.core.domain.ObserveArticleUseCase
 import com.prod.contentnews.core.domain.ObserveSavedArticlesUseCase
@@ -13,6 +15,7 @@ import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.SearchArticlesUseCase
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.platform.createArticleSpeechReader
 import kotlinx.coroutines.runBlocking
 
 fun createIosAppDependencies(): AppDependencies {
@@ -32,6 +35,7 @@ fun createIosAppDependencies(): AppDependencies {
         ),
         observeSavedArticles = ObserveSavedArticlesUseCase(articleRepository),
         observeArticle = ObserveArticleUseCase(articleRepository),
+        ensureArticle = EnsureArticleUseCase(articleRepository),
         searchArticles = SearchArticlesUseCase(
             articleRepository = articleRepository,
             preferencesRepository = preferencesRepository,
@@ -42,5 +46,7 @@ fun createIosAppDependencies(): AppDependencies {
         loadMoreFeed = LoadMoreFeedUseCase(articleRepository, preferencesRepository),
         preferencesRepository = preferencesRepository,
         authRepository = authRepository,
+        notificationInbox = InMemoryNotificationInboxRepository(),
+        articleSpeechReader = createArticleSpeechReader(),
     )
 }

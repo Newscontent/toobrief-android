@@ -14,10 +14,10 @@ SENSITIVE_DOWNRANK = {
 }
 
 DEFAULT_WEIGHTS = {
-    "freshness": 0.40,
-    "importance": 0.30,
-    "trending": 0.20,
-    "personalization": 0.10,
+    "freshness": 0.55,
+    "importance": 0.25,
+    "trending": 0.15,
+    "personalization": 0.05,
 }
 
 
@@ -146,9 +146,10 @@ def sort_articles_for_feed(
         # Prefer stories with a real photo over publisher logo / empty heroes.
         image = (row.image_url or "").strip()
         if image and not is_generic_publisher_image_url(image):
-            score *= 1.15
+            score *= 1.2
         else:
-            score *= 0.8
+            # Soft-exclude: should already be filtered upstream for feed.
+            score *= 0.15
         scored.append((score, row))
     scored.sort(key=lambda item: (-item[0], -item[1].published_at_epoch_millis))
     return [row for _, row in scored]

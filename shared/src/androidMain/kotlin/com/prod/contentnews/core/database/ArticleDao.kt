@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY publishedAtEpochMillis DESC, feedRank ASC, id DESC LIMIT 500")
+    @Query("SELECT * FROM articles ORDER BY feedRank ASC, publishedAtEpochMillis DESC, id DESC LIMIT 120")
     fun feedArticles(): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE isSaved = 1 ORDER BY publishedAtEpochMillis DESC, id DESC")
@@ -40,6 +40,9 @@ interface ArticleDao {
 
     @Query("SELECT id FROM articles")
     suspend fun getAllArticleIds(): List<String>
+
+    @Query("SELECT id FROM articles WHERE isRead = 1")
+    suspend fun getReadArticleIds(): List<String>
 
     @Query("DELETE FROM articles WHERE isSaved = 0")
     suspend fun deleteAllUnsavedArticles()
@@ -77,11 +80,14 @@ interface ArticleDao {
         } else {
             deleteUnsavedInCategories(categoryNames)
         }
-        mergeRemoteArticles(remoteArticles)
+        mergeRemoteArticles(remoteArticles, preserveFeedRank = false)
     }
 
     @Transaction
-    suspend fun mergeRemoteArticles(remoteArticles: List<ArticleEntity>) {
+    suspend fun mergeRemoteArticles(
+        remoteArticles: List<ArticleEntity>,
+        preserveFeedRank: Boolean = true,
+    ) {
         val existingById = articlesById(remoteArticles.map { it.id }).associateBy { it.id }
         upsertArticles(
             remoteArticles.map { article ->
@@ -89,7 +95,11 @@ interface ArticleDao {
                 if (existing == null) {
                     article
                 } else {
-                    article.copy(isSaved = existing.isSaved, isRead = existing.isRead)
+                    article.copy(
+                        isSaved = existing.isSaved,
+                        isRead = existing.isRead,
+                        feedRank = if (preserveFeedRank) existing.feedRank else article.feedRank,
+                    )
                 }
             },
         )

@@ -4,11 +4,13 @@ import com.prod.contentnews.core.domain.ArticleRepository
 import com.prod.contentnews.core.domain.FeedLoadMoreResult
 import com.prod.contentnews.core.domain.FeedQuery
 import com.prod.contentnews.core.domain.FeedRefreshResult
+import com.prod.contentnews.core.domain.NotificationInboxRepository
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
+import com.prod.contentnews.core.model.InboxNotification
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
@@ -57,6 +59,20 @@ class InMemoryArticleRepository(
     override fun article(id: String): Flow<Article?> =
         articles.map { list -> list.firstOrNull { it.id == id } }
 
+    override suspend fun ensureArticle(id: String): Article? {
+        articles.value.firstOrNull { it.id == id }?.let { return it }
+        val remote = remoteDataSource.fetchArticle(id) ?: return null
+        mutex.withLock {
+            val existing = articles.value.associateBy { it.id }
+            val merged = remote.copy(
+                isSaved = existing[remote.id]?.isSaved ?: false,
+                isRead = existing[remote.id]?.isRead ?: false,
+            )
+            articles.value = listOf(merged) + articles.value.filter { it.id != merged.id }
+            return merged
+        }
+    }
+
     override fun hasMoreFeed(): Boolean = hasMoreFeed
 
     override suspend fun refresh(
@@ -65,27 +81,45 @@ class InMemoryArticleRepository(
     ): FeedRefreshResult {
         mutex.withLock {
             val existingIds = articles.value.map { it.id }.toSet()
-            val page = remoteDataSource.fetchFeedPage(
-                cursor = null,
-                preferences = preferences,
-                deviceId = "ios",
-                pageSize = 20,
-                categories = query.categories,
-                contentType = query.contentType,
-            )
-            hasMoreFeed = !page.nextCursor.isNullOrBlank()
-            val remote = page.articles
+            val readIds = articles.value.filter { it.isRead }.map { it.id }.toHashSet()
+            val unseen = ArrayList<Article>()
+            val collectedIds = HashSet<String>()
+            var cursor: String? = null
+            var pagesFetched = 0
+            while (unseen.size < 20 && pagesFetched < 5) {
+                val page = remoteDataSource.fetchFeedPage(
+                    cursor = cursor,
+                    preferences = preferences,
+                    deviceId = "ios",
+                    pageSize = 20,
+                    categories = query.categories,
+                    contentType = query.contentType,
+                )
+                pagesFetched++
+                hasMoreFeed = !page.nextCursor.isNullOrBlank()
+                for (article in page.articles) {
+                    if (article.id in readIds) continue
+                    if (!collectedIds.add(article.id)) continue
+                    unseen.add(article)
+                    if (unseen.size >= 20) break
+                }
+                cursor = page.nextCursor
+                if (cursor.isNullOrBlank()) break
+            }
             val existingById = articles.value.associateBy { it.id }
-            articles.value = remote.map { article ->
+            val unreadQueue = unseen.map { article ->
                 val existing = existingById[article.id]
                 article.copy(
                     isSaved = existing?.isSaved ?: false,
-                    isRead = existing?.isRead ?: false,
+                    isRead = false,
                 )
             }
+            val queueIds = unreadQueue.map { it.id }.toSet()
+            val savedKept = articles.value.filter { it.isSaved && it.id !in queueIds }
+            articles.value = unreadQueue + savedKept
             return FeedRefreshResult(
-                newArticleCount = remote.count { article -> article.id !in existingIds },
-                totalSynced = remote.size,
+                newArticleCount = unseen.count { article -> article.id !in existingIds },
+                totalSynced = unseen.size,
             )
         }
     }
@@ -215,17 +249,19 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
         mutablePreferences.value = mutablePreferences.value.copy(recentSearches = emptyList())
     }
 
-    override suspend fun markArticleLearned(articleId: String) {
+    override suspend fun markArticleLearned(articleId: String): Boolean {
         val id = articleId.trim()
-        if (id.isEmpty()) return
+        if (id.isEmpty()) return false
         val current = mutablePreferences.value
-        if (id in current.learnedArticleIdsToday) return
+        if (id in current.learnedArticleIdsToday) return false
         val newCount = current.learnedCountToday + 1
         var streak = current.learnedStreakDays
         var completedDays = current.ritualCompletedDays
+        var ritualJustCompleted = false
         if (newCount >= DAILY_RITUAL_GOAL && "today" !in completedDays) {
             completedDays = completedDays + "today"
             streak = (streak + 1).coerceAtLeast(1)
+            ritualJustCompleted = true
         }
         mutablePreferences.value = current.copy(
             learnedStreakDays = streak,
@@ -234,6 +270,7 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
             learnedArticleIdsToday = current.learnedArticleIdsToday + id,
             ritualCompletedDays = completedDays,
         )
+        return ritualJustCompleted
     }
 
     override suspend fun completeRitualOnboarding(goalReason: String) {
@@ -241,5 +278,26 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
             hasCompletedRitualOnboarding = true,
             ritualGoalReason = goalReason.trim().take(120),
         )
+    }
+}
+
+class InMemoryNotificationInboxRepository : NotificationInboxRepository {
+    private val items = MutableStateFlow<List<InboxNotification>>(emptyList())
+
+    override val notifications: Flow<List<InboxNotification>> = items
+
+    override suspend fun add(notification: InboxNotification) {
+        val withoutDup = items.value.filterNot { it.id == notification.id }
+        items.value = (listOf(notification) + withoutDup).take(100)
+    }
+
+    override suspend fun markRead(id: String) {
+        items.value = items.value.map { item ->
+            if (item.id == id) item.copy(isRead = true) else item
+        }
+    }
+
+    override suspend fun clearAll() {
+        items.value = emptyList()
     }
 }

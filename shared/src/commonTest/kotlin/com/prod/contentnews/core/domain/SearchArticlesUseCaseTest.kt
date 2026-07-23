@@ -49,6 +49,8 @@ private class FakeArticleRepository(
 
     override fun article(id: String): Flow<Article?> = flowOf(articles.firstOrNull { it.id == id })
 
+    override suspend fun ensureArticle(id: String): Article? = articles.firstOrNull { it.id == id }
+
     override suspend fun refresh(
         preferences: UserNewsPreferences,
         query: com.prod.contentnews.core.domain.FeedQuery,
@@ -86,7 +88,7 @@ private class FakePreferencesRepository(
     override suspend fun setNotificationTopic(topic: String, enabled: Boolean) = Unit
     override suspend fun addRecentSearch(query: String) = Unit
     override suspend fun clearRecentSearches() = Unit
-    override suspend fun markArticleLearned(articleId: String) = Unit
+    override suspend fun markArticleLearned(articleId: String): Boolean = false
     override suspend fun completeRitualOnboarding(goalReason: String) = Unit
 }
 

@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.room.Room
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.prod.contentnews.core.domain.EnsureArticleUseCase
 import com.prod.contentnews.core.auth.AndroidAuthRepository
 import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.auth.UnavailableAuthRepository
 import com.prod.contentnews.core.database.ContentDatabase
 import com.prod.contentnews.core.database.RoomArticleRepository
+import com.prod.contentnews.core.datastore.DataStoreNotificationInboxRepository
 import com.prod.contentnews.core.datastore.DataStoreUserPreferencesRepository
 import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.MarkArticleReadUseCase
@@ -24,6 +26,7 @@ import com.prod.contentnews.core.network.KtorNewsAnalytics
 import com.prod.contentnews.core.network.KtorNewsRemoteDataSource
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import com.prod.contentnews.core.network.NewsRemoteDataSource
+import com.prod.contentnews.platform.createArticleSpeechReader
 
 object AndroidDependencyGraph {
     @Volatile
@@ -31,6 +34,18 @@ object AndroidDependencyGraph {
 
     @Volatile
     private var database: ContentDatabase? = null
+
+    @Volatile
+    private var notificationInbox: DataStoreNotificationInboxRepository? = null
+
+    fun getNotificationInbox(context: Context): DataStoreNotificationInboxRepository {
+        val appContext = context.applicationContext
+        return notificationInbox ?: synchronized(this) {
+            notificationInbox ?: DataStoreNotificationInboxRepository(appContext).also {
+                notificationInbox = it
+            }
+        }
+    }
 
     fun getDependencies(
         context: Context,
@@ -90,6 +105,7 @@ object AndroidDependencyGraph {
         }
         val db = getDatabase(appContext)
         val preferencesRepository = DataStoreUserPreferencesRepository(appContext)
+        val inboxRepository = getNotificationInbox(appContext)
         val articleRepository = RoomArticleRepository(
             articleDao = db.articleDao(),
             remoteFeedPage = { cursor, preferences, deviceId, pageSize, categories, contentType ->
@@ -104,6 +120,9 @@ object AndroidDependencyGraph {
             },
             remoteSearch = { query, preferences, deviceId ->
                 remoteDataSource.searchArticles(query, preferences, deviceId)
+            },
+            remoteArticle = { articleId ->
+                remoteDataSource.fetchArticle(articleId)
             },
             remoteSync = { deviceId, preferences ->
                 remoteDataSource.syncUserState(deviceId, preferences)
@@ -120,6 +139,7 @@ object AndroidDependencyGraph {
             ),
             observeSavedArticles = ObserveSavedArticlesUseCase(articleRepository),
             observeArticle = ObserveArticleUseCase(articleRepository),
+            ensureArticle = EnsureArticleUseCase(articleRepository),
             searchArticles = SearchArticlesUseCase(
                 articleRepository = articleRepository,
                 preferencesRepository = preferencesRepository,
@@ -130,8 +150,10 @@ object AndroidDependencyGraph {
             loadMoreFeed = LoadMoreFeedUseCase(articleRepository, preferencesRepository),
             preferencesRepository = preferencesRepository,
             authRepository = authRepository,
+            notificationInbox = inboxRepository,
             newsAnalytics = newsAnalytics,
             remoteDataSource = remoteDataSource,
+            articleSpeechReader = createArticleSpeechReader(),
         )
     }
 

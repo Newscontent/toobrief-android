@@ -227,12 +227,21 @@ def publish_raw_articles(
                 else:
                     pending_review += 1
             else:
+                from image_resolver import is_generic_publisher_image_url
+
+                def _keep_better_image(old: Optional[str], new: Optional[str]) -> Optional[str]:
+                    new_ok = bool(new and not is_generic_publisher_image_url(new))
+                    old_ok = bool(old and not is_generic_publisher_image_url(old))
+                    if new_ok:
+                        return new
+                    if old_ok:
+                        return old
+                    return new or old
+
                 for field in (
                     "headline",
                     "summary",
                     "published_at_epoch_millis",
-                    "image_url",
-                    "thumbnail_url",
                     "category",
                     "cluster_id",
                     "publish_status",
@@ -252,9 +261,20 @@ def publish_raw_articles(
                     "media_type",
                     "video_url",
                     "video_mime_type",
-                    "poster_url",
                 ):
                     setattr(existing, field, getattr(article, field))
+                # Never wipe a validated cover with null/generic on republish.
+                existing.image_url = _keep_better_image(
+                    existing.image_url, article.image_url
+                )
+                existing.thumbnail_url = _keep_better_image(
+                    getattr(existing, "thumbnail_url", None),
+                    getattr(article, "thumbnail_url", None),
+                )
+                existing.poster_url = _keep_better_image(
+                    getattr(existing, "poster_url", None),
+                    getattr(article, "poster_url", None),
+                )
 
             if article.publish_status == "pending_review":
                 session.add(

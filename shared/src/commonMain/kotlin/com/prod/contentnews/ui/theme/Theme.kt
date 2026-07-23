@@ -13,10 +13,13 @@ private val DarkColorScheme = darkColorScheme(
     secondary = CivicGreen80,
     tertiary = WarmGold80,
     background = FeedCanvasDark,
+    onBackground = Color(0xFFF8FAFC),
     surface = Color(0xFF1E1E1E),
-    surfaceVariant = Color(0xFF2A2A2A),
     onSurface = Color(0xFFF8FAFC),
+    surfaceVariant = Color(0xFF2A2A2A),
     onSurfaceVariant = Color(0xFFD5DCE8),
+    outline = Color(0xFF9AA4B2),
+    outlineVariant = Color(0xFF3A3A3A),
     error = Color(0xFFFFB4AB),
 )
 
@@ -26,10 +29,13 @@ private val LightColorScheme = lightColorScheme(
     secondary = CivicGreen40,
     tertiary = WarmGold40,
     background = FeedCanvasLight,
+    onBackground = Ink90,
     surface = Color.White,
-    surfaceVariant = Ink20,
     onSurface = Ink90,
+    surfaceVariant = Ink20,
     onSurfaceVariant = Ink80,
+    outline = Color(0xFF6B7280),
+    outlineVariant = Color(0xFFD1D5DB),
     error = AlertRed40,
 )
 
@@ -59,6 +65,10 @@ fun feedCardSurfaceColor(): Color =
 @Composable
 fun feedCardInkColor(): Color =
     if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) FeedCardInkDark else FeedCardInk
+
+@Composable
+fun feedCardMutedColor(): Color =
+    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) FeedCardMutedDark else FeedCardMuted
 
 @Composable
 fun Color.relativeLuminance(): Float {

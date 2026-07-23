@@ -36,6 +36,8 @@ interface NewsRemoteDataSource {
         deviceId: String = "anonymous",
     ): List<Article>
 
+    suspend fun fetchArticle(articleId: String): Article? = null
+
     suspend fun fetchActivePostcards(): List<SharePostcard> = emptyList()
 }
 
@@ -122,9 +124,10 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
         title = title,
         imageUrl = resolvedImage,
         shareText = shareText.ifBlank {
-            "Mind Fuel for India — short news that actually teaches you something."
+            "Mind Fuel for India — 60-second news that teaches you something.\n\n" +
+                "Open EyeNewz and finish today's ritual."
         },
-        ctaLabel = ctaLabel.ifBlank { "Share App" },
+        ctaLabel = ctaLabel.ifBlank { "Share on WhatsApp" },
         insertEveryN = insertEveryN.coerceIn(1, 50),
         shareUrl = resolvedShare,
     )

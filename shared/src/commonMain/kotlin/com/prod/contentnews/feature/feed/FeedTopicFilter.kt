@@ -13,7 +13,7 @@ internal fun filterArticlesByTopic(articles: List<Article>, topic: String): List
         }
     }
     val categories = topicCategories(topic)
-    if (categories.isEmpty()) return articles
+    if (categories.isEmpty()) return emptyList()
     return articles.filter { article -> article.category in categories }
 }
 
@@ -23,11 +23,12 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
         return FeedQuery(contentType = "video")
     }
     if (topic == FeedHub.ALL_LABEL || topic == "My Feed") {
-        return FeedQuery()
+        return FeedQuery(contentType = "image")
     }
     val categories = topicCategories(topic)
     return FeedQuery(
         categories = categories.joinToString(",") { it.name },
+        contentType = "image",
     )
 }
 

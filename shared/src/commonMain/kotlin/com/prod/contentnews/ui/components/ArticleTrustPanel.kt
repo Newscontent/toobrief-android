@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,6 +21,7 @@ fun ArticleTrustPanel(
     article: Article,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -30,29 +29,16 @@ fun ArticleTrustPanel(
         Text(
             text = "Source: ${article.publisher.name}",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = colors.onSurfaceVariant,
         )
-        val licenseLabel = article.trustSignals.firstOrNull { signal ->
-            signal.label == "Rights"
-        }?.detail?.toLicenseLabel() ?: "Licensed summary"
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-        ) {
-            Text(
-                text = licenseLabel,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-        }
+        val licenseLabel = article.licenseLabel()
         if (licenseLabel.contains("metadata", ignoreCase = true) ||
             licenseLabel.contains("link only", ignoreCase = true)
         ) {
             Text(
                 text = "Headline and link only — tap below to read the full story at the publisher.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
             )
         }
         if (article.trustSignals.isNotEmpty()) {
@@ -60,9 +46,14 @@ fun ArticleTrustPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                article.trustSignals.forEach { signal ->
-                    TrustChip(signal = signal)
-                }
+                article.trustSignals
+                    .filterNot { signal ->
+                        signal.label.equals("Rights", ignoreCase = true) ||
+                            signal.detail.contains("Licensed", ignoreCase = true)
+                    }
+                    .forEach { signal ->
+                        TrustChip(signal = signal)
+                    }
             }
         }
     }
@@ -70,12 +61,34 @@ fun ArticleTrustPanel(
 
 @Composable
 private fun TrustChip(signal: TrustSignal) {
+    val colors = MaterialTheme.colorScheme
     AssistChip(
         onClick = {},
         enabled = false,
-        label = { Text("${signal.label}: ${signal.detail}") },
+        label = {
+            Text(
+                text = "${signal.label}: ${signal.detail}",
+                color = colors.onSurfaceVariant,
+            )
+        },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = colors.surfaceVariant,
+            labelColor = colors.onSurfaceVariant,
+            disabledContainerColor = colors.surfaceVariant,
+            disabledLabelColor = colors.onSurfaceVariant,
+        ),
+        border = AssistChipDefaults.assistChipBorder(
+            enabled = false,
+            borderColor = colors.outline,
+            disabledBorderColor = colors.outline,
+        ),
     )
 }
+
+fun Article.licenseLabel(): String =
+    trustSignals.firstOrNull { signal ->
+        signal.label == "Rights"
+    }?.detail?.toLicenseLabel() ?: "Licensed summary"
 
 private fun String.toLicenseLabel(): String =
     when (this) {

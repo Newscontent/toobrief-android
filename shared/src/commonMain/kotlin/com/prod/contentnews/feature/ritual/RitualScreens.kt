@@ -46,6 +46,7 @@ import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.feature.settings.GoogleSignInButton
 import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.ui.theme.FeedCardMuted
+import com.prod.contentnews.ui.theme.FeedCanvasLight
 
 private data class MindFuelGoal(
     val id: String,
@@ -59,29 +60,29 @@ private val MindFuelGoals = listOf(
         id = "informed",
         label = "Stay sharp every morning",
         emoji = "☀️☕",
-        sceneTint = Color(0xFFFFF3D6),
+        sceneTint = Color(0xFFFFEBEE),
     ),
     MindFuelGoal(
         id = "habit",
         label = "Build a learning habit",
         emoji = "📚✨",
-        sceneTint = Color(0xFFE8F5E9),
+        sceneTint = Color(0xFFFFF3E0),
     ),
     MindFuelGoal(
         id = "simplify",
         label = "Cut noise — keep what matters",
         emoji = "✅📰",
-        sceneTint = Color(0xFFE3F2FD),
+        sceneTint = Color(0xFFE8F5E9),
     ),
     MindFuelGoal(
         id = "time",
         label = "Finish your day in minutes, not hours",
         emoji = "🕙📱",
-        sceneTint = Color(0xFFF3E5F5),
+        sceneTint = Color(0xFFE3F2FD),
     ),
 )
 
-private val RitualCream = Color(0xFFF7F1E8)
+private val RitualSurface = FeedCanvasLight
 private val RitualInkSoft = Color(0xFF3D3A36)
 
 @Composable
@@ -95,7 +96,7 @@ fun RitualGateScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(RitualCream)
+            .background(RitualSurface)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -180,7 +181,7 @@ fun RitualOnboardingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(RitualCream)
+            .background(RitualSurface)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

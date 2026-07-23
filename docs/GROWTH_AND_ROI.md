@@ -34,5 +34,11 @@ Pilot: 1–2 coaching centers in Tier-1/2 cities; measure weekly open rate.
 ## Metrics that matter
 - Pull-to-refresh → new story rate
 - Stories finished per session
-- Share rate of briefs
+- Share rate of briefs (WhatsApp format)
 - Weekly active readers (not vanity installs alone)
+- **D1 / D7 retention** — `GET /api/v1/analytics/retention?days=14`
+- Notification open (`notif_open`) vs disable rate
+- Ritual complete rate (`ritual_complete`)
+- Discover section taps (`discover_section_tap`)
+
+See also: [STORE_LISTING_CREATIVES.md](STORE_LISTING_CREATIVES.md) for Play Store screenshots and share-led acquisition.

@@ -24,7 +24,6 @@ from video_processor import (
     local_video_path,
     video_eligible_for_feed,
 )
-from category_images import category_placeholder_url, publisher_favicon_url
 from analytics_service import (
     source_trust_scores,
     topic_affinity_by_device,
@@ -255,22 +254,19 @@ ADMIN_STATIC_DIR = Path(__file__).parent / "static" / "admin"
 
 
 def _row_to_dto(row: ArticleRow) -> ArticleDto:
-    from media_config import article_image_public_url, public_api_configured
+    from image_resolver import is_generic_publisher_image_url
 
-    raw_image = row.image_url
-    raw_thumb = getattr(row, "thumbnail_url", None) or raw_image
-    raw_poster = getattr(row, "poster_url", None) or raw_image
-    # Prefer same proxied URLs admin uses so app heroes survive hotlink blocks
-    # and articles without stored image_url can still resolve via OG scrape.
-    if public_api_configured():
-        proxy = article_image_public_url(row.id, width=720)
-        image_url = proxy
-        thumbnail_url = proxy
-        poster_url = proxy
-    else:
-        image_url = raw_image
-        thumbnail_url = raw_thumb
-        poster_url = raw_poster
+    def _real_cover(url: Optional[str]) -> Optional[str]:
+        cleaned = (url or "").strip()
+        if not cleaned or is_generic_publisher_image_url(cleaned):
+            return None
+        return cleaned
+
+    # Expose publisher CDN URLs so the app can fall back when the image proxy fails.
+    # Client still prepends /v1/articles/{id}/image for hotlink-safe proxy-first loading.
+    raw_image = _real_cover(row.image_url)
+    raw_thumb = _real_cover(getattr(row, "thumbnail_url", None)) or raw_image
+    raw_poster = _real_cover(getattr(row, "poster_url", None)) or raw_image
 
     return ArticleDto(
         id=row.id,
@@ -283,8 +279,8 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         publishedAtEpochMillis=row.published_at_epoch_millis,
         category=row.category,
         readingTimeMinutes=int(row.reading_time_minutes),
-        imageUrl=image_url,
-        thumbnailUrl=thumbnail_url,
+        imageUrl=raw_image,
+        thumbnailUrl=raw_thumb,
         license=row.license,
         language=getattr(row, "language", None) or "en",
         region=getattr(row, "region", None) or "global",
@@ -299,7 +295,7 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         hostedVideoUrl=getattr(row, "hosted_video_url", None),
         videoMimeType=getattr(row, "video_mime_type", None),
         videoDurationMs=getattr(row, "video_duration_ms", None),
-        posterUrl=poster_url,
+        posterUrl=raw_poster,
     )
 
 
@@ -323,6 +319,17 @@ def _apply_filters(
             continue
         filtered.append(row)
     return filtered
+
+
+def _has_real_story_image(row: ArticleRow) -> bool:
+    """True when the article has a non-generic hero photo in the DB."""
+    from image_resolver import is_generic_publisher_image_url
+
+    for attr in ("image_url", "poster_url", "thumbnail_url"):
+        url = (getattr(row, attr, None) or "").strip()
+        if url and not is_generic_publisher_image_url(url):
+            return True
+    return False
 
 
 def _mix_publisher_diverse(
@@ -412,15 +419,19 @@ def require_api_key(request: Request) -> None:
 
 
 def _apply_language_scope(query, language: str):
-    """Prefer the requested language but always allow English content.
+    """Scope articles by UI language.
 
-    UI language is mostly for app chrome localization; most ingested articles are
-    English, so a hard language filter empties the feed for Hindi/etc.
+    - English: English-only (drops mis-tagged non-English).
+    - Hindi (hi): prefer Hindi first by filtering to hi|en; ranking boosts Hindi
+      on the client. Soft allow English so the feed never empties.
+    - Other languages: requested language + English fallback.
     """
     if not language:
         return query
     if language == "en":
         return query.filter(ArticleRow.language == "en")
+    if language == "hi":
+        return query.filter(ArticleRow.language.in_(["hi", "en"]))
     return query.filter(ArticleRow.language.in_([language, "en"]))
 
 
@@ -429,6 +440,11 @@ def _rows_match_language(rows: list, language: str) -> list:
         return rows
     if language == "en":
         return [row for row in rows if (row.language or "en") == "en"]
+    if language == "hi":
+        # Prefer Hindi rows first, then English fallback.
+        hindi = [row for row in rows if (row.language or "en") == "hi"]
+        english = [row for row in rows if (row.language or "en") == "en"]
+        return hindi + english
     return [row for row in rows if (row.language or "en") in {language, "en"}]
 
 
@@ -670,10 +686,15 @@ def _build_feed_response(
             .all()
         )
         rows = _apply_filters(rows, hidden, blocked_publishers, blocked_kw)
-        if content_type == "image":
-            rows = [row for row in rows if (row.media_type or "image") != "video"]
-        elif content_type == "video":
+        if content_type == "video":
             rows = [row for row in rows if video_eligible_for_feed(row)]
+        else:
+            # Permanent product rule: non-video feed cards must have a real story photo.
+            rows = [
+                row
+                for row in rows
+                if (row.media_type or "image") != "video" and _has_real_story_image(row)
+            ]
         interests = user_interest_by_device(session, device_id)
         topic_affinity = topic_affinity_by_device(session, device_id)
         trending = trending_by_cluster(session)
@@ -973,7 +994,10 @@ def article_image(
     w: int = Query(default=720, ge=240, le=1440),
 ):
     # Public so <img src> works in admin dashboard and clients without custom headers.
-    from image_resolver import is_generic_publisher_image_url
+    from image_resolver import (
+        IMAGE_FETCH_USER_AGENTS,
+        is_generic_publisher_image_url,
+    )
 
     with SessionLocal() as session:
         row = session.get(ArticleRow, article_id)
@@ -1000,55 +1024,109 @@ def article_image(
             resolved = resolve_article_image_url(session, client, row)
             add_candidate(resolved, front=True)
 
-            if not image_candidates or (
-                row.image_url and is_generic_publisher_image_url(row.image_url)
-            ):
+            def scrape_page_candidates() -> None:
                 page_media = fetch_page_media(client, row.original_url)
                 for url in page_media.image_urls:
                     add_candidate(url)
 
-            if not image_candidates:
-                fallback = publisher_favicon_url(row.publisher_home_url)
-                if fallback:
-                    image_candidates.append(fallback)
-            if not image_candidates:
-                image_candidates.append(category_placeholder_url(row.category, width=w))
+            # Prefer DB URLs first; always have page scrape ready if they fail.
+            if not image_candidates or (
+                row.image_url and is_generic_publisher_image_url(row.image_url)
+            ):
+                scrape_page_candidates()
 
-            for image_url in image_candidates:
-                try:
-                    image_response = client.get(
-                        image_url,
-                        headers={
-                            "User-Agent": OG_USER_AGENT,
-                            "Accept": "image/*,*/*;q=0.8",
-                            "Referer": row.original_url,
-                        },
-                        timeout=15.0,
-                    )
-                    image_response.raise_for_status()
-                    content_type = image_response.headers.get(
-                        "content-type", "image/jpeg"
-                    )
-                    if not content_type.startswith("image/"):
-                        continue
-                    body, media_type = _maybe_resize_image(
-                        image_response.content, content_type, w
-                    )
-                    ctype = (content_type or "").lower()
-                    if "icon" in ctype or image_url.lower().endswith((".ico", ".svg")):
-                        continue
-                    # Tiny bitmaps are usually logos / 1x1 trackers — keep looking.
-                    if len(body) < 8000 and "placeholder" not in image_url.lower():
-                        continue
-                    return Response(
-                        content=body,
-                        media_type=media_type,
-                        headers={"Cache-Control": "public, max-age=3600"},
-                    )
-                except Exception:
-                    continue
+            if not image_candidates:
+                raise HTTPException(status_code=404, detail="No story image")
 
-            return RedirectResponse(url=image_candidates[-1], status_code=302)
+            def try_fetch(image_url: str) -> Optional[Response]:
+                last_error: Optional[Exception] = None
+                for user_agent in IMAGE_FETCH_USER_AGENTS:
+                    try:
+                        image_response = client.get(
+                            image_url,
+                            headers={
+                                "User-Agent": user_agent,
+                                "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                                "Referer": row.original_url or "https://www.google.com/",
+                                "Accept-Language": "en-US,en;q=0.9",
+                            },
+                            timeout=15.0,
+                        )
+                        if image_response.status_code in (401, 403):
+                            last_error = httpx.HTTPStatusError(
+                                f"HTTP {image_response.status_code}",
+                                request=image_response.request,
+                                response=image_response,
+                            )
+                            continue
+                        image_response.raise_for_status()
+                        content_type = image_response.headers.get(
+                            "content-type", "image/jpeg"
+                        )
+                        if not content_type.startswith("image/"):
+                            return None
+                        body, media_type = _maybe_resize_image(
+                            image_response.content, content_type, w
+                        )
+                        ctype = (content_type or "").lower()
+                        if "icon" in ctype or image_url.lower().endswith(
+                            (".ico", ".svg")
+                        ):
+                            return None
+                        lowered_url = image_url.lower()
+                        if (
+                            "placehold.co" in lowered_url
+                            or "placeholder" in lowered_url
+                        ):
+                            return None
+                        # Tiny bitmaps are usually logos / 1x1 trackers.
+                        if len(body) < 8000:
+                            return None
+                        return Response(
+                            content=body,
+                            media_type=media_type,
+                            headers={"Cache-Control": "public, max-age=3600"},
+                        )
+                    except Exception as exc:
+                        last_error = exc
+                        continue
+                if last_error:
+                    logging.debug(
+                        "image fetch failed for %s: %s", image_url, last_error
+                    )
+                return None
+
+            def serve_from_candidates() -> Optional[Response]:
+                for image_url in list(image_candidates):
+                    response = try_fetch(image_url)
+                    if response is not None:
+                        # Persist a working URL so the next request is cheap.
+                        if image_url and image_url != (row.image_url or "").strip():
+                            row.image_url = image_url
+                            if not getattr(row, "thumbnail_url", None):
+                                row.thumbnail_url = image_url
+                            if not getattr(row, "poster_url", None):
+                                row.poster_url = image_url
+                            try:
+                                session.commit()
+                            except Exception:
+                                session.rollback()
+                        return response
+                return None
+
+            served = serve_from_candidates()
+            if served is not None:
+                return served
+
+            # DB candidates failed — always re-scrape the publisher page and retry.
+            before = len(image_candidates)
+            scrape_page_candidates()
+            if len(image_candidates) > before:
+                served = serve_from_candidates()
+                if served is not None:
+                    return served
+
+            raise HTTPException(status_code=404, detail="No story image")
 
 
 @app.get("/v1/articles/{article_id}/video")
@@ -1141,6 +1219,43 @@ def record_hide(payload: EventRequest, _: None = Depends(require_api_key)):
 @app.post("/api/v1/events/video_view", response_model=EventResponse)
 def record_video_view(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("video_view", payload)
+
+
+@app.post("/api/v1/events/notif_open", response_model=EventResponse)
+def record_notif_open(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("notif_open", payload)
+
+
+@app.post("/api/v1/events/ritual_complete", response_model=EventResponse)
+def record_ritual_complete(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("ritual_complete", payload)
+
+
+@app.post("/api/v1/events/hub_switch", response_model=EventResponse)
+def record_hub_switch(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("hub_switch", payload)
+
+
+@app.post("/api/v1/events/discover_section_tap", response_model=EventResponse)
+def record_discover_section_tap(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("discover_section_tap", payload)
+
+
+@app.post("/api/v1/events/session_start", response_model=EventResponse)
+def record_session_start(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("session_start", payload)
+
+
+@app.get("/api/v1/analytics/retention")
+def retention_report(
+    days: int = Query(default=14, ge=2, le=90),
+    _: None = Depends(require_api_key),
+):
+    """Basic D1/D7 retention from session_start + any event activity."""
+    from retention_analytics import compute_retention
+
+    with SessionLocal() as session:
+        return compute_retention(session, days=days)
 
 
 @app.post("/api/v1/events/postcard", response_model=EventResponse)
