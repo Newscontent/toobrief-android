@@ -95,3 +95,41 @@ def test_send_fcm_to_topic_http_v1_is_data_only(mock_post):
     assert body["message"]["data"]["articleId"] == "abc123"
     assert body["message"]["data"]["imageUrl"] == "https://cdn.example/hero.jpg"
     assert mock_post.call_args.kwargs["headers"]["Authorization"] == "Bearer ya29.test"
+
+
+def test_resolve_push_image_url_prefers_explicit_https():
+    from notification_service import resolve_push_image_url
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    article = SimpleNamespace(
+        id="a1",
+        hosted_image_url="https://cdn.example/hosted.jpg",
+        image_url="https://cdn.example/raw.jpg",
+        thumbnail_url=None,
+        poster_url=None,
+    )
+    assert (
+        resolve_push_image_url(
+            article=article,
+            explicit_url="https://cdn.example/override.jpg",
+        )
+        == "https://cdn.example/override.jpg"
+    )
+    assert resolve_push_image_url(article=article) == "https://cdn.example/hosted.jpg"
+    article.hosted_image_url = None
+    with patch("media_config.public_api_configured", return_value=False):
+        assert resolve_push_image_url(article=article) == "https://cdn.example/raw.jpg"
+    with patch("media_config.public_api_configured", return_value=True), patch(
+        "media_config.article_image_public_url",
+        return_value="https://api.example/v1/articles/a1/image?w=720",
+    ):
+        assert (
+            resolve_push_image_url(article=article)
+            == "https://api.example/v1/articles/a1/image?w=720"
+        )
+    assert resolve_push_image_url(explicit_url="not-a-url") is None
+    assert (
+        resolve_push_image_url(explicit_url="http://cdn.example/up.jpg")
+        == "https://cdn.example/up.jpg"
+    )

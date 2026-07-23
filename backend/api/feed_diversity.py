@@ -64,3 +64,20 @@ def apply_topic_diversity(
                 mixed.append(row)
                 seen.add(row.id)
     return mixed
+
+
+def demote_seen_articles(
+    rows: list[ArticleRow],
+    seen_ids: set[str],
+) -> list[ArticleRow]:
+    """Move recently seen/learned stories to the end; keep them if the feed is thin."""
+    if not rows or not seen_ids:
+        return rows
+    fresh: list[ArticleRow] = []
+    demoted: list[ArticleRow] = []
+    for row in rows:
+        if row.id in seen_ids:
+            demoted.append(row)
+        else:
+            fresh.append(row)
+    return fresh + demoted

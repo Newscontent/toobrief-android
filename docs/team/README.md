@@ -40,12 +40,17 @@ Complete these in order:
 | [08-adding-features.md](08-adding-features.md) | Android / backend devs | Step-by-step: new screen, RSS source, API field |
 | [09-roles-and-responsibilities.md](09-roles-and-responsibilities.md) | 4-person team | Suggested roles, RACI, escalation |
 | [10-data-and-scheduling.md](10-data-and-scheduling.md) | Everyone | Cron/ingest timing, PostgreSQL + Room storage, push V2 plan |
+| [11-product-lanes-phase2.md](11-product-lanes-phase2.md) | Product / eng | Mind Fuel lanes, explain mode, streaks |
+| [12-viral-briefs-phase3.md](12-viral-briefs-phase3.md) | Product | Reddit/YouTube viral briefs (no IG scrape) |
+| [13-hindi-exam-lane.md](13-hindi-exam-lane.md) | Product / content | Gated Hindi Exam & Current Affairs plan |
+| [14-ad-ops-checklist.md](14-ad-ops-checklist.md) | Growth / eng | Native ads gate + Ad Ops checklist |
 | [CHEATSHEET.md](CHEATSHEET.md) | Everyone | Copy-paste commands |
 
 **Related docs (repo root):**
 
 | Path | Purpose |
 |------|---------|
+| [../GROWTH_AND_ROI.md](../GROWTH_AND_ROI.md) | Growth playbook, Inshorts steal/skip, monetization |
 | [../SETUP.md](../SETUP.md) | Founder setup: org, VPS, DNS, Play Store |
 | [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md) | CI/CD secrets reference |
 | [../intern-plans/README.md](../intern-plans/README.md) | Copies of Cursor product/engineering plans for interns |

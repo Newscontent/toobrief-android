@@ -33,6 +33,7 @@ class ArticleRow(Base):
     category = Column(String, nullable=False)
     reading_time_minutes = Column(BigInteger, nullable=False, default=2)
     image_url = Column(String, nullable=True)
+    hosted_image_url = Column(String, nullable=True)
     license = Column(String, nullable=False, default="LicensedSummary")
     language = Column(String, nullable=False, default="en")
     region = Column(String, nullable=False, default="global")
@@ -190,8 +191,13 @@ class NotificationRow(Base):
     title = Column(String, nullable=False)
     body = Column(Text, nullable=False)
     article_id = Column(String, nullable=True)
+    image_url = Column(String, nullable=True)
     sent = Column(Boolean, nullable=False, default=False)
     created_at_epoch_millis = Column(BigInteger, nullable=False)
+    topic = Column(String, nullable=False, default="breaking")
+    lane = Column(String, nullable=False, default="")
+    variant = Column(String, nullable=False, default="")
+    open_count = Column(Integer, nullable=False, default=0)
 
 
 class PostcardRow(Base):
@@ -262,6 +268,16 @@ class DeviceTokenRow(Base):
     __table_args__ = (Index("ix_device_tokens_device_id", "device_id", unique=True),)
 
 
+class AppSettingRow(Base):
+    """Key/value JSON settings for admin-configurable product loops."""
+
+    __tablename__ = "app_settings"
+
+    key = Column(String, primary_key=True)
+    value_json = Column(Text, nullable=False, default="{}")
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+
+
 def create_session_factory(database_url: str):
     engine = create_engine(database_url, pool_pre_ping=True)
     Base.metadata.create_all(engine)
@@ -269,9 +285,30 @@ def create_session_factory(database_url: str):
     _ensure_user_profiles_table(engine)
     _ensure_feed_impressions_table(engine)
     _ensure_device_token_columns(engine)
+    _ensure_notification_columns(engine)
     _ensure_indexes(engine)
     _ensure_search_vector(engine)
     return sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+def _ensure_notification_columns(engine) -> None:
+    additions = {
+        "topic": "VARCHAR NOT NULL DEFAULT 'breaking'",
+        "lane": "VARCHAR NOT NULL DEFAULT ''",
+        "variant": "VARCHAR NOT NULL DEFAULT ''",
+        "open_count": "INTEGER NOT NULL DEFAULT 0",
+        "image_url": "VARCHAR",
+    }
+    inspector = inspect(engine)
+    if "notifications" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("notifications")}
+    with engine.begin() as connection:
+        for name, ddl in additions.items():
+            if name not in existing:
+                connection.execute(
+                    text(f"ALTER TABLE notifications ADD COLUMN {name} {ddl}")
+                )
 
 
 def _ensure_article_metadata_columns(engine) -> None:
@@ -298,6 +335,7 @@ def _ensure_article_metadata_columns(engine) -> None:
         "video_url": "VARCHAR",
         "source_video_url": "VARCHAR",
         "hosted_video_url": "VARCHAR",
+        "hosted_image_url": "VARCHAR",
         "video_mime_type": "VARCHAR",
         "video_duration_ms": "INTEGER",
         "poster_url": "VARCHAR",
@@ -311,8 +349,11 @@ def _ensure_article_metadata_columns(engine) -> None:
     with engine.begin() as connection:
         for name, ddl in additions.items():
             if name not in existing:
+                # IF NOT EXISTS: concurrent API workers may race on first boot.
                 connection.execute(
-                    text(f"ALTER TABLE articles ADD COLUMN {name} {ddl}")
+                    text(
+                        f"ALTER TABLE articles ADD COLUMN IF NOT EXISTS {name} {ddl}"
+                    )
                 )
 
 

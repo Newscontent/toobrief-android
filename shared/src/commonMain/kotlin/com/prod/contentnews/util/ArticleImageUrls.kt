@@ -10,22 +10,35 @@ fun Article.isMetadataOnly(): Boolean =
     }
 
 /**
- * Ordered image sources: backend proxy first (matches admin thumbnails,
- * survives hotlink blocks, can resolve OG), then direct publisher URLs.
+ * Ordered image sources for feed heroes.
+ *
+ * Publisher URLs first (phone IPs usually work when our server IP is CDN-blocked),
+ * then the backend proxy as backup for hosts that only allow server-side fetch.
+ * Never invent a proxy-only candidate when the article has no image fields.
  */
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
     val base = apiBaseUrl.trimEnd('/')
-    val direct = listOfNotNull(
+    val proxy = if (base.isNotBlank()) "$base/v1/articles/$id/image?w=$widthPx" else null
+
+    fun isOurProxy(url: String): Boolean {
+        if (base.isBlank()) return false
+        return url.startsWith(base) && url.contains("/v1/articles/") && url.contains("/image")
+    }
+
+    val publisherUrls = listOfNotNull(
         posterUrl?.takeIf(::isHttpUrl),
         imageUrl?.takeIf(::isHttpUrl),
-        thumbnailUrl?.takeIf { isHttpUrl(it) && it != imageUrl },
-    ).distinct()
+        thumbnailUrl?.takeIf(::isHttpUrl),
+    ).filterNot(::isOurProxy).distinct()
 
-    if (base.isBlank()) return direct
+    val proxyUrls = buildList {
+        imageUrl?.takeIf { isHttpUrl(it) && isOurProxy(it) }?.let(::add)
+        proxy?.let(::add)
+    }.distinct()
 
-    val proxy = "$base/v1/articles/$id/image?w=$widthPx"
-    // Proxy first so feed parity matches admin; skip duplicate if DTO already used proxy.
-    return (listOf(proxy) + direct.filter { it != proxy }).distinct()
+    // No invented proxy URL when the article has no image — keep imageless cards hidden.
+    if (publisherUrls.isEmpty() && proxyUrls.isEmpty()) return emptyList()
+    return (publisherUrls + proxyUrls).distinct()
 }
 
 /**
@@ -63,19 +76,11 @@ fun buildCategoryImagePool(articles: List<Article>, maxPerCategory: Int = 4): Ma
  */
 fun Article.heroImageCandidatesWithRelated(
     apiBaseUrl: String,
-    relatedByCategory: Map<NewsCategory, List<String>>,
+    @Suppress("UNUSED_PARAMETER") relatedByCategory: Map<NewsCategory, List<String>>,
     widthPx: Int = 720,
 ): List<String> {
-    val ownDirect = directImageUrls()
-    val own = heroImageCandidates(apiBaseUrl, widthPx)
-    val sameCategory = relatedByCategory[category].orEmpty()
-    val pool = if (sameCategory.isNotEmpty()) {
-        sameCategory
-    } else {
-        relatedByCategory.values.flatten().distinct()
-    }
-    val related = pool.filter { it !in ownDirect }.take(3)
-    return (own + related).distinct()
+    // Never borrow another story's photo to fake a hero — only own images.
+    return heroImageCandidates(apiBaseUrl, widthPx)
 }
 
 /**

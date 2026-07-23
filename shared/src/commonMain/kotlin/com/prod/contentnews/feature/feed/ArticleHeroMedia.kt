@@ -13,6 +13,7 @@ expect fun ArticleHeroMedia(
     isActive: Boolean,
     videoAutoplayEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    onHeroUnavailable: (() -> Unit)? = null,
 )
 
 @Composable

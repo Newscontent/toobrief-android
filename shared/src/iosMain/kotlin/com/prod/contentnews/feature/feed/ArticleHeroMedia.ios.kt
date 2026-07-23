@@ -12,6 +12,7 @@ actual fun ArticleHeroMedia(
     isActive: Boolean,
     videoAutoplayEnabled: Boolean,
     modifier: Modifier,
+    onHeroUnavailable: (() -> Unit)?,
 ) {
     // iOS stub — image/video playback not implemented.
 }

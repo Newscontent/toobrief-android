@@ -3,6 +3,7 @@
 import hashlib
 import math
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from dedup import headline_similarity, normalize_headline
@@ -34,11 +35,55 @@ def trending_score_normalized(cluster: ArticleClusterRow) -> float:
     return min(1.0, compute_trending_velocity(cluster) / 10.0)
 
 
+def _upsert_cluster(
+    session: Session,
+    *,
+    cluster_id: str,
+    canonical_headline: str,
+) -> ArticleClusterRow:
+    """Insert or bump an existing cluster (safe under concurrent publishers)."""
+    now = now_ms()
+    table = ArticleClusterRow.__table__
+    stmt = (
+        insert(ArticleClusterRow)
+        .values(
+            id=cluster_id,
+            canonical_headline=canonical_headline[:200],
+            source_count=1,
+            trending_score=1.0,
+            created_at_epoch_millis=now,
+            updated_at_epoch_millis=now,
+        )
+        .on_conflict_do_update(
+            index_elements=[table.c.id],
+            set_={
+                "source_count": table.c.source_count + 1,
+                "updated_at_epoch_millis": now,
+            },
+        )
+    )
+    session.execute(stmt)
+    session.flush()
+    cluster = session.get(ArticleClusterRow, cluster_id)
+    if cluster is None:
+        # Extremely unlikely; fall back to a local row for trending math.
+        cluster = ArticleClusterRow(
+            id=cluster_id,
+            canonical_headline=canonical_headline[:200],
+            source_count=1,
+            trending_score=1.0,
+            created_at_epoch_millis=now,
+            updated_at_epoch_millis=now,
+        )
+    cluster.trending_score = compute_trending_velocity(cluster, now=now)
+    cluster.updated_at_epoch_millis = now
+    return cluster
+
+
 def assign_cluster(session: Session, article: ArticleRow) -> str:
     """Find or create a cluster for an article based on headline similarity."""
     normalized = normalize_headline(article.headline)
     cluster_id = _cluster_id_for_headline(article.headline)
-    existing_cluster = session.get(ArticleClusterRow, cluster_id)
 
     recent = (
         session.query(ArticleRow)
@@ -51,34 +96,13 @@ def assign_cluster(session: Session, article: ArticleRow) -> str:
     for row in recent:
         if headline_similarity(article.headline, row.headline) >= 0.88:
             cluster_id = row.cluster_id or _cluster_id_for_headline(row.headline)
-            existing_cluster = session.get(ArticleClusterRow, cluster_id)
             break
 
-    if existing_cluster is None:
-        session.add(
-            ArticleClusterRow(
-                id=cluster_id,
-                canonical_headline=normalized[:200],
-                source_count=1,
-                trending_score=compute_trending_velocity(
-                    ArticleClusterRow(
-                        id=cluster_id,
-                        canonical_headline=normalized[:200],
-                        source_count=1,
-                        trending_score=1.0,
-                        created_at_epoch_millis=now_ms(),
-                        updated_at_epoch_millis=now_ms(),
-                    )
-                ),
-                created_at_epoch_millis=now_ms(),
-                updated_at_epoch_millis=now_ms(),
-            )
-        )
-    else:
-        existing_cluster.source_count = (existing_cluster.source_count or 0) + 1
-        existing_cluster.trending_score = compute_trending_velocity(existing_cluster)
-        existing_cluster.updated_at_epoch_millis = now_ms()
-
+    _upsert_cluster(
+        session,
+        cluster_id=cluster_id,
+        canonical_headline=normalized,
+    )
     article.cluster_id = cluster_id
     return cluster_id
 

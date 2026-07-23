@@ -158,6 +158,11 @@ def get_providers_status(session: Session) -> dict[str, Any]:
         "currents": "CURRENTS_API_KEY",
         "mediastack": "MEDIASTACK_API_KEY",
         "newsapi": "NEWSAPI_API_KEY",
+        "thenewsapi": "THENEWSAPI_API_KEY",
+        "guardian": "GUARDIAN_API_KEY",
+        "nyt": "NYT_API_KEY",
+        "gdelt": None,
+        "bingnews": "BING_NEWS_API_KEY",
         "rss": None,
     }
 
@@ -203,10 +208,12 @@ def get_providers_status(session: Session) -> dict[str, Any]:
     providers = []
     for key, item in sorted(by_provider.items()):
         env_name = key_env.get(key)
-        if env_name is None and key == "rss":
+        if env_name is None and key in {"rss", "gdelt"}:
             item["keyConfigured"] = True
         elif env_name:
             item["keyConfigured"] = bool(os.getenv(env_name, "").strip())
+        else:
+            item["keyConfigured"] = False
         total_24 = item["success24h"] + item["fail24h"]
         item["successRate24h"] = (
             round(100.0 * item["success24h"] / total_24, 1) if total_24 else None

@@ -155,6 +155,6 @@ class RoomArticleRepository(
     }
 
     private companion object {
-        const val STALE_ARTICLE_MILLIS = 30L * 24L * 60L * 60L * 1_000L
+        const val STALE_ARTICLE_MILLIS = 72L * 60L * 60L * 1_000L
     }
 }

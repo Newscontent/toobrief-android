@@ -57,6 +57,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             return
         }
         val articleId = data[PushIntents.EXTRA_ARTICLE_ID].orEmpty()
+        val notificationId = data[PushIntents.EXTRA_NOTIFICATION_ID].orEmpty()
         val imageUrl = data["imageUrl"].orEmpty()
         serviceScope.launch {
             val bitmap = if (imageUrl.isNotBlank()) downloadBitmap(imageUrl) else null
@@ -64,6 +65,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
                 title = title.ifBlank { getString(R.string.app_name) },
                 body = body,
                 articleId = articleId,
+                notificationId = notificationId,
                 image = bitmap,
             )
         }
@@ -73,6 +75,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         title: String,
         body: String,
         articleId: String,
+        notificationId: String,
         image: Bitmap?,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -90,6 +93,9 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (articleId.isNotBlank()) {
                 putExtra(PushIntents.EXTRA_ARTICLE_ID, articleId)
+            }
+            if (notificationId.isNotBlank()) {
+                putExtra(PushIntents.EXTRA_NOTIFICATION_ID, notificationId)
             }
         }
         val pendingIntent = PendingIntent.getActivity(
@@ -152,10 +158,21 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
                 readTimeout = 15_000
                 instanceFollowRedirects = true
                 requestMethod = "GET"
+                setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 EyeNewzPush/1.0",
+                )
+                setRequestProperty("Accept", "image/jpeg,image/png,image/webp,image/*;q=0.8")
             }
             try {
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    Log.w(TAG, "Image HTTP $code for $imageUrl")
+                    return@runCatching null
+                }
                 connection.inputStream.use { stream ->
-                    BitmapFactory.decodeStream(stream)
+                    val bytes = stream.readBytes()
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 }
             } finally {
                 connection.disconnect()

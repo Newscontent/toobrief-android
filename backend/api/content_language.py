@@ -19,10 +19,39 @@ _NON_LATIN_RE = re.compile(
     r"\u0D00-\u0D7F\u0600-\u06FF]"
 )
 
+# Map verbose / provider language labels onto ISO-ish codes used by the app.
+_LANGUAGE_ALIASES = {
+    "en": "en",
+    "eng": "en",
+    "english": "en",
+    "hi": "hi",
+    "hin": "hi",
+    "hindi": "hi",
+    "te": "te",
+    "tel": "te",
+    "telugu": "te",
+    "es": "es",
+    "spa": "es",
+    "spanish": "es",
+}
+
+
+def normalize_language_code(value: str | None, fallback: str = "en") -> str:
+    """Normalize provider language strings (e.g. 'english') to short codes."""
+    raw = (value or "").strip().lower()
+    if not raw:
+        return fallback
+    if raw in _LANGUAGE_ALIASES:
+        return _LANGUAGE_ALIASES[raw]
+    # "en-IN", "en_US"
+    primary = raw.replace("_", "-").split("-", 1)[0]
+    return _LANGUAGE_ALIASES.get(primary, primary or fallback)
+
 
 def detect_content_language(text: str, fallback: str = "en") -> str:
     """Lightweight language hint for RSS/API items wrongly tagged as English."""
     sample = (text or "").strip()
+    fallback = normalize_language_code(fallback, "en")
     if not sample:
         return fallback
     lowered = sample.lower()

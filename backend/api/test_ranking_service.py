@@ -24,6 +24,9 @@ def _article(**kwargs) -> ArticleRow:
         ),
         category=kwargs.get("category", "Technology"),
         reading_time_minutes=2,
+        image_url=kwargs.get(
+            "image_url", "https://cdn.example.com/stories/hero-photo.jpg"
+        ),
     )
     row.rank_score = kwargs.get("rank_score", 0.0)
     row.cluster_id = kwargs.get("cluster_id")

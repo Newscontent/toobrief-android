@@ -36,6 +36,7 @@ from admin_service import (
     get_dashboard_stats,
     get_ingest_details,
     get_notification_stats,
+    list_admin_actions,
     list_articles,
     list_notifications,
     list_sources,
@@ -64,11 +65,42 @@ class AdminArticleAction(BaseModel):
 
 
 class AdminNotificationRequest(BaseModel):
-    title: str
-    body: str
+    title: str = ""
+    body: str = ""
     articleId: Optional[str] = None
     imageUrl: Optional[str] = None
     topic: str = "breaking"
+    lane: Optional[str] = None
+    variant: Optional[str] = None
+    headline: Optional[str] = None
+    summary: Optional[str] = None
+    whyItMatters: Optional[str] = None
+    bypassRateLimit: bool = False
+
+
+class AdminTestNotificationRequest(BaseModel):
+    articleId: Optional[str] = None
+    imageUrl: Optional[str] = None
+    title: str = "EyeNewz test"
+    body: str = "Test push from admin cockpit"
+
+
+class PushDigestSlotRequest(BaseModel):
+    id: Optional[str] = None
+    timeIst: str
+    heading: str
+    lane: str = "breaking"
+
+
+class PushDigestScheduleRequest(BaseModel):
+    enabled: bool = True
+    pushesPerDay: int = 3
+    slots: list[PushDigestSlotRequest] = []
+
+
+class PushDigestRunNowRequest(BaseModel):
+    slotId: str
+    force: bool = False
 
 
 class PendingArticleDto(BaseModel):
@@ -432,29 +464,64 @@ def admin_recompute_rankings(
 @router.post("/notifications/test")
 def admin_test_notification(
     request: Request,
+    body: AdminTestNotificationRequest = AdminTestNotificationRequest(),
     actor: str = Depends(require_admin),
 ):
     from notification_service import (
         queue_notification,
+        resolve_push_image_url,
         send_fcm_to_registered_devices,
         send_fcm_to_topic,
     )
 
-    title = "EyeNewz test"
-    body = "Test push from admin cockpit"
+    title = (body.title or "EyeNewz test").strip() or "EyeNewz test"
+    push_body = (body.body or "Test push from admin cockpit").strip() or (
+        "Test push from admin cockpit"
+    )
     SessionLocal = _get_session_factory(request)
+    topic_sent = False
+    device_sent = 0
+    notification_id = None
+    image_url = None
     with SessionLocal() as session:
-        row = queue_notification(session, title=title, body=body, article_id=None)
-        topic_sent = send_fcm_to_topic("breaking", title, body, {})
-        device_sent = send_fcm_to_registered_devices(session, title, body, {})
+        if body.imageUrl is not None and not str(body.imageUrl).strip():
+            image_url = None
+        else:
+            image_url = resolve_push_image_url(
+                session,
+                article_id=body.articleId,
+                explicit_url=body.imageUrl,
+            )
+        row = queue_notification(
+            session,
+            title=title,
+            body=push_body,
+            article_id=body.articleId,
+            image_url=image_url,
+            topic="breaking",
+            lane="breaking",
+            variant="a",
+        )
+        notification_id = row.id
+        fcm_data: dict[str, str] = {
+            "notificationId": str(notification_id),
+            "lane": "breaking",
+            "variant": "a",
+        }
+        if body.articleId:
+            fcm_data["articleId"] = body.articleId
+        if image_url:
+            fcm_data["imageUrl"] = image_url
+        topic_sent = send_fcm_to_topic("breaking", title, push_body, fcm_data)
+        device_sent = send_fcm_to_registered_devices(session, title, push_body, fcm_data)
         if topic_sent or device_sent > 0:
             row.sent = True
         session.add(
             AdminActionRow(
-                article_id="system",
+                article_id=body.articleId or "system",
                 action="test_push",
                 actor=actor,
-                note=f"deviceSent={device_sent}",
+                note=f"deviceSent={device_sent};image={'yes' if image_url else 'no'}",
                 recorded_at_epoch_millis=now_ms(),
             )
         )
@@ -464,6 +531,8 @@ def admin_test_notification(
         "sent": bool(topic_sent or device_sent > 0),
         "topicSent": bool(topic_sent),
         "deviceSent": device_sent,
+        "notificationId": notification_id,
+        "imageUrl": image_url,
     }
 
 
@@ -486,6 +555,80 @@ def admin_notifications(
             "notifications": list_notifications(session, limit=limit),
             "stats": get_notification_stats(session),
         }
+
+
+@router.get("/notifications/schedule")
+def admin_get_notification_schedule(
+    request: Request,
+    _: str = Depends(require_admin),
+):
+    from push_digest_service import schedule_status
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return schedule_status(session)
+
+
+@router.put("/notifications/schedule")
+def admin_put_notification_schedule(
+    body: PushDigestScheduleRequest,
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    from push_digest_service import save_push_digest_settings, schedule_status
+
+    if body.pushesPerDay < 1 or body.pushesPerDay > 6:
+        raise HTTPException(status_code=400, detail="pushesPerDay must be 1–6")
+    payload = {
+        "enabled": body.enabled,
+        "pushesPerDay": body.pushesPerDay,
+        "slots": [slot.model_dump() for slot in body.slots],
+    }
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        save_push_digest_settings(session, payload)
+        session.add(
+            AdminActionRow(
+                article_id="system",
+                action="push_digest_schedule",
+                actor=actor,
+                note=f"enabled={body.enabled};pushesPerDay={body.pushesPerDay}",
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+        return schedule_status(session)
+
+
+@router.post("/notifications/schedule/run-now")
+def admin_run_digest_now(
+    body: PushDigestRunNowRequest,
+    request: Request,
+    actor: str = Depends(require_admin),
+):
+    from push_digest_service import get_push_digest_settings, send_digest_for_slot
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        settings = get_push_digest_settings(session)
+        slot = next(
+            (s for s in (settings.get("slots") or []) if s.get("id") == body.slotId),
+            None,
+        )
+        if slot is None:
+            raise HTTPException(status_code=404, detail="Unknown slotId")
+        result = send_digest_for_slot(session, slot, force=bool(body.force))
+        session.add(
+            AdminActionRow(
+                article_id=result.get("articleId") or "system",
+                action="push_digest_run_now",
+                actor=actor,
+                note=f"slot={body.slotId};sent={result.get('sent')};reason={result.get('reason')}",
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+        return result
 
 
 def _admin_update_article(
@@ -579,38 +722,98 @@ def admin_send_notification(
     _: str = Depends(require_admin),
 ):
     from notification_service import (
+        check_send_allowed,
         queue_notification,
+        resolve_push_image_url,
         send_fcm_to_registered_devices,
         send_fcm_to_topic,
     )
+    from notification_templates import render_lane_push
 
     SessionLocal = _get_session_factory(request)
     sent = False
     device_sent = 0
+    notification_id = None
+    title = ""
+    push_body = ""
+    topic = "breaking"
+    lane = ""
+    variant = ""
+    image_url = None
     with SessionLocal() as session:
+        if not body.bypassRateLimit:
+            allowed, reason = check_send_allowed(session)
+            if not allowed:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Push blocked ({reason}). Use bypassRateLimit for emergencies.",
+                )
+
+        title = (body.title or "").strip()
+        push_body = (body.body or "").strip()
+        topic = (body.topic or "breaking").strip() or "breaking"
+        lane = (body.lane or "").strip().lower()
+        variant = (body.variant or "").strip().lower()
+
+        if lane:
+            rendered = render_lane_push(
+                lane,
+                headline=body.headline or title or "Mind Fuel brief",
+                summary=body.summary or push_body,
+                why_it_matters=body.whyItMatters or "",
+                variant=variant or None,
+            )
+            title = rendered["title"]
+            push_body = rendered["body"]
+            topic = rendered["topic"]
+            lane = rendered["lane"]
+            variant = rendered["variant"]
+        elif not title or not push_body:
+            raise HTTPException(
+                status_code=400,
+                detail="title and body are required when lane is not set",
+            )
+
+        if body.imageUrl is not None and not str(body.imageUrl).strip():
+            image_url = None
+        else:
+            image_url = resolve_push_image_url(
+                session,
+                article_id=body.articleId,
+                explicit_url=body.imageUrl,
+            )
         row = queue_notification(
             session,
-            title=body.title,
-            body=body.body,
+            title=title,
+            body=push_body,
             article_id=body.articleId,
+            image_url=image_url,
+            topic=topic,
+            lane=lane,
+            variant=variant,
         )
-        fcm_data: dict[str, str] = {}
+        notification_id = row.id
+        fcm_data: dict[str, str] = {
+            "notificationId": str(notification_id),
+            "lane": lane or "",
+            "variant": variant or "",
+        }
         if body.articleId:
             fcm_data["articleId"] = body.articleId
-        if body.imageUrl and body.imageUrl.strip():
-            fcm_data["imageUrl"] = body.imageUrl.strip()
+        if image_url:
+            fcm_data["imageUrl"] = image_url
         # Topic for subscribed users + direct fan-out to registered tokens
         # (Play Store installs often miss topic-only delivery).
         sent = send_fcm_to_topic(
-            body.topic,
-            body.title,
-            body.body,
+            topic,
+            title,
+            push_body,
             fcm_data,
         )
         device_sent = send_fcm_to_registered_devices(
             session,
-            body.title,
-            body.body,
+            title,
+            push_body,
             fcm_data,
         )
         if sent or device_sent > 0:
@@ -621,6 +824,13 @@ def admin_send_notification(
         "sent": bool(sent or device_sent > 0),
         "topicSent": bool(sent),
         "deviceSent": device_sent,
+        "title": title,
+        "body": push_body,
+        "topic": topic,
+        "lane": lane,
+        "variant": variant,
+        "notificationId": notification_id,
+        "imageUrl": image_url,
     }
 
 
@@ -720,3 +930,55 @@ def admin_delete_postcard(
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"accepted": True, "id": postcard_id}
+
+
+class PostcardVariantsRequest(BaseModel):
+    title: str = "Share EyeNewz"
+    shareText: str = ""
+    count: int = 3
+
+
+@router.post("/postcards/variants")
+def admin_postcard_variants(
+    body: PostcardVariantsRequest,
+    _: str = Depends(require_admin),
+):
+    from postcard_service import generate_share_text_variants, WEEKLY_CADENCE
+
+    return {
+        "variants": generate_share_text_variants(
+            title=body.title,
+            base_share_text=body.shareText,
+            count=body.count,
+        ),
+        "cadence": WEEKLY_CADENCE,
+    }
+
+
+@router.get("/postcards/cadence")
+def admin_postcard_cadence(request: Request, _: str = Depends(require_admin)):
+    from postcard_service import weekly_cadence_status
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return weekly_cadence_status(session)
+
+
+@router.get("/ads/status")
+def admin_ads_status(request: Request, _: str = Depends(require_admin)):
+    from ads_gate import ads_enabled
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return ads_enabled(session)
+
+
+@router.get("/audit")
+def admin_audit_log(
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=500),
+    _: str = Depends(require_admin),
+):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return {"actions": list_admin_actions(session, limit=limit)}

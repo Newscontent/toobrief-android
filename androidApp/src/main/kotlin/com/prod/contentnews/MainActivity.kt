@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         deepLinkArticleId = intent.articleIdExtra()
+        recordPushOpenIfPresent(intent)
 
         val dependencies = ContentNewsApplication.from(this).appContainer.dependencies
 
@@ -64,6 +65,24 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         deepLinkArticleId = intent.articleIdExtra()
+        recordPushOpenIfPresent(intent)
+    }
+
+    private fun recordPushOpenIfPresent(intent: Intent) {
+        val articleId = intent.articleIdExtra().orEmpty()
+        val notificationId = intent.getStringExtra(PushIntents.EXTRA_NOTIFICATION_ID)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (articleId.isEmpty() && notificationId.isNullOrEmpty()) return
+        val analytics = ContentNewsApplication.from(this).appContainer.dependencies.newsAnalytics
+        activityScope.launch {
+            runCatching {
+                analytics.recordPushOpen(
+                    articleId = articleId,
+                    notificationId = notificationId,
+                )
+            }
+        }
     }
 
     private fun maybeRequestNotificationPermission() {

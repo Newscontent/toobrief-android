@@ -3,6 +3,10 @@
 Supports:
 - FCM HTTP v1 via service-account JSON (preferred): FCM_SERVICE_ACCOUNT_FILE
 - Legacy server key (fallback): FCM_SERVER_KEY
+
+Growth loop extras:
+- Lane templates + A/B titles (notification_templates)
+- Daily rate limit + quiet hours (IST by default)
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ import logging
 import os
 import re
 import time
+from datetime import datetime, timezone, timedelta
 from typing import Any, Optional
 
 import httpx
@@ -24,6 +29,19 @@ logger = logging.getLogger("trusted_news.notifications")
 FCM_SERVER_KEY = os.getenv("FCM_SERVER_KEY", "").strip()
 FCM_SERVICE_ACCOUNT_FILE = os.getenv("FCM_SERVICE_ACCOUNT_FILE", "").strip()
 FCM_PROJECT_ID = os.getenv("FCM_PROJECT_ID", "").strip()
+
+# Max successful sends per UTC calendar day (dashboard + breaking combined).
+NOTIFICATION_MAX_PER_DAY = int(os.getenv("NOTIFICATION_MAX_PER_DAY", "6"))
+# Quiet hours in Asia/Kolkata (22:00–07:00). Set NOTIFICATION_QUIET_HOURS=0 to disable.
+NOTIFICATION_QUIET_HOURS = os.getenv("NOTIFICATION_QUIET_HOURS", "1").strip() not in {
+    "0",
+    "false",
+    "False",
+    "no",
+}
+NOTIFICATION_QUIET_START_HOUR = int(os.getenv("NOTIFICATION_QUIET_START_HOUR", "22"))
+NOTIFICATION_QUIET_END_HOUR = int(os.getenv("NOTIFICATION_QUIET_END_HOUR", "7"))
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 _TOPIC_SAFE_RE = re.compile(r"[^a-zA-Z0-9._~%-]+")
 _sa_cache: dict[str, Any] | None = None
@@ -71,23 +89,162 @@ def sanitize_fcm_topic(topic: str) -> str:
     return (cleaned or "general")[:50]
 
 
+def _ist_now() -> datetime:
+    return datetime.now(_IST)
+
+
+def is_quiet_hours(now: datetime | None = None) -> bool:
+    if not NOTIFICATION_QUIET_HOURS:
+        return False
+    current = now or _ist_now()
+    hour = current.hour
+    start = NOTIFICATION_QUIET_START_HOUR % 24
+    end = NOTIFICATION_QUIET_END_HOUR % 24
+    if start == end:
+        return False
+    if start > end:
+        # e.g. 22 → 7 wraps midnight
+        return hour >= start or hour < end
+    return start <= hour < end
+
+
+def pushes_sent_today(session) -> int:
+    """Count notifications marked sent since local IST midnight."""
+    from sqlalchemy import func
+
+    now = _ist_now()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_ms = int(midnight.timestamp() * 1000)
+    return (
+        session.query(func.count(NotificationRow.id))
+        .filter(NotificationRow.sent.is_(True))
+        .filter(NotificationRow.created_at_epoch_millis >= start_ms)
+        .scalar()
+        or 0
+    )
+
+
+def check_send_allowed(session) -> tuple[bool, str]:
+    """Return (allowed, reason). reason is empty when allowed."""
+    if is_quiet_hours():
+        return False, "quiet_hours"
+    if NOTIFICATION_MAX_PER_DAY > 0:
+        sent = pushes_sent_today(session)
+        if sent >= NOTIFICATION_MAX_PER_DAY:
+            return False, f"daily_limit:{sent}/{NOTIFICATION_MAX_PER_DAY}"
+    return True, ""
+
+
+def _https_url(url: Optional[str]) -> Optional[str]:
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith("https://"):
+        return cleaned
+    if cleaned.startswith("http://"):
+        # Prefer upgrading to https when callers pass plain http.
+        return "https://" + cleaned[len("http://") :]
+    return None
+
+
+def resolve_push_image_url(
+    session=None,
+    *,
+    article_id: Optional[str] = None,
+    explicit_url: Optional[str] = None,
+    article=None,
+) -> Optional[str]:
+    """Resolve a publicly reachable image URL for FCM BigPicture.
+
+    Preference order:
+    1. Explicit HTTPS URL from admin (JPEG/PNG preferred; WebP avoided)
+    2. Public API proxy as JPEG (/v1/articles/{id}/image?w=720&fmt=jpeg)
+       — FCM tray download does not reliably support WebP
+    3. Raw publisher / thumbnail URL when it looks like JPEG/PNG
+    """
+    explicit = _https_url(explicit_url)
+    if explicit:
+        lowered = explicit.lower().split("?", 1)[0]
+        # Prefer non-WebP for FCM; if explicit is our proxy without fmt, force jpeg.
+        if "/v1/articles/" in lowered and "/image" in lowered and "fmt=" not in explicit:
+            if "?" in explicit:
+                return explicit + "&fmt=jpeg"
+            return explicit + "?fmt=jpeg"
+        if lowered.endswith(".webp"):
+            # Fall through to proxy JPEG when we have an article.
+            pass
+        else:
+            return explicit
+
+    row = article
+    if row is None and session is not None and article_id:
+        from models import ArticleRow
+
+        row = session.get(ArticleRow, article_id)
+
+    if row is None:
+        # Explicit webp with no article — last resort.
+        return explicit if explicit else None
+
+    try:
+        from media_config import article_image_public_url, public_api_configured
+
+        if public_api_configured() and getattr(row, "id", None):
+            # Always JPEG for push — hosted heroes are WebP and break FCM images.
+            proxy = article_image_public_url(row.id, width=720, fmt="jpeg")
+            return _https_url(proxy) or proxy
+    except Exception:
+        pass
+
+    for attr in ("image_url", "thumbnail_url", "poster_url", "hosted_image_url"):
+        candidate = _https_url(getattr(row, attr, None))
+        if not candidate:
+            continue
+        path = candidate.lower().split("?", 1)[0]
+        if path.endswith(".webp"):
+            continue
+        return candidate
+    return explicit if explicit else None
+
+
 def queue_notification(
     session,
     *,
     title: str,
     body: str,
     article_id: Optional[str] = None,
+    image_url: Optional[str] = None,
+    topic: str = "breaking",
+    lane: str = "",
+    variant: str = "",
 ) -> NotificationRow:
     row = NotificationRow(
         title=title,
         body=body,
         article_id=article_id,
+        image_url=image_url,
         sent=False,
         created_at_epoch_millis=now_ms(),
+        topic=topic or "breaking",
+        lane=lane or "",
+        variant=variant or "",
+        open_count=0,
     )
     session.add(row)
     session.commit()
+    session.refresh(row)
     return row
+
+
+def record_notification_open(session, notification_id: int | None) -> bool:
+    if not notification_id:
+        return False
+    row = session.get(NotificationRow, int(notification_id))
+    if row is None:
+        return False
+    row.open_count = int(row.open_count or 0) + 1
+    session.commit()
+    return True
 
 
 def _build_data_payload(

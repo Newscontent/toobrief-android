@@ -17,7 +17,7 @@ from ingest_status import record_ingest_result
 from models import ArticleRow
 from api_usage import log_api_usage
 from dedup import canonicalize_url, is_duplicate_headline, normalize_headline
-from image_resolver import fetch_best_image, fetch_page_media
+from image_resolver import fetch_best_image, fetch_page_media, is_generic_publisher_image_url
 from video_processor import promote_gif_media
 from publish_service import publish_raw_articles, save_raw_article
 from source_service import (
@@ -34,7 +34,7 @@ from summarize import (
     is_short_summary,
     to_sixty_words,
 )
-from content_language import detect_content_language
+from content_language import detect_content_language, normalize_language_code
 
 WORD_RE = re.compile(r"\w+")
 OG_FETCH_BUDGET = 120
@@ -85,6 +85,7 @@ class ApiProvider:
     name: str
     env_key: str
     label: str
+    requires_key: bool = True
 
 
 API_PROVIDERS: dict[str, ApiProvider] = {
@@ -93,6 +94,11 @@ API_PROVIDERS: dict[str, ApiProvider] = {
     "currents": ApiProvider("currents", "CURRENTS_API_KEY", "Currents"),
     "mediastack": ApiProvider("mediastack", "MEDIASTACK_API_KEY", "Mediastack"),
     "newsapi": ApiProvider("newsapi", "NEWSAPI_API_KEY", "NewsAPI.org"),
+    "thenewsapi": ApiProvider("thenewsapi", "THENEWSAPI_API_KEY", "TheNewsAPI"),
+    "guardian": ApiProvider("guardian", "GUARDIAN_API_KEY", "The Guardian"),
+    "nyt": ApiProvider("nyt", "NYT_API_KEY", "New York Times"),
+    "gdelt": ApiProvider("gdelt", "", "GDELT 2.0", requires_key=False),
+    "bingnews": ApiProvider("bingnews", "BING_NEWS_API_KEY", "Bing News Search"),
 }
 
 
@@ -609,6 +615,152 @@ FEED_SOURCES: list[FeedSource] = [
         license="MetadataOnly",
         region="in",
     ),
+    # --- Free global publisher RSS ---
+    FeedSource(
+        url="https://feeds.bbci.co.uk/news/world/rss.xml",
+        publisher_id="bbc-world",
+        publisher_name="BBC World",
+        publisher_home_url="https://www.bbc.com/news/world",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://feeds.bbci.co.uk/news/rss.xml",
+        publisher_id="bbc-top",
+        publisher_name="BBC News",
+        publisher_home_url="https://www.bbc.com/news",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="http://rss.cnn.com/rss/edition.rss",
+        publisher_id="cnn",
+        publisher_name="CNN",
+        publisher_home_url="https://www.cnn.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://www.aljazeera.com/xml/rss/all.xml",
+        publisher_id="al-jazeera",
+        publisher_name="Al Jazeera",
+        publisher_home_url="https://www.aljazeera.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
+        publisher_id="cnbc",
+        publisher_name="CNBC",
+        publisher_home_url="https://www.cnbc.com/",
+        category="Finance",
+    ),
+    FeedSource(
+        url="https://abcnews.go.com/abcnews/topstories",
+        publisher_id="abc-news",
+        publisher_name="ABC News",
+        publisher_home_url="https://abcnews.go.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://moxie.foxnews.com/google-publisher/latest.xml",
+        publisher_id="fox-news",
+        publisher_name="Fox News",
+        publisher_home_url="https://www.foxnews.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://www.euronews.com/rss",
+        publisher_id="euronews",
+        publisher_name="Euronews",
+        publisher_home_url="https://www.euronews.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://news.yahoo.com/rss/topstories",
+        publisher_id="yahoo-news",
+        publisher_name="Yahoo News",
+        publisher_home_url="https://news.yahoo.com/",
+        category="WorldNews",
+    ),
+    # MSN discontinued public RSS; Bing News India RSS is the free Microsoft substitute.
+    FeedSource(
+        url="https://www.bing.com/news/search?q=India&format=rss",
+        publisher_id="msn-news",
+        publisher_name="MSN News",
+        publisher_home_url="https://www.msn.com/",
+        category="WorldNews",
+        license="MetadataOnly",
+        region="in",
+    ),
+    FeedSource(
+        url="https://rss.dw.com/rdf/rss-en-all",
+        publisher_id="dw",
+        publisher_name="DW",
+        publisher_home_url="https://www.dw.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://www.france24.com/en/rss",
+        publisher_id="france24",
+        publisher_name="France 24",
+        publisher_home_url="https://www.france24.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://www.cgtn.com/subscribe/rss/section/world.xml",
+        publisher_id="cgtn",
+        publisher_name="CGTN",
+        publisher_home_url="https://www.cgtn.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://www3.nhk.or.jp/rss/news/cat0.xml",
+        publisher_id="nhk-world",
+        publisher_name="NHK World",
+        publisher_home_url="https://www3.nhk.or.jp/nhkworld/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://sputnikglobe.com/export/rss2/archive/index.xml",
+        publisher_id="sputnik",
+        publisher_name="Sputnik",
+        publisher_home_url="https://sputnikglobe.com/",
+        category="WorldNews",
+    ),
+    FeedSource(
+        url="https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en",
+        publisher_id="google-news-india",
+        publisher_name="Google News India",
+        publisher_home_url="https://news.google.com/",
+        category="DistrictNews",
+        license="MetadataOnly",
+        region="in",
+    ),
+    # --- Free India / regional RSS ---
+    FeedSource(
+        url="https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+        publisher_id="times-of-india",
+        publisher_name="Times of India",
+        publisher_home_url="https://timesofindia.indiatimes.com/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+        publisher_id="hindustan-times",
+        publisher_name="Hindustan Times",
+        publisher_home_url="https://www.hindustantimes.com/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://feeds.feedburner.com/ndtvnews-top-stories",
+        publisher_id="ndtv",
+        publisher_name="NDTV",
+        publisher_home_url="https://www.ndtv.com/",
+        category="DistrictNews",
+        language="en",
+        region="in",
+    ),
 ]
 
 
@@ -721,7 +873,7 @@ def _api_article(
         return None
 
     clean_summary = _to_sixty_words(_strip_html(summary or ""))
-    declared_language = language or _language()
+    declared_language = normalize_language_code(language or _language())
     resolved_language = detect_content_language(
         f"{clean_title} {clean_summary}",
         declared_language,
@@ -923,20 +1075,8 @@ def _fetch_newsapi(
     client: httpx.Client, api_key: str, limit: int, request_limit: int
 ) -> list[ArticleRow]:
     articles: list[ArticleRow] = []
-    page = 1
-    for _ in range(request_limit):
-        response = client.get(
-            "https://newsapi.org/v2/top-headlines",
-            params={
-                "apiKey": api_key,
-                "country": _country(),
-                "pageSize": min(100, limit),
-                "page": page,
-            },
-        )
-        response.raise_for_status()
-        payload = response.json()
-        batch = payload.get("articles") or []
+
+    def _append_batch(batch: list) -> None:
         for item in batch:
             source = item.get("source") or {}
             article = _api_article(
@@ -948,7 +1088,103 @@ def _fetch_newsapi(
                 published_at=item.get("publishedAt"),
                 category="DistrictNews",
                 image_url=item.get("urlToImage"),
-                language=_language(),
+                language="en",
+                region=_country(),
+            )
+            if article:
+                articles.append(article)
+
+    # Prefer configured country; free-tier often returns empty for "in".
+    countries = [_country()]
+    if "us" not in countries:
+        countries.append("us")
+    page_size = min(100, max(1, limit))
+    for country in countries:
+        page = 1
+        for _ in range(request_limit):
+            response = client.get(
+                "https://newsapi.org/v2/top-headlines",
+                params={
+                    "apiKey": api_key,
+                    "country": country,
+                    "pageSize": page_size,
+                    "page": page,
+                },
+            )
+            response.raise_for_status()
+            batch = (response.json().get("articles") or [])
+            _append_batch(batch)
+            if not batch or len(articles) >= limit:
+                break
+            page += 1
+        if articles:
+            return articles[:limit]
+
+    # Last resort: everything search (developer keys support this).
+    page = 1
+    for _ in range(request_limit):
+        response = client.get(
+            "https://newsapi.org/v2/everything",
+            params={
+                "apiKey": api_key,
+                "q": "India OR technology",
+                "language": "en",
+                "sortBy": "publishedAt",
+                "pageSize": page_size,
+                "page": page,
+            },
+        )
+        response.raise_for_status()
+        batch = (response.json().get("articles") or [])
+        _append_batch(batch)
+        if not batch or len(articles) >= limit:
+            break
+        page += 1
+    return articles[:limit]
+
+
+def _gdelt_seendate_to_iso(value: Optional[str]) -> Optional[str]:
+    """Convert GDELT seendate (YYYYMMDDTHHMMSSZ) to ISO-8601."""
+    raw = (value or "").strip()
+    if len(raw) >= 15 and raw[8] == "T":
+        return (
+            f"{raw[0:4]}-{raw[4:6]}-{raw[6:8]}T"
+            f"{raw[9:11]}:{raw[11:13]}:{raw[13:15]}Z"
+        )
+    return value
+
+
+def _fetch_thenewsapi(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
+    articles: list[ArticleRow] = []
+    page = 1
+    page_size = min(50, max(1, limit))
+    for _ in range(request_limit):
+        response = client.get(
+            "https://api.thenewsapi.com/v1/news/top",
+            params={
+                "api_token": api_key,
+                "locale": _country(),
+                "language": "en",
+                "limit": page_size,
+                "page": page,
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        batch = payload.get("data") or []
+        for item in batch:
+            article = _api_article(
+                url=item.get("url") or "",
+                title=item.get("title") or "",
+                summary=item.get("description") or item.get("snippet") or "",
+                publisher_name=item.get("source") or "TheNewsAPI",
+                provider_name="TheNewsAPI",
+                published_at=item.get("published_at"),
+                category=item.get("categories") or "DistrictNews",
+                image_url=item.get("image_url"),
+                language="en",
                 region=_country(),
             )
             if article:
@@ -959,12 +1195,205 @@ def _fetch_newsapi(
     return articles[:limit]
 
 
+def _fetch_guardian(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
+    articles: list[ArticleRow] = []
+    page = 1
+    page_size = min(50, max(1, limit))
+    for _ in range(request_limit):
+        response = client.get(
+            "https://content.guardianapis.com/search",
+            params={
+                "api-key": api_key,
+                "page-size": page_size,
+                "page": page,
+                "show-fields": "trailText,thumbnail,byline",
+                "order-by": "newest",
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        response_body = payload.get("response") or {}
+        batch = response_body.get("results") or []
+        for item in batch:
+            fields = item.get("fields") or {}
+            article = _api_article(
+                url=item.get("webUrl") or "",
+                title=item.get("webTitle") or "",
+                summary=fields.get("trailText") or "",
+                publisher_name="The Guardian",
+                publisher_home_url="https://www.theguardian.com/",
+                provider_name="The Guardian",
+                published_at=item.get("webPublicationDate"),
+                category=item.get("sectionName") or "WorldNews",
+                image_url=fields.get("thumbnail"),
+                language="en",
+                region="global",
+            )
+            if article:
+                articles.append(article)
+        total_pages = int(response_body.get("pages") or 1)
+        if not batch or page >= total_pages or len(articles) >= limit:
+            break
+        page += 1
+    return articles[:limit]
+
+
+def _fetch_nyt(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
+    _ = request_limit
+    articles: list[ArticleRow] = []
+    # Free Top Stories API: one section request (home) covers a broad mix.
+    response = client.get(
+        "https://api.nytimes.com/svc/topstories/v2/home.json",
+        params={"api-key": api_key},
+    )
+    response.raise_for_status()
+    payload = response.json()
+    for item in payload.get("results") or []:
+        multimedia = item.get("multimedia") or []
+        image_url = ""
+        if multimedia:
+            image_url = multimedia[0].get("url") or ""
+        article = _api_article(
+            url=item.get("url") or "",
+            title=item.get("title") or "",
+            summary=item.get("abstract") or "",
+            publisher_name="The New York Times",
+            publisher_home_url="https://www.nytimes.com/",
+            provider_name="New York Times",
+            published_at=item.get("published_date"),
+            category=item.get("section") or "WorldNews",
+            image_url=image_url,
+            language="en",
+            region="global",
+        )
+        if article:
+            articles.append(article)
+        if len(articles) >= limit:
+            break
+    return articles[:limit]
+
+
+def _fetch_gdelt(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
+    _ = api_key
+    articles: list[ArticleRow] = []
+    # Free DOC 2.0 ArtList — no API key. Cap records per request.
+    max_records = min(250, max(20, limit))
+    queries = [
+        "sourcelang:english sourcecountry:India",
+        "sourcelang:english India",
+    ]
+    last_error: Optional[Exception] = None
+    for query in queries[: max(1, request_limit)]:
+        response = client.get(
+            "https://api.gdeltproject.org/api/v2/doc/doc",
+            params={
+                "query": query,
+                "mode": "ArtList",
+                "maxrecords": max_records,
+                "format": "json",
+                "sort": "DateDesc",
+            },
+        )
+        if response.status_code == 429:
+            last_error = httpx.HTTPStatusError(
+                f"GDELT rate limited: {response.status_code}",
+                request=response.request,
+                response=response,
+            )
+            continue
+        response.raise_for_status()
+        payload = response.json()
+        for item in payload.get("articles") or []:
+            domain = (item.get("domain") or "").strip()
+            article = _api_article(
+                url=item.get("url") or "",
+                title=item.get("title") or "",
+                summary="",
+                publisher_name=domain or "GDELT",
+                publisher_home_url=f"https://{domain}/" if domain else None,
+                provider_name="GDELT 2.0",
+                published_at=_gdelt_seendate_to_iso(item.get("seendate")),
+                category="WorldNews",
+                image_url=item.get("socialimage"),
+                language="en",
+                region=_country(),
+            )
+            if article:
+                articles.append(article)
+            if len(articles) >= limit:
+                return articles[:limit]
+    if not articles and last_error is not None:
+        raise last_error
+    return articles[:limit]
+
+
+def _fetch_bingnews(
+    client: httpx.Client, api_key: str, limit: int, request_limit: int
+) -> list[ArticleRow]:
+    articles: list[ArticleRow] = []
+    # Azure Bing News Search — free/limited tier via subscription key.
+    offset = 0
+    page_size = min(100, max(1, limit))
+    market = "en-IN" if _country() == "in" else "en-US"
+    for _ in range(request_limit):
+        response = client.get(
+            "https://api.bing.microsoft.com/v7.0/news/search",
+            headers={"Ocp-Apim-Subscription-Key": api_key},
+            params={
+                "q": "news",
+                "mkt": market,
+                "count": page_size,
+                "offset": offset,
+                "freshness": "Day",
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        batch = payload.get("value") or []
+        for item in batch:
+            image = item.get("image") or {}
+            thumbnail = image.get("thumbnail") or {}
+            provider_list = item.get("provider") or []
+            publisher = "Bing News"
+            if provider_list and isinstance(provider_list[0], dict):
+                publisher = provider_list[0].get("name") or publisher
+            article = _api_article(
+                url=item.get("url") or "",
+                title=item.get("name") or "",
+                summary=item.get("description") or "",
+                publisher_name=publisher,
+                provider_name="Bing News Search",
+                published_at=item.get("datePublished"),
+                category=item.get("category") or "WorldNews",
+                image_url=thumbnail.get("contentUrl") or image.get("contentUrl"),
+                language="en",
+                region=_country(),
+            )
+            if article:
+                articles.append(article)
+        if not batch or len(articles) >= limit:
+            break
+        offset += page_size
+    return articles[:limit]
+
+
 PROVIDER_FETCHERS = {
     "newsdata": _fetch_newsdata,
     "currents": _fetch_currents,
     "gnews": _fetch_gnews,
     "mediastack": _fetch_mediastack,
     "newsapi": _fetch_newsapi,
+    "thenewsapi": _fetch_thenewsapi,
+    "guardian": _fetch_guardian,
+    "nyt": _fetch_nyt,
+    "gdelt": _fetch_gdelt,
+    "bingnews": _fetch_bingnews,
 }
 
 
@@ -1171,16 +1600,17 @@ def resolve_article_image_url(
     client: httpx.Client,
     article: ArticleRow,
 ) -> Optional[str]:
-    from image_resolver import fetch_page_media, is_generic_publisher_image_url
+    from image_resolver import is_generic_publisher_image_url
+    from hero_image import (
+        apply_hero_to_article,
+        resolve_and_apply_hero,
+        verify_image_url,
+    )
+
+    if article.license == "MetadataOnly":
+        return None
 
     current = (article.image_url or "").strip() or None
-    if current and not is_generic_publisher_image_url(current):
-        upgraded = _upgrade_image_url(current)
-        if upgraded != article.image_url:
-            article.image_url = upgraded
-            session.commit()
-        return article.image_url
-
     # Clear generic publisher defaults so we can replace with a real story photo.
     if current and is_generic_publisher_image_url(current):
         article.image_url = None
@@ -1189,24 +1619,48 @@ def resolve_article_image_url(
         if article.poster_url and is_generic_publisher_image_url(article.poster_url):
             article.poster_url = None
         session.commit()
+        current = None
 
-    if article.license == "MetadataOnly":
+    needs_scrape = not current
+    if needs_scrape:
+        resolved = resolve_and_apply_hero(client, article)
+        if resolved:
+            session.commit()
+            return article.image_url
         return None
 
-    media = fetch_page_media(client, article.original_url)
-    changed = False
-    if media.video_url and not article.video_url:
-        article.video_url = media.video_url
-        article.media_type = "video"
-        changed = True
-    if media.image_urls:
-        article.image_url = media.image_urls[0]
+    # Have a non-generic URL: upgrade, verify, optionally mirror — avoid full
+    # page scrape unless the stored URL is dead.
+    upgraded = _upgrade_image_url(current)
+    verified = verify_image_url(client, upgraded, referer=article.original_url)
+    if verified and verified.downloadable:
+        apply_hero_to_article(article, verified)
+        session.commit()
+        return article.image_url
+    if verified and not verified.downloadable:
+        # CDN blocked our server; keep URL for phone hotlink.
+        article.image_url = verified.url
         if not article.thumbnail_url:
-            article.thumbnail_url = media.image_urls[0]
+            article.thumbnail_url = verified.url
         if not article.poster_url:
-            article.poster_url = media.poster_url or media.image_urls[0]
-        changed = True
-    if changed:
+            article.poster_url = verified.url
+        session.commit()
+        return article.image_url
+
+    # Stored URL is dead — scrape page for replacements.
+    seeds = [upgraded]
+    for attr in ("thumbnail_url", "poster_url"):
+        value = getattr(article, attr, None)
+        if value:
+            seeds.append(str(value))
+    resolved = resolve_and_apply_hero(client, article, seed_urls=seeds)
+    if resolved:
+        session.commit()
+        return article.image_url
+
+    # Last resort: keep upgraded URL if it still looks non-generic.
+    if upgraded and not is_generic_publisher_image_url(upgraded):
+        article.image_url = upgraded
         session.commit()
         return article.image_url
     return None
@@ -1260,12 +1714,13 @@ def _entry_to_article(source: FeedSource, entry) -> Optional[ArticleRow]:
         summary = ""
 
     headline = title.strip()
+    declared_language = normalize_language_code(source.language)
     resolved_language = detect_content_language(
         f"{headline} {summary}",
-        source.language,
+        declared_language,
     )
     # English-configured feeds occasionally include ES/other locales (NASA, etc.).
-    if source.language == "en" and resolved_language != "en":
+    if declared_language == "en" and resolved_language != "en":
         return None
 
     article = ArticleRow(
@@ -1360,7 +1815,11 @@ def ingest_all_feeds(session: Session) -> int:
         configured_api_providers = [
             name
             for name in api_provider_names
-            if API_PROVIDERS.get(name) and _provider_key(session, API_PROVIDERS[name])
+            if API_PROVIDERS.get(name)
+            and (
+                not API_PROVIDERS[name].requires_key
+                or _provider_key(session, API_PROVIDERS[name])
+            )
         ]
         per_api_article_limit = max(
             20,
@@ -1392,21 +1851,27 @@ def ingest_all_feeds(session: Session) -> int:
                 duplicates_removed += 1
                 return
             if (
-                not article.image_url
+                (
+                    not article.image_url
+                    or is_generic_publisher_image_url(article.image_url)
+                )
                 and article.license == "LicensedSummary"
                 and og_fetches_remaining > 0
             ):
-                media = fetch_page_media(client, article.original_url)
+                from hero_image import resolve_and_apply_hero
+
+                if article.image_url and is_generic_publisher_image_url(article.image_url):
+                    article.image_url = None
+                resolve_and_apply_hero(client, article)
                 og_fetches_remaining -= 1
-                if media.video_url:
-                    article.video_url = media.video_url
-                    article.media_type = "video"
-                if media.image_urls:
-                    article.image_url = media.image_urls[0]
-                    if not article.thumbnail_url:
-                        article.thumbnail_url = media.image_urls[0]
-                    if not article.poster_url:
-                        article.poster_url = media.poster_url or media.image_urls[0]
+                # Video discovery still via page media when resolve only found photos.
+                if not article.video_url:
+                    media = fetch_page_media(client, article.original_url)
+                    if media.video_url:
+                        article.video_url = media.video_url
+                        article.media_type = "video"
+                        if media.poster_url and not article.poster_url:
+                            article.poster_url = media.poster_url
             if (
                 article.license == "LicensedSummary"
                 and summary_enrich_remaining > 0
@@ -1491,8 +1956,8 @@ def ingest_all_feeds(session: Session) -> int:
                 feeds_failed += 1
                 logger.warning("Unknown news provider configured: %s", provider_name)
                 continue
-            api_key = _provider_key(session, provider)
-            if not api_key:
+            api_key = _provider_key(session, provider) or ""
+            if provider.requires_key and not api_key:
                 feeds_failed += 1
                 logger.warning(
                     "News provider %s enabled but %s is missing",

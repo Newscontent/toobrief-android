@@ -45,7 +45,8 @@ def sync_sources_from_config(session: Session) -> None:
 
     for provider_name, provider in API_PROVIDERS.items():
         source_id = f"api:{provider_name}"
-        api_key = _env_api_key(provider.env_key)
+        api_key = _env_api_key(provider.env_key) if provider.env_key else ""
+        key_ready = True if not provider.requires_key else bool(api_key)
         row = session.get(SourceRow, source_id)
         if row is None:
             row = SourceRow(
@@ -53,16 +54,16 @@ def sync_sources_from_config(session: Session) -> None:
                 name=provider.label,
                 source_type="api",
                 provider_name=provider_name,
-                env_key=provider.env_key,
+                env_key=provider.env_key or None,
                 trust_score=0.7,
-                enabled=bool(api_key),
+                enabled=key_ready,
                 created_at_epoch_millis=now,
             )
             session.add(row)
         else:
             row.name = provider.label
-            row.env_key = provider.env_key
-            if not api_key:
+            row.env_key = provider.env_key or None
+            if provider.requires_key and not api_key:
                 row.enabled = False
         row.api_key = api_key or None
         row.updated_at_epoch_millis = now

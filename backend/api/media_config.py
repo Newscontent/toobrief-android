@@ -19,8 +19,18 @@ def public_api_configured() -> bool:
     return bool(PUBLIC_API_BASE_URL)
 
 
-def article_image_public_url(article_id: str, width: int = 720) -> str:
-    return f"{PUBLIC_API_BASE_URL}/v1/articles/{article_id}/image?w={width}"
+def article_image_public_url(
+    article_id: str, width: int = 720, fmt: str = "webp"
+) -> str:
+    format_name = (fmt or "webp").strip().lower() or "webp"
+    if format_name not in {"webp", "jpeg", "jpg", "png"}:
+        format_name = "webp"
+    if format_name == "jpg":
+        format_name = "jpeg"
+    base = f"{PUBLIC_API_BASE_URL}/v1/articles/{article_id}/image?w={width}"
+    if format_name != "webp":
+        return f"{base}&fmt={format_name}"
+    return base
 
 
 def article_video_public_url(article_id: str) -> str:

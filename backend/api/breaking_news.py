@@ -6,7 +6,13 @@ import os
 from sqlalchemy.orm import Session
 
 from models import ArticleClusterRow, ArticleRow, now_ms
-from notification_service import queue_notification, send_fcm_to_topic
+from notification_service import (
+    check_send_allowed,
+    queue_notification,
+    resolve_push_image_url,
+    send_fcm_to_topic,
+)
+from notification_templates import render_lane_push
 
 logger = logging.getLogger("trusted_news.breaking_news")
 
@@ -29,20 +35,49 @@ def maybe_notify_breaking_story(session: Session, article: ArticleRow) -> None:
     if (cluster.trending_score or 0.0) < 2.0:
         return
 
-    title = "Breaking: " + article.headline[:80]
-    body = article.summary[:120] if article.summary else article.headline[:120]
-    queue_notification(session, title=title, body=body, article_id=article.id)
+    allowed, reason = check_send_allowed(session)
+    if not allowed:
+        logger.info(
+            "Skipping breaking push for %s (%s)",
+            article.id,
+            reason,
+        )
+        return
+
+    rendered = render_lane_push(
+        "breaking",
+        headline=article.headline,
+        summary=article.summary or article.headline,
+        why_it_matters=getattr(article, "why_it_matters", None) or "",
+    )
+    title = rendered["title"]
+    body = rendered["body"]
+    image_url = resolve_push_image_url(session, article=article)
+    row = queue_notification(
+        session,
+        title=title,
+        body=body,
+        article_id=article.id,
+        image_url=image_url,
+        topic=rendered["topic"],
+        lane=rendered["lane"],
+        variant=rendered["variant"],
+    )
     fcm_data: dict[str, str] = {
         "articleId": article.id,
         "clusterId": article.cluster_id,
+        "notificationId": str(row.id),
+        "lane": rendered["lane"],
+        "variant": rendered["variant"],
     }
-    if article.image_url:
-        fcm_data["imageUrl"] = article.image_url
+    if image_url:
+        fcm_data["imageUrl"] = image_url
     sent = send_fcm_to_topic(
-        "breaking",
+        rendered["topic"],
         title,
         body,
         fcm_data,
     )
     if sent:
+        row.sent = True
         logger.info("Breaking notification sent for article %s", article.id)

@@ -40,7 +40,18 @@ server {
         alias /var/www/eyenewz-legal/contact.html;
     }
 
+    # Serve SEO files directly — never fall through to index.html
+    location = /robots.txt {
+        default_type text/plain;
+        try_files /robots.txt =404;
+    }
+
+    location = /sitemap.xml {
+        default_type application/xml;
+        try_files /sitemap.xml =404;
+    }
+
     location / {
-        try_files $uri $uri/ /index.html;
+        try_files $uri $uri/ =404;
     }
 }

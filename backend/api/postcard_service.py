@@ -253,3 +253,71 @@ def record_postcard_event(
         )
     )
     session.commit()
+
+
+WEEKLY_CADENCE = {
+    "packsPerWeek": 1,
+    "variantsPerPack": 3,
+    "channels": ["whatsapp", "telegram", "in_app_postcard"],
+    "utmMedium": "postcard",
+    "hint": (
+        "Ship one Mind Fuel postcard pack each week: 1 hero + 2 AI text variants. "
+        "Rotate Exam / AI / Civic themes. Track shareCount and utm_content installs."
+    ),
+}
+
+
+def generate_share_text_variants(
+    *,
+    title: str,
+    base_share_text: str = "",
+    count: int = 3,
+) -> list[dict[str, str]]:
+    """Template-based creative variants (AI-assisted ops without requiring Gemini)."""
+    clean_title = " ".join((title or "EyeNewz").split())[:80]
+    base = " ".join(
+        (
+            base_share_text
+            or "Mind Fuel for India — short news that actually teaches you something."
+        ).split()
+    )
+    templates = [
+        base,
+        f"{clean_title}\n\n{base}\n\nGet EyeNewz →",
+        f"Replace 20 min of doomscroll with 8 min of Mind Fuel.\n\n{clean_title}",
+        f"Exam / AI / civic briefs in 60 words.\n\n{clean_title}\n{base}",
+        f"Shared from EyeNewz — {clean_title}. Worth one forward.",
+    ]
+    seen: set[str] = set()
+    variants: list[dict[str, str]] = []
+    for idx, text in enumerate(templates):
+        if text in seen:
+            continue
+        seen.add(text)
+        variants.append({"id": f"v{idx + 1}", "shareText": text})
+        if len(variants) >= max(1, min(count, 5)):
+            break
+    return variants
+
+
+def weekly_cadence_status(session: Session) -> dict:
+    """Ops helper: whether an enabled postcard was touched this ISO week."""
+    now = now_ms()
+    import time as _time
+
+    gm = _time.gmtime(now / 1000)
+    weekday = gm.tm_wday % 7  # Mon=0
+    week_start = now - weekday * 86_400_000
+    week_start = week_start - (week_start % 86_400_000)
+    active = list_active_postcards(session)
+    updated_this_week = (
+        session.query(PostcardRow)
+        .filter(PostcardRow.updated_at_epoch_millis >= week_start)
+        .count()
+    )
+    return {
+        **WEEKLY_CADENCE,
+        "activeCount": len(active),
+        "updatedThisWeek": int(updated_this_week),
+        "needsNewPack": updated_this_week == 0,
+    }

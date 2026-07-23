@@ -14,6 +14,16 @@ import httpx
 BROWSER_USER_AGENT = (
     "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 )
+# Prefer a real browser UA when fetching image bytes (many CDNs block bots).
+IMAGE_FETCH_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+AMP_LINK_RE = re.compile(
+    r'<link[^>]+rel=["\'][^"\']*amphtml[^"\']*["\'][^>]+href=["\']([^"\']+)["\']'
+    r'|<link[^>]+href=["\']([^"\']+)["\'][^>]+rel=["\'][^"\']*amphtml[^"\']*["\']',
+    re.IGNORECASE,
+)
 OG_IMAGE_RE = re.compile(
     r'<meta[^>]+(?:property=["\']og:image(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']'
     r'|content=["\']([^"\']+)["\'][^>]+property=["\']og:image(?::secure_url)?["\'])',
@@ -119,6 +129,48 @@ def is_generic_publisher_image_url(url: str) -> bool:
     return False
 
 
+def score_image_url(
+    url: str,
+    *,
+    width: int = 0,
+    height: int = 0,
+) -> float:
+    """Higher = better story photo. Used to rank candidates before/after verify."""
+    if not url or is_generic_publisher_image_url(url):
+        return -100.0
+    lowered = url.lower()
+    score = 0.0
+
+    if width >= 1200:
+        score += 40.0
+    elif width >= 800:
+        score += 30.0
+    elif width >= 640:
+        score += 20.0
+    elif width >= 320:
+        score += 8.0
+
+    if width and height:
+        aspect = width / max(height, 1)
+        if 1.2 <= aspect <= 2.2:
+            score += 25.0
+        elif 0.9 <= aspect < 1.2:
+            score += 5.0  # near-square often logos
+        elif aspect > 2.8 or aspect < 0.5:
+            score -= 20.0
+
+    for token in ("/uploads/", "/photo/", "/media/", "/images/", "msid-", "/wp-content/"):
+        if token in lowered:
+            score += 8.0
+            break
+    for token in ("logo", "icon", "avatar", "default-og", "placeholder", "sprite"):
+        if token in lowered:
+            score -= 30.0
+    if any(lowered.endswith(ext) for ext in (".jpg", ".jpeg", ".webp", ".png")):
+        score += 5.0
+    return score
+
+
 @dataclass
 class PageMedia:
     image_urls: list[str] = field(default_factory=list)
@@ -153,6 +205,14 @@ def upgrade_image_url(url: str) -> str:
     upgraded = re.sub(r"/thumbs?/", "/", upgraded, flags=re.IGNORECASE)
     upgraded = re.sub(r"/thumbnail/", "/", upgraded, flags=re.IGNORECASE)
     upgraded = re.sub(r"/resize/\d+x\d+/", "/", upgraded, flags=re.IGNORECASE)
+
+    # BBC iChef often ships tiny /240/ thumbs in RSS — bump to a feed-usable width.
+    upgraded = re.sub(
+        r"(ichef\.bbci\.co\.uk/ace/standard)/240/",
+        r"\1/976/",
+        upgraded,
+        flags=re.IGNORECASE,
+    )
 
     # Publisher CDN URL repairs (RSS often omits /thumb/ which returns 404).
     timesnow = re.match(
@@ -199,11 +259,26 @@ def fetch_page_html(client: httpx.Client, page_url: str) -> Optional[str]:
         return None
 
 
-def fetch_page_media(client: httpx.Client, page_url: str) -> PageMedia:
-    html_text = fetch_page_html(client, page_url)
-    if not html_text:
-        return PageMedia()
+def _extract_amp_url(html_text: str, page_url: str) -> Optional[str]:
+    match = AMP_LINK_RE.search(html_text or "")
+    if match:
+        raw = next(group for group in match.groups() if group)
+        cleaned = html_module.unescape(raw.strip())
+        if cleaned.startswith("/"):
+            cleaned = urljoin(page_url, cleaned)
+        if cleaned.startswith("http://"):
+            cleaned = "https://" + cleaned[7:]
+        if cleaned.startswith("https://"):
+            return cleaned
+    # Only invent /amp when the page already references AMP.
+    lowered = (html_text or "").lower()
+    if "amphtml" in lowered or "amp-img" in lowered:
+        if page_url and not page_url.rstrip("/").endswith("/amp"):
+            return page_url.rstrip("/") + "/amp"
+    return None
 
+
+def _parse_media_from_html(html_text: str, page_url: str) -> PageMedia:
     image_urls: list[str] = []
     seen: set[str] = set()
 
@@ -211,7 +286,6 @@ def fetch_page_media(client: httpx.Client, page_url: str) -> PageMedia:
         normalized = normalize_image_url(url or "", page_url)
         if not normalized or normalized in seen:
             return
-        # Extra guard for body <img> paths that slip past normalize.
         lowered = normalized.lower()
         if any(hint in lowered for hint in SKIP_IMG_HINTS):
             return
@@ -245,11 +319,37 @@ def fetch_page_media(client: httpx.Client, page_url: str) -> PageMedia:
     if poster_url:
         image_urls.insert(0, poster_url)
 
+    # Rank by URL heuristic so callers get the best-looking candidate first.
+    image_urls.sort(key=lambda u: score_image_url(u), reverse=True)
+
     return PageMedia(
         image_urls=image_urls,
         video_url=video_url,
         poster_url=poster_url,
     )
+
+
+def fetch_page_media(client: httpx.Client, page_url: str) -> PageMedia:
+    html_text = fetch_page_html(client, page_url)
+    if not html_text:
+        return PageMedia()
+
+    media = _parse_media_from_html(html_text, page_url)
+    if media.image_urls:
+        return media
+
+    # No usable hero on the canonical page — try AMP (often has cleaner OG).
+    amp_url = _extract_amp_url(html_text, page_url)
+    if amp_url and amp_url.rstrip("/") != page_url.rstrip("/"):
+        amp_html = fetch_page_html(client, amp_url)
+        if amp_html:
+            amp_media = _parse_media_from_html(amp_html, amp_url)
+            if amp_media.image_urls:
+                return amp_media
+            if amp_media.video_url and not media.video_url:
+                media.video_url = amp_media.video_url
+                media.poster_url = amp_media.poster_url
+    return media
 
 
 def fetch_best_image(client: httpx.Client, page_url: str) -> Optional[str]:

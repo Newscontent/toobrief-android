@@ -37,6 +37,12 @@ AI_ENRICHMENT_ENABLED = os.getenv("AI_ENRICHMENT_ENABLED", "true").lower() in {
 OG_PUBLISH_BACKFILL_LIMIT = max(10, int(os.getenv("OG_PUBLISH_BACKFILL_LIMIT", "30")))
 
 
+def _normalize_raw_language(value: str | None) -> str:
+    from content_language import normalize_language_code
+
+    return normalize_language_code(value, "en")
+
+
 def save_raw_article(
     session: Session,
     article: ArticleRow,
@@ -101,6 +107,7 @@ def publish_raw_articles(
     http = client or httpx.Client(timeout=30.0, follow_redirects=True)
     published = 0
     pending_review = 0
+    skipped = 0
     og_backfill_remaining = OG_PUBLISH_BACKFILL_LIMIT
     try:
         raw_rows = (
@@ -111,7 +118,7 @@ def publish_raw_articles(
             .all()
         )
         if not raw_rows:
-            return {"published": 0, "pending_review": 0}
+            return {"published": 0, "pending_review": 0, "skipped": 0}
 
         cluster_headlines = _cluster_headlines(session)
         existing_headlines = [
@@ -127,180 +134,240 @@ def publish_raw_articles(
         trend_map = trending_by_cluster(session)
 
         for raw in raw_rows:
-            if is_duplicate_headline(raw.headline, compare_headlines):
-                raw.processed = True
-                continue
-
-            words = len((raw.summary or raw.headline).split())
-            reading_minutes = max(1, min(10, round(words / 200) or 1))
-            payload = {}
             try:
-                payload = json.loads(raw.payload_json or "{}")
-            except json.JSONDecodeError:
-                payload = {}
-            article = ArticleRow(
-                id=raw.id,
-                headline=raw.headline,
-                summary=raw.summary,
-                original_url=raw.original_url,
-                publisher_id=raw.publisher_id,
-                publisher_name=raw.publisher_name,
-                publisher_home_url=raw.publisher_home_url,
-                published_at_epoch_millis=raw.published_at_epoch_millis,
-                category=raw.category,
-                reading_time_minutes=reading_minutes,
-                image_url=raw.image_url,
-                license=raw.license,
-                language=raw.language,
-                region=raw.region,
-                source_id=raw.source_id,
-                canonical_url=raw.canonical_url,
-                media_type=str(payload.get("media_type") or "image"),
-                video_url=payload.get("video_url"),
-                video_mime_type=payload.get("video_mime_type"),
-                poster_url=payload.get("poster_url"),
-            )
-
-            assign_cluster(session, article)
-            if is_cluster_duplicate(session, article):
-                raw.processed = True
-                continue
-
-            if (
-                not article.image_url
-                and article.license == "LicensedSummary"
-                and og_backfill_remaining > 0
-            ):
-                from ingest import resolve_article_image_url
-
-                og_backfill_remaining -= 1
-                resolve_article_image_url(session, http, article)
-
-            quality = evaluate_article(article)
-
-            if article.license == "MetadataOnly":
-                summary, why, _tags, confidence = enrich_article_metadata(http, article)
-                if summary:
-                    article.summary = summary
-                if why:
-                    article.why_it_matters = why
-                quality = evaluate_article(article)
-                article.ai_confidence = confidence or quality.ai_confidence
-            elif article.license == "LicensedSummary" and AI_ENRICHMENT_ENABLED:
-                confidence = enrich_licensed_article(http, article)
-                article.ai_confidence = confidence or quality.ai_confidence
-                quality = evaluate_article(article)
-            elif article.license == "LicensedSummary":
-                confidence = enrich_article_tags_only(http, article)
-                article.ai_confidence = confidence or quality.ai_confidence
-            else:
-                article.ai_confidence = quality.ai_confidence
-
-            trust = trust_map.get(article.source_id or "", 0.7)
-            trend = trend_map.get(article.cluster_id or "", 0.0)
-            cluster_count = cluster_source_count_normalized(
-                session, article.cluster_id or ""
-            )
-            article.importance_score = compute_importance_score(
-                article,
-                source_trust=trust,
-                quality_score=quality.score,
-                cluster_source_count=cluster_count,
-            )
-            article.rank_score = compute_rank_score(
-                article,
-                source_trust=trust,
-                trending=trend,
-                quality_score=quality.score,
-                cluster_source_count=cluster_count,
-                store_components=True,
-            )
-            article.publish_status = (
-                "published" if quality.auto_publish else "pending_review"
-            )
-
-            existing = session.get(ArticleRow, article.id)
-            if existing is None:
-                session.add(article)
-                if article.publish_status == "published":
-                    published += 1
-                else:
-                    pending_review += 1
-            else:
-                for field in (
-                    "headline",
-                    "summary",
-                    "published_at_epoch_millis",
-                    "image_url",
-                    "thumbnail_url",
-                    "category",
-                    "cluster_id",
-                    "publish_status",
-                    "rank_score",
-                    "importance_score",
-                    "rank_components",
-                    "ai_confidence",
-                    "why_it_matters",
-                    "takeaways",
-                    "quiz_prompt",
-                    "quiz_options",
-                    "quiz_answer_index",
-                    "location",
-                    "tags",
-                    "canonical_url",
-                    "source_id",
-                    "media_type",
-                    "video_url",
-                    "video_mime_type",
-                    "poster_url",
-                ):
-                    setattr(existing, field, getattr(article, field))
-
-            if article.publish_status == "pending_review":
-                session.add(
-                    AdminActionRow(
-                        article_id=article.id,
-                        action="queued_review",
-                        actor="quality_service",
-                        note=",".join(quality.reasons),
-                        recorded_at_epoch_millis=now_ms(),
+                with session.begin_nested():
+                    result = _publish_one_raw(
+                        session,
+                        http,
+                        raw,
+                        compare_headlines=compare_headlines,
+                        trust_map=trust_map,
+                        trend_map=trend_map,
+                        og_backfill_remaining=og_backfill_remaining,
                     )
+                if result["status"] == "published":
+                    published += 1
+                elif result["status"] == "pending_review":
+                    pending_review += 1
+                else:
+                    skipped += 1
+                og_backfill_remaining = result["og_backfill_remaining"]
+                if result.get("headline"):
+                    compare_headlines.append(result["headline"])
+            except Exception as exc:
+                skipped += 1
+                logger.warning(
+                    "Skipping raw article %s (%s): %s",
+                    raw.id,
+                    (raw.publisher_name or "")[:40],
+                    exc,
                 )
-            elif article.publish_status == "published" and existing is None:
-                importance = (article.importance_score or 0.0) * 100
-                if importance >= 90:
-                    maybe_notify_breaking_story(session, article)
-
-            compare_headlines.append(raw.headline)
-            raw.processed = True
-            try:
-                session.execute(
-                    text(
-                        """
-                        UPDATE articles SET search_vector = to_tsvector(
-                          'english',
-                          coalesce(headline, '') || ' ' ||
-                          coalesce(summary, '') || ' ' ||
-                          coalesce(publisher_name, '')
-                        ) WHERE id = :article_id
-                        """
-                    ),
-                    {"article_id": article.id},
-                )
-            except Exception:
-                pass
+                try:
+                    with session.begin_nested():
+                        raw.processed = True
+                except Exception:
+                    session.expire(raw)
 
         session.commit()
         _prune_old_raw(session)
         logger.info(
-            "Published %s articles, %s pending review from raw pipeline",
+            "Published %s articles, %s pending review, %s skipped from raw pipeline",
             published,
             pending_review,
+            skipped,
         )
     finally:
         if own_client:
             http.close()
-    return {"published": published, "pending_review": pending_review}
+    return {
+        "published": published,
+        "pending_review": pending_review,
+        "skipped": skipped,
+    }
+
+
+def _publish_one_raw(
+    session: Session,
+    http: httpx.Client,
+    raw: RawArticleRow,
+    *,
+    compare_headlines: list[str],
+    trust_map: dict,
+    trend_map: dict,
+    og_backfill_remaining: int,
+) -> dict:
+    if is_duplicate_headline(raw.headline, compare_headlines):
+        raw.processed = True
+        return {
+            "status": "duplicate",
+            "og_backfill_remaining": og_backfill_remaining,
+            "headline": None,
+        }
+
+    words = len((raw.summary or raw.headline).split())
+    reading_minutes = max(1, min(10, round(words / 200) or 1))
+    payload = {}
+    try:
+        payload = json.loads(raw.payload_json or "{}")
+    except json.JSONDecodeError:
+        payload = {}
+    article = ArticleRow(
+        id=raw.id,
+        headline=raw.headline,
+        summary=raw.summary,
+        original_url=raw.original_url,
+        publisher_id=raw.publisher_id,
+        publisher_name=raw.publisher_name,
+        publisher_home_url=raw.publisher_home_url,
+        published_at_epoch_millis=raw.published_at_epoch_millis,
+        category=raw.category,
+        reading_time_minutes=reading_minutes,
+        image_url=raw.image_url,
+        license=raw.license,
+        language=_normalize_raw_language(raw.language),
+        region=raw.region,
+        source_id=raw.source_id,
+        canonical_url=raw.canonical_url,
+        media_type=str(payload.get("media_type") or "image"),
+        video_url=payload.get("video_url"),
+        video_mime_type=payload.get("video_mime_type"),
+        poster_url=payload.get("poster_url"),
+    )
+
+    assign_cluster(session, article)
+    if is_cluster_duplicate(session, article):
+        raw.processed = True
+        return {
+            "status": "duplicate",
+            "og_backfill_remaining": og_backfill_remaining,
+            "headline": raw.headline,
+        }
+
+    from image_resolver import is_generic_publisher_image_url
+
+    needs_image = not article.image_url or is_generic_publisher_image_url(
+        article.image_url
+    )
+    if needs_image and og_backfill_remaining > 0:
+        from ingest import resolve_article_image_url
+
+        og_backfill_remaining -= 1
+        resolve_article_image_url(session, http, article)
+
+    quality = evaluate_article(article)
+
+    if article.license == "MetadataOnly":
+        summary, why, _tags, confidence = enrich_article_metadata(http, article)
+        if summary:
+            article.summary = summary
+        if why:
+            article.why_it_matters = why
+        quality = evaluate_article(article)
+        article.ai_confidence = confidence or quality.ai_confidence
+    elif article.license == "LicensedSummary" and AI_ENRICHMENT_ENABLED:
+        confidence = enrich_licensed_article(http, article)
+        article.ai_confidence = confidence or quality.ai_confidence
+        quality = evaluate_article(article)
+    elif article.license == "LicensedSummary":
+        confidence = enrich_article_tags_only(http, article)
+        article.ai_confidence = confidence or quality.ai_confidence
+    else:
+        article.ai_confidence = quality.ai_confidence
+
+    trust = trust_map.get(article.source_id or "", 0.7)
+    trend = trend_map.get(article.cluster_id or "", 0.0)
+    cluster_count = cluster_source_count_normalized(session, article.cluster_id or "")
+    article.importance_score = compute_importance_score(
+        article,
+        source_trust=trust,
+        quality_score=quality.score,
+        cluster_source_count=cluster_count,
+    )
+    article.rank_score = compute_rank_score(
+        article,
+        source_trust=trust,
+        trending=trend,
+        quality_score=quality.score,
+        cluster_source_count=cluster_count,
+        store_components=True,
+    )
+    article.publish_status = "published" if quality.auto_publish else "pending_review"
+
+    existing = session.get(ArticleRow, article.id)
+    if existing is None:
+        session.add(article)
+        status = article.publish_status
+    else:
+        for field in (
+            "headline",
+            "summary",
+            "published_at_epoch_millis",
+            "image_url",
+            "thumbnail_url",
+            "hosted_image_url",
+            "category",
+            "cluster_id",
+            "publish_status",
+            "rank_score",
+            "importance_score",
+            "rank_components",
+            "ai_confidence",
+            "why_it_matters",
+            "takeaways",
+            "quiz_prompt",
+            "quiz_options",
+            "quiz_answer_index",
+            "location",
+            "tags",
+            "canonical_url",
+            "source_id",
+            "media_type",
+            "video_url",
+            "video_mime_type",
+            "poster_url",
+            "image_aspect_ratio",
+        ):
+            setattr(existing, field, getattr(article, field))
+        status = "updated"
+
+    if article.publish_status == "pending_review" and existing is None:
+        session.add(
+            AdminActionRow(
+                article_id=article.id,
+                action="queued_review",
+                actor="quality_service",
+                note=",".join(quality.reasons),
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+    elif article.publish_status == "published" and existing is None:
+        importance = (article.importance_score or 0.0) * 100
+        if importance >= 90:
+            maybe_notify_breaking_story(session, article)
+
+    raw.processed = True
+    try:
+        session.execute(
+            text(
+                """
+                UPDATE articles SET search_vector = to_tsvector(
+                  'english',
+                  coalesce(headline, '') || ' ' ||
+                  coalesce(summary, '') || ' ' ||
+                  coalesce(publisher_name, '')
+                ) WHERE id = :article_id
+                """
+            ),
+            {"article_id": article.id},
+        )
+    except Exception:
+        pass
+
+    return {
+        "status": status if status in {"published", "pending_review"} else status,
+        "og_backfill_remaining": og_backfill_remaining,
+        "headline": raw.headline,
+    }
 
 
 def auto_approve_stale_pending(
@@ -325,8 +392,14 @@ def auto_approve_stale_pending(
     approved = 0
     for row in rows:
         quality = evaluate_article(row)
+        # Still require a real hero image before promoting to the public feed.
+        from image_resolver import is_generic_publisher_image_url
+
+        image = (row.image_url or "").strip()
+        has_hero = bool(image) and not is_generic_publisher_image_url(image)
         if (
             quality.score >= min_score
+            and has_hero
             and row.headline
             and row.original_url.startswith("http")
         ):

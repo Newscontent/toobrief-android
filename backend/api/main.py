@@ -18,20 +18,24 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from admin_routes import router as admin_router
 
-from image_resolver import fetch_page_media
-from ingest import OG_USER_AGENT, ingest_all_feeds, resolve_article_image_url
+from ingest import OG_USER_AGENT, ingest_all_feeds
 from video_processor import (
     local_video_path,
     video_eligible_for_feed,
 )
-from category_images import category_placeholder_url, publisher_favicon_url
+from image_cache import get_cached_image, invalidate_article_image, set_cached_image
 from analytics_service import (
+    recently_seen_article_ids,
     source_trust_scores,
     topic_affinity_by_device,
     trending_by_cluster,
     user_interest_by_device,
 )
-from feed_diversity import apply_cluster_dedup, apply_topic_diversity
+from feed_diversity import (
+    apply_cluster_dedup,
+    apply_topic_diversity,
+    demote_seen_articles,
+)
 from ingest_status import load_ingest_status
 from models import (
     ArticleRow,
@@ -229,7 +233,7 @@ class UserStateSyncResponse(BaseModel):
 
 
 class EventRequest(BaseModel):
-    articleId: str
+    articleId: str = ""
     deviceId: str = "anonymous"
     metadata: dict = {}
 
@@ -251,26 +255,44 @@ class DeviceRegisterRequest(BaseModel):
     platform: str = "android"
 
 
+class PushOpenRequest(BaseModel):
+    deviceId: str = "anonymous"
+    articleId: str = ""
+    notificationId: Optional[int] = None
+    metadata: dict = {}
+
+
 ADMIN_STATIC_DIR = Path(__file__).parent / "static" / "admin"
 
 
 def _row_to_dto(row: ArticleRow) -> ArticleDto:
+    from feed_quality import has_real_hero_image
     from media_config import article_image_public_url, public_api_configured
 
     raw_image = row.image_url
     raw_thumb = getattr(row, "thumbnail_url", None) or raw_image
     raw_poster = getattr(row, "poster_url", None) or raw_image
-    # Prefer same proxied URLs admin uses so app heroes survive hotlink blocks
-    # and articles without stored image_url can still resolve via OG scrape.
-    if public_api_configured():
+    hosted = getattr(row, "hosted_image_url", None)
+    has_hero = has_real_hero_image(row)
+    # Prefer durable hosted mirror when present (survives CDN IP blocks).
+    # Keep publisher URLs as phone hotlink fallbacks alongside the proxy.
+    if has_hero and hosted:
+        image_url = hosted
+        thumbnail_url = hosted
+        poster_url = hosted
+    elif has_hero and public_api_configured():
         proxy = article_image_public_url(row.id, width=720)
         image_url = proxy
-        thumbnail_url = proxy
-        poster_url = proxy
-    else:
+        thumbnail_url = raw_thumb or raw_image
+        poster_url = raw_poster or raw_image
+    elif has_hero:
         image_url = raw_image
         thumbnail_url = raw_thumb
         poster_url = raw_poster
+    else:
+        image_url = None
+        thumbnail_url = None
+        poster_url = None
 
     return ArticleDto(
         id=row.id,
@@ -411,6 +433,11 @@ def require_api_key(request: Request) -> None:
     _verify_api_key(request)
 
 
+def _english_language_values() -> tuple[str, ...]:
+    # Historical rows may store "english" from news APIs; treat as English.
+    return ("en", "english", "eng")
+
+
 def _apply_language_scope(query, language: str):
     """Prefer the requested language but always allow English content.
 
@@ -420,16 +447,20 @@ def _apply_language_scope(query, language: str):
     if not language:
         return query
     if language == "en":
-        return query.filter(ArticleRow.language == "en")
-    return query.filter(ArticleRow.language.in_([language, "en"]))
+        return query.filter(ArticleRow.language.in_(_english_language_values()))
+    return query.filter(
+        ArticleRow.language.in_([language, *_english_language_values()])
+    )
 
 
 def _rows_match_language(rows: list, language: str) -> list:
     if not language:
         return rows
+    english = set(_english_language_values())
     if language == "en":
-        return [row for row in rows if (row.language or "en") == "en"]
-    return [row for row in rows if (row.language or "en") in {language, "en"}]
+        return [row for row in rows if (row.language or "en") in english]
+    allowed = {language, *english}
+    return [row for row in rows if (row.language or "en") in allowed]
 
 
 if ADMIN_STATIC_DIR.is_dir():
@@ -639,12 +670,29 @@ def _build_feed_response(
     blocked_kw = {value for value in blocked_keywords.split(",") if value}
 
     with SessionLocal() as session:
-        cutoff_ms = int((time.time() - 30 * 24 * 60 * 60) * 1000)
+        from feed_quality import (
+            FEED_REQUIRE_HERO_IMAGE,
+            apply_feed_quality_filters,
+            feed_cutoff_ms,
+        )
+
+        cutoff_ms = feed_cutoff_ms()
         query = (
             session.query(ArticleRow)
             .filter(ArticleRow.published_at_epoch_millis >= cutoff_ms)
             .filter(ArticleRow.publish_status == "published")
         )
+        if FEED_REQUIRE_HERO_IMAGE:
+            # SQL prefilter: must have image_url or durable hosted mirror.
+            query = query.filter(
+                or_(
+                    (ArticleRow.image_url.isnot(None) & (ArticleRow.image_url != "")),
+                    (
+                        ArticleRow.hosted_image_url.isnot(None)
+                        & (ArticleRow.hosted_image_url != "")
+                    ),
+                )
+            )
         query = _apply_language_scope(query, language)
         # "global" means worldwide / no region filter — otherwise India (and other)
         # published articles are hidden when the app default region is Global.
@@ -662,14 +710,17 @@ def _build_feed_response(
                 query = query.filter(ArticleRow.category == cats[0])
             elif len(cats) > 1:
                 query = query.filter(ArticleRow.category.in_(cats))
+        # Prefer freshest first in the DB window; ranking re-scores in memory.
         rows = (
             query.order_by(
-                desc(ArticleRow.rank_score), desc(ArticleRow.published_at_epoch_millis)
+                desc(ArticleRow.published_at_epoch_millis),
+                desc(ArticleRow.rank_score),
             )
             .limit(FEED_DB_TOP_K)
             .all()
         )
         rows = _apply_filters(rows, hidden, blocked_publishers, blocked_kw)
+        rows = apply_feed_quality_filters(rows)
         if content_type == "image":
             rows = [row for row in rows if (row.media_type or "image") != "video"]
         elif content_type == "video":
@@ -694,6 +745,10 @@ def _build_feed_response(
             max_per_publisher=FEED_MAX_ARTICLES_PER_PUBLISHER,
         )
         mixed_rows = apply_topic_diversity(mixed_rows, limit=len(mixed_rows))
+        # Push recently viewed/learned stories to the end so open always feels fresh.
+        if personalized:
+            seen_ids = recently_seen_article_ids(session, device_id)
+            mixed_rows = demote_seen_articles(mixed_rows, seen_ids)
         page, next_cursor = _paginate_rows(mixed_rows, cursor, page_size)
 
         response = FeedResponse(
@@ -897,6 +952,11 @@ def _search_articles(
         if region:
             rows = [row for row in rows if row.region in {region, "global"}]
         rows = _apply_filters(rows, hidden, blocked_publishers, set())
+        from feed_quality import apply_feed_quality_filters, feed_cutoff_ms
+
+        cutoff = feed_cutoff_ms()
+        rows = [row for row in rows if row.published_at_epoch_millis >= cutoff]
+        rows = apply_feed_quality_filters(rows)
         trending = trending_by_cluster(session)
         trust_scores = source_trust_scores(session)
         rows = sort_articles_for_feed(
@@ -945,8 +1005,15 @@ def get_article(article_id: str, _: None = Depends(require_api_key)):
         return _row_to_dto(row)
 
 
-def _maybe_resize_image(raw: bytes, content_type: str, width: int) -> tuple[bytes, str]:
-    """Downscale large heroes to [width] and prefer WebP when Pillow is available."""
+def _maybe_resize_image(
+    raw: bytes, content_type: str, width: int, fmt: str = "webp"
+) -> tuple[bytes, str]:
+    """Downscale large heroes; default WebP, JPEG/PNG when requested (FCM push)."""
+    want = (fmt or "webp").strip().lower()
+    if want == "jpg":
+        want = "jpeg"
+    if want not in {"webp", "jpeg", "png"}:
+        want = "webp"
     try:
         from io import BytesIO
 
@@ -961,94 +1028,232 @@ def _maybe_resize_image(raw: bytes, content_type: str, width: int) -> tuple[byte
         if image.mode not in ("RGB", "L"):
             image = image.convert("RGB")
         out = BytesIO()
+        if want == "jpeg":
+            image.save(out, format="JPEG", quality=85, optimize=True)
+            return out.getvalue(), "image/jpeg"
+        if want == "png":
+            image.save(out, format="PNG", optimize=True)
+            return out.getvalue(), "image/png"
         image.save(out, format="WEBP", quality=82, method=4)
         return out.getvalue(), "image/webp"
     except Exception:
         return raw, content_type
 
 
+def _sniff_image_content_type(
+    *,
+    url: str,
+    body: bytes,
+    header_content_type: str,
+) -> Optional[str]:
+    """Accept real images even when CDNs lie with application/octet-stream."""
+    ctype = (header_content_type or "").split(";", 1)[0].strip().lower()
+    if ctype.startswith("image/") and "icon" not in ctype:
+        return ctype
+    if not body:
+        return None
+    if body[:4] == b"RIFF" and b"WEBP" in body[4:16]:
+        return "image/webp"
+    if body[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if body[:2] == b"\xff\xd8":
+        return "image/jpeg"
+    if body[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    path = (url or "").split("?", 1)[0].lower()
+    if path.endswith(".webp"):
+        return "image/webp"
+    if path.endswith(".png"):
+        return "image/png"
+    if path.endswith((".jpg", ".jpeg")):
+        return "image/jpeg"
+    if path.endswith(".gif"):
+        return "image/gif"
+    return None
+
+
+_IMAGE_PROXY_TIMEOUT = httpx.Timeout(connect=5.0, read=8.0, write=5.0, pool=5.0)
+_IMAGE_CACHE_CONTROL = "public, max-age=86400"
+
+
+def _article_image_response(body: bytes, media_type: str | None = None) -> Response:
+    if media_type is None:
+        if body[:4] == b"RIFF":
+            media_type = "image/webp"
+        elif body[:8] == b"\x89PNG\r\n\x1a\n":
+            media_type = "image/png"
+        elif body[:2] == b"\xff\xd8":
+            media_type = "image/jpeg"
+        else:
+            media_type = "image/webp"
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={"Cache-Control": _IMAGE_CACHE_CONTROL},
+    )
+
+
 @app.get("/v1/articles/{article_id}/image")
 def article_image(
     article_id: str,
     w: int = Query(default=720, ge=240, le=1440),
+    fmt: str = Query(default="webp", pattern="^(webp|jpeg|jpg|png)$"),
 ):
     # Public so <img src> works in admin dashboard and clients without custom headers.
+    # Hot path: Redis → hosted R2 → stored publisher URLs → budgeted rescue scrape.
+    # fmt=jpeg is required for FCM notification.image (WebP often fails in tray).
     from image_resolver import is_generic_publisher_image_url
+    from hero_image import HERO_RESCUE_ENABLED, mirror_hero_bytes, resolve_and_apply_hero
+
+    format_name = (fmt or "webp").strip().lower()
+    if format_name == "jpg":
+        format_name = "jpeg"
+    if format_name not in {"webp", "jpeg", "png"}:
+        format_name = "webp"
+
+    cached = get_cached_image(article_id, w, format_name)
+    if cached:
+        media = (
+            "image/jpeg"
+            if format_name == "jpeg"
+            else "image/png"
+            if format_name == "png"
+            else "image/webp"
+        )
+        return _article_image_response(cached, media)
 
     with SessionLocal() as session:
         row = session.get(ArticleRow, article_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Article not found")
 
-        with httpx.Client(timeout=20.0, follow_redirects=True) as client:
-            image_candidates: list[str] = []
+        original_url = row.original_url or ""
+        image_candidates: list[str] = []
 
-            def add_candidate(url: Optional[str], *, front: bool = False) -> None:
-                if not url or is_generic_publisher_image_url(url):
-                    return
-                if url in image_candidates:
-                    return
-                if front:
-                    image_candidates.insert(0, url)
-                else:
-                    image_candidates.append(url)
+        def add_candidate(url: Optional[str]) -> None:
+            if not url or is_generic_publisher_image_url(url):
+                return
+            if url in image_candidates:
+                return
+            image_candidates.append(url)
 
-            add_candidate(row.image_url)
-            add_candidate(getattr(row, "poster_url", None))
-            add_candidate(getattr(row, "thumbnail_url", None))
+        add_candidate(getattr(row, "hosted_image_url", None))
+        add_candidate(row.image_url)
+        add_candidate(getattr(row, "poster_url", None))
+        add_candidate(getattr(row, "thumbnail_url", None))
+        # Also try upgraded CDN variants (e.g. BBC /240/ → /976/).
+        from image_resolver import upgrade_image_url
 
-            resolved = resolve_article_image_url(session, client, row)
-            add_candidate(resolved, front=True)
+        for url in list(image_candidates):
+            add_candidate(upgrade_image_url(url))
 
-            if not image_candidates or (
-                row.image_url and is_generic_publisher_image_url(row.image_url)
-            ):
-                page_media = fetch_page_media(client, row.original_url)
-                for url in page_media.image_urls:
-                    add_candidate(url)
+    # Browser UA — bot UAs are blocked by many news CDNs from this host IP.
+    _IMAGE_FETCH_UA = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    )
 
-            if not image_candidates:
-                fallback = publisher_favicon_url(row.publisher_home_url)
-                if fallback:
-                    image_candidates.append(fallback)
-            if not image_candidates:
-                image_candidates.append(category_placeholder_url(row.category, width=w))
-
-            for image_url in image_candidates:
-                try:
-                    image_response = client.get(
-                        image_url,
-                        headers={
-                            "User-Agent": OG_USER_AGENT,
-                            "Accept": "image/*,*/*;q=0.8",
-                            "Referer": row.original_url,
-                        },
-                        timeout=15.0,
-                    )
-                    image_response.raise_for_status()
-                    content_type = image_response.headers.get(
-                        "content-type", "image/jpeg"
-                    )
-                    if not content_type.startswith("image/"):
+    def _try_fetch_candidates(candidates: list[str]) -> Optional[Response]:
+        if not candidates:
+            return None
+        with httpx.Client(timeout=_IMAGE_PROXY_TIMEOUT, follow_redirects=True) as client:
+            for image_url in candidates:
+                header_variants = [
+                    {
+                        "User-Agent": _IMAGE_FETCH_UA,
+                        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                        "Referer": original_url or image_url,
+                    },
+                    {
+                        "User-Agent": OG_USER_AGENT,
+                        "Accept": "image/*,*/*;q=0.8",
+                        "Referer": original_url or image_url,
+                    },
+                ]
+                for headers in header_variants:
+                    try:
+                        image_response = client.get(image_url, headers=headers)
+                        image_response.raise_for_status()
+                        header_ctype = image_response.headers.get(
+                            "content-type", "image/jpeg"
+                        )
+                        content_type = _sniff_image_content_type(
+                            url=image_url,
+                            body=image_response.content,
+                            header_content_type=header_ctype,
+                        )
+                        if not content_type:
+                            continue
+                        if image_url.lower().endswith((".ico", ".svg")):
+                            continue
+                        body, media_type = _maybe_resize_image(
+                            image_response.content, content_type, w, format_name
+                        )
+                        if len(body) < 8000:
+                            continue
+                        # Mirror durable copy when we successfully fetched publisher bytes.
+                        if "/heroes/" not in image_url:
+                            try:
+                                with SessionLocal() as session:
+                                    row = session.get(ArticleRow, article_id)
+                                    if row is not None and not getattr(
+                                        row, "hosted_image_url", None
+                                    ):
+                                        hosted = mirror_hero_bytes(
+                                            article_id,
+                                            image_response.content,
+                                            content_type,
+                                        )
+                                        if hosted:
+                                            row.hosted_image_url = hosted
+                                            session.commit()
+                            except Exception:
+                                pass
+                        set_cached_image(article_id, w, body, format_name)
+                        return _article_image_response(body, media_type)
+                    except Exception:
                         continue
-                    body, media_type = _maybe_resize_image(
-                        image_response.content, content_type, w
-                    )
-                    ctype = (content_type or "").lower()
-                    if "icon" in ctype or image_url.lower().endswith((".ico", ".svg")):
-                        continue
-                    # Tiny bitmaps are usually logos / 1x1 trackers — keep looking.
-                    if len(body) < 8000 and "placeholder" not in image_url.lower():
-                        continue
-                    return Response(
-                        content=body,
-                        media_type=media_type,
-                        headers={"Cache-Control": "public, max-age=3600"},
-                    )
-                except Exception:
-                    continue
+        return None
 
-            return RedirectResponse(url=image_candidates[-1], status_code=302)
+    hit = _try_fetch_candidates(image_candidates)
+    if hit is not None:
+        return hit
+
+    # Rescue: budgeted live re-scrape when all stored URLs fail.
+    if HERO_RESCUE_ENABLED:
+        try:
+            with SessionLocal() as session:
+                row = session.get(ArticleRow, article_id)
+                if row is not None and row.license != "MetadataOnly":
+                    with httpx.Client(
+                        timeout=httpx.Timeout(connect=5.0, read=12.0, write=5.0, pool=5.0),
+                        follow_redirects=True,
+                    ) as client:
+                        before = row.image_url
+                        resolved = resolve_and_apply_hero(client, row)
+                        if resolved:
+                            session.commit()
+                            rescue_candidates: list[str] = []
+                            for url in (
+                                getattr(row, "hosted_image_url", None),
+                                row.image_url,
+                                row.thumbnail_url,
+                                row.poster_url,
+                            ):
+                                if url and url not in rescue_candidates:
+                                    rescue_candidates.append(url)
+                            # If we already mirrored during resolve, serve that next.
+                            hit = _try_fetch_candidates(rescue_candidates)
+                            if hit is not None:
+                                return hit
+                        elif before:
+                            session.rollback()
+        except Exception:
+            pass
+
+    # Never serve solid category placeholders as "hero images" — app must hide
+    # imageless cards instead of showing purple "World News" blocks.
+    raise HTTPException(status_code=404, detail="Image not available")
 
 
 @app.get("/v1/articles/{article_id}/video")
@@ -1104,11 +1309,12 @@ def sync_user_state(request: UserStateSyncRequest, _: None = Depends(require_api
 def _record_event(event_type: str, payload: EventRequest) -> EventResponse:
     import json
 
+    article_id = (payload.articleId or "").strip() or "unknown"
     with SessionLocal() as session:
         session.add(
             UserEventRow(
                 device_id=payload.deviceId,
-                article_id=payload.articleId,
+                article_id=article_id,
                 event_type=event_type,
                 metadata_json=json.dumps(payload.metadata),
                 recorded_at_epoch_millis=now_ms(),
@@ -1160,6 +1366,63 @@ def record_postcard_event_route(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     return EventResponse(accepted=True, serverTimeEpochMillis=now_ms())
+
+
+@app.post("/api/v1/events/push_open", response_model=EventResponse)
+def record_push_open(payload: PushOpenRequest, _: None = Depends(require_api_key)):
+    import json
+
+    from notification_service import record_notification_open
+
+    with SessionLocal() as session:
+        if payload.notificationId:
+            record_notification_open(session, payload.notificationId)
+        meta = dict(payload.metadata or {})
+        if payload.notificationId:
+            meta["notificationId"] = str(payload.notificationId)
+        session.add(
+            UserEventRow(
+                device_id=payload.deviceId or "anonymous",
+                article_id=payload.articleId or "push",
+                event_type="push_open",
+                metadata_json=json.dumps(meta),
+                recorded_at_epoch_millis=now_ms(),
+            )
+        )
+        session.commit()
+    return EventResponse(accepted=True, serverTimeEpochMillis=now_ms())
+
+
+@app.post("/api/v1/events/learned", response_model=EventResponse)
+def record_learned(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("learned", payload)
+
+
+@app.post("/api/v1/events/ad_impression", response_model=EventResponse)
+def record_ad_impression(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("ad_impression", payload)
+
+
+@app.post("/api/v1/events/ad_click", response_model=EventResponse)
+def record_ad_click(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("ad_click", payload)
+
+
+@app.get("/api/v1/ads/status")
+@app.get("/v1/ads/status")
+def ads_status(_: None = Depends(require_api_key)):
+    from ads_gate import ads_enabled
+
+    with SessionLocal() as session:
+        status = ads_enabled(session)
+    return {
+        "enabled": status["enabled"],
+        "d7Retention": status["d7Retention"],
+        "d1Retention": status["d1Retention"],
+        "threshold": status["threshold"],
+        "meetsThreshold": status["meetsThreshold"],
+        "forceEnabled": status["forceEnabled"],
+    }
 
 
 @app.get("/v1/postcards/active")

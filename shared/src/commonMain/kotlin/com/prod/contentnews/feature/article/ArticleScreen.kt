@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
-import com.prod.contentnews.ui.components.ArticleTrustPanel
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.rememberHeroImageRequest
@@ -83,7 +82,11 @@ fun ArticleRoute(
             )
         }
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            ArticleTrustPanel(article = currentArticle)
+            Text(
+                text = "Source: ${currentArticle.publisher.name}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = currentArticle.headline,

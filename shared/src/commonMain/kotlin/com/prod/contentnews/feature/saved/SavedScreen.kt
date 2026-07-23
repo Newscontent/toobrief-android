@@ -1,5 +1,6 @@
 package com.prod.contentnews.feature.saved
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
-import com.prod.contentnews.feature.feed.CategoryHeroPlaceholder
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
@@ -119,9 +119,10 @@ private fun SavedArticleRow(
                         contentScale = ContentScale.Crop,
                     )
                 } else {
-                    CategoryHeroPlaceholder(
-                        category = article.category,
-                        modifier = Modifier.fillMaxSize(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                     )
                 }
             }

@@ -21,6 +21,7 @@ actual fun ArticleHeroMedia(
     isActive: Boolean,
     videoAutoplayEnabled: Boolean,
     modifier: Modifier,
+    onHeroUnavailable: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val imageLoader = coil3.SingletonImageLoader.get(context)
@@ -32,16 +33,19 @@ actual fun ArticleHeroMedia(
         widthPx = heroWidthPx,
     )
 
-    LaunchedEffect(isActive, imageCandidates) {
+    LaunchedEffect(isActive, imageCandidates.firstOrNull()) {
         if (!isActive) return@LaunchedEffect
-        imageCandidates.distinct().forEach { model ->
-            imageLoader.enqueue(
-                ImageRequest.Builder(context)
-                    .data(model)
-                    .size(Size(heroWidthPx, heroWidthPx * 2 / 3))
-                    .build(),
-            )
-        }
+        val primary = imageCandidates.firstOrNull() ?: return@LaunchedEffect
+        imageLoader.enqueue(
+            ImageRequest.Builder(context)
+                .data(primary)
+                .size(Size(heroWidthPx, heroWidthPx * 2 / 3))
+                .build(),
+        )
+    }
+
+    if (imageCandidates.isEmpty() && article.mediaType != "video") {
+        LaunchedEffect(article.id) { onHeroUnavailable?.invoke() }
     }
 
     if (article.mediaType == "video" && !article.videoUrl.isNullOrBlank()) {
@@ -70,8 +74,7 @@ actual fun ArticleHeroMedia(
     FallbackHeroImage(
         imageUrls = imageCandidates,
         contentDescription = article.headline,
-        category = article.category,
-        publisherName = article.publisher.name,
         modifier = modifier,
+        onHeroUnavailable = onHeroUnavailable,
     )
 }

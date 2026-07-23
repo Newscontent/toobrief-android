@@ -6,15 +6,19 @@ import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.NewsCategory
 
 internal fun filterArticlesByTopic(articles: List<Article>, topic: String): List<Article> {
-    if (topic == FeedHub.ALL_LABEL || topic == "My Feed") return articles
+    // Product rule: only show cards with a real hero image (no imageless placeholders).
+    val withHero = articles.filter { article ->
+        !article.imageUrl.isNullOrBlank() || !article.posterUrl.isNullOrBlank()
+    }
+    if (topic == FeedHub.ALL_LABEL || topic == "My Feed") return withHero
     if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
-        return articles.filter { article ->
+        return withHero.filter { article ->
             article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
         }
     }
     val categories = topicCategories(topic)
-    if (categories.isEmpty()) return articles
-    return articles.filter { article -> article.category in categories }
+    if (categories.isEmpty()) return withHero
+    return withHero.filter { article -> article.category in categories }
 }
 
 /** Server feed query for the selected hub strip label. */

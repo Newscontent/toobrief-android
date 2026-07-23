@@ -55,6 +55,12 @@ def evaluate_article(article: ArticleRow) -> QualityResult:
     if not article.image_url:
         score -= 0.1
         reasons.append("missing_image")
+    else:
+        from image_resolver import is_generic_publisher_image_url
+
+        if is_generic_publisher_image_url(article.image_url):
+            score -= 0.1
+            reasons.append("missing_image")
 
     headline_lower = article.headline.lower()
     if any(re.search(pattern, headline_lower) for pattern in CLICKBAIT_PATTERNS):
@@ -66,7 +72,8 @@ def evaluate_article(article: ArticleRow) -> QualityResult:
         reasons.append("sensitive_category")
 
     ai_confidence = max(0.0, min(1.0, score))
-    blocks_auto = {"invalid_url", "short_headline"}
+    # Never auto-publish cards without a real story photo.
+    blocks_auto = {"invalid_url", "short_headline", "missing_image"}
     if AUTO_PUBLISH_MODE != "aggressive":
         blocks_auto.add("sensitive_category")
     auto_publish = score >= AUTO_PUBLISH_THRESHOLD and not any(

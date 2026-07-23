@@ -1,6 +1,7 @@
 """Derive ranking signals from user_events, clusters, and sources."""
 
 import json
+import os
 import time
 from collections import Counter
 
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 from models import (
     ArticleClusterRow,
     ArticleRow,
+    FeedImpressionRow,
     SourceRow,
     UserEventRow,
 )
@@ -16,6 +18,12 @@ from user_profile_service import favorite_topics_for_device
 
 INTEREST_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000
 TRENDING_LOOKBACK_MS = 6 * 60 * 60 * 1000
+# How long a view/learned/impression keeps a story demoted in the feed.
+SEEN_DEMOTE_LOOKBACK_MS = max(
+    3_600_000,
+    int(os.getenv("FEED_SEEN_DEMOTE_HOURS", "24")) * 3_600_000,
+)
+SEEN_EVENT_TYPES = ("view", "learned", "impression")
 
 
 def _parse_metadata(raw: str | None) -> dict:
@@ -40,13 +48,21 @@ def user_interest_by_device(session: Session, device_id: str) -> dict[str, float
         .filter(UserEventRow.device_id == device_id)
         .filter(UserEventRow.recorded_at_epoch_millis >= cutoff)
         .filter(
-            UserEventRow.event_type.in_(["view", "bookmark", "share", "video_view"])
+            UserEventRow.event_type.in_(
+                ["view", "bookmark", "share", "video_view", "learned"]
+            )
         )
         .all()
     )
     if not rows:
         return {}
-    weights = {"view": 1.0, "bookmark": 2.0, "share": 2.5, "video_view": 1.5}
+    weights = {
+        "view": 1.0,
+        "bookmark": 2.0,
+        "share": 2.5,
+        "video_view": 1.5,
+        "learned": 3.0,
+    }
     scores: Counter[str] = Counter()
     for category, event_type, metadata_json in rows:
         weight = weights.get(event_type, 1.0)
@@ -59,11 +75,39 @@ def user_interest_by_device(session: Session, device_id: str) -> dict[str, float
     return {category: min(1.0, score / max_score) for category, score in scores.items()}
 
 
+# Map onboarding / favorite topic labels onto article categories.
+_TOPIC_TO_CATEGORIES: dict[str, list[str]] = {
+    "exam": ["Education", "GovernmentPolicies", "Politics", "India"],
+    "current affairs": ["Education", "GovernmentPolicies", "Politics", "India"],
+    "ai": ["ArtificialIntelligence", "MachineLearning", "Technology"],
+    "artificial intelligence": ["ArtificialIntelligence", "MachineLearning"],
+    "technology": ["Technology", "Programming", "DeveloperTools"],
+    "jobs": ["Jobs", "Hiring", "Layoffs", "RemoteWork"],
+    "careers": ["Jobs", "Hiring", "Layoffs"],
+    "science": ["Science", "Education"],
+    "civic": ["GovernmentPolicies", "Education", "India"],
+}
+
+
 def topic_affinity_by_device(session: Session, device_id: str) -> dict[str, float]:
+    """Favorite topics → category affinity (plus raw topic keys for headline match)."""
     topics = favorite_topics_for_device(session, device_id)
     if not topics:
         return {}
-    return {topic: 1.0 for topic in topics}
+    affinity: dict[str, float] = {}
+    for topic in topics:
+        key = topic.strip()
+        if not key:
+            continue
+        affinity[key] = max(affinity.get(key, 0.0), 1.0)
+        mapped = _TOPIC_TO_CATEGORIES.get(key.lower())
+        if mapped:
+            for category in mapped:
+                affinity[category] = max(affinity.get(category, 0.0), 0.95)
+        else:
+            # Treat unknown favorites as category names when they match.
+            affinity[key] = max(affinity.get(key, 0.0), 0.85)
+    return affinity
 
 
 def trending_by_cluster(session: Session) -> dict[str, float]:
@@ -121,3 +165,34 @@ def log_feed_impression(
         )
     )
     session.commit()
+
+
+def recently_seen_article_ids(
+    session: Session,
+    device_id: str,
+    *,
+    lookback_ms: int = SEEN_DEMOTE_LOOKBACK_MS,
+) -> set[str]:
+    """Article IDs this device viewed/learned/impressed recently — demote in feed."""
+    if not device_id or device_id == "anonymous":
+        return set()
+    cutoff = int(time.time() * 1000) - lookback_ms
+    seen: set[str] = set()
+    event_rows = (
+        session.query(UserEventRow.article_id)
+        .filter(UserEventRow.device_id == device_id)
+        .filter(UserEventRow.event_type.in_(SEEN_EVENT_TYPES))
+        .filter(UserEventRow.recorded_at_epoch_millis >= cutoff)
+        .distinct()
+        .all()
+    )
+    seen.update(row[0] for row in event_rows if row[0])
+    impression_rows = (
+        session.query(FeedImpressionRow.article_id)
+        .filter(FeedImpressionRow.device_id == device_id)
+        .filter(FeedImpressionRow.recorded_at_epoch_millis >= cutoff)
+        .distinct()
+        .all()
+    )
+    seen.update(row[0] for row in impression_rows if row[0])
+    return seen

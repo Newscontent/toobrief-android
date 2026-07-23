@@ -1,5 +1,7 @@
 """Read models and aggregations for the admin dashboard."""
 
+from __future__ import annotations
+
 import time
 from collections import Counter
 
@@ -357,6 +359,10 @@ def get_analytics(session: Session) -> dict:
     ]
     push = get_notification_stats(session)
     growth = _growth_snapshot(session)
+    from ads_gate import ads_enabled, compute_retention
+
+    retention = compute_retention(session)
+    ads = ads_enabled(session)
     return {
         "devices": device_count,
         "eventsLast7d": dict(event_counts),
@@ -367,6 +373,11 @@ def get_analytics(session: Session) -> dict:
             "pushesSent24h": push["pushesSent24h"],
             "pushesSent7d": push["pushesSent7d"],
             "pushesSent": push["pushesSent"],
+            "openRate7d": push.get("openRate7d"),
+            "opens7d": push.get("opens7d"),
+            "abStats7d": push.get("abStats7d") or {},
+            "quietHoursActive": push.get("quietHoursActive"),
+            "sendAllowed": push.get("sendAllowed"),
         },
         "growth": {
             "newDevices24h": growth["newDevices24h"],
@@ -374,8 +385,19 @@ def get_analytics(session: Session) -> dict:
             "dau": growth["dau"],
             "wau": growth["wau"],
         },
+        "retention": retention,
+        "ads": {
+            "enabled": ads["enabled"],
+            "d7Retention": ads["d7Retention"],
+            "threshold": ads["threshold"],
+            "meetsThreshold": ads["meetsThreshold"],
+            "adImpressions7d": ads.get("adImpressions7d"),
+            "adClicks7d": ads.get("adClicks7d"),
+            "adCtr7d": ads.get("adCtr7d"),
+        },
         "series14d": _daily_series(session, days=14),
         "impressions": _impression_aggregates(session),
+        "mindFuel": _mind_fuel_metrics(session),
     }
 
 
@@ -458,6 +480,7 @@ def _daily_series(session: Session, days: int = 14) -> dict:
     new_devices = []
     dau_series = []
     impressions = []
+    learned = []
     for offset in range(days - 1, -1, -1):
         start = day0 - offset * 86_400_000
         end = start + 86_400_000
@@ -494,6 +517,16 @@ def _daily_series(session: Session, days: int = 14) -> dict:
             )
             .scalar()
         )
+        learned_count = (
+            session.query(func.count(UserEventRow.id))
+            .filter(UserEventRow.event_type == "learned")
+            .filter(
+                UserEventRow.recorded_at_epoch_millis >= start,
+                UserEventRow.recorded_at_epoch_millis < end,
+            )
+            .scalar()
+            or 0
+        )
         label = time.strftime("%Y-%m-%d", time.gmtime(start / 1000))
         new_devices.append({"day": label, "count": int(new_count)})
         dau_series.append({"day": label, "count": int(dau)})
@@ -504,10 +537,323 @@ def _daily_series(session: Session, days: int = 14) -> dict:
                 "avgDwellMs": round(float(avg_dwell), 1) if avg_dwell else None,
             }
         )
+        learned.append({"day": label, "count": int(learned_count)})
     return {
         "newDevices": new_devices,
         "dau": dau_series,
         "impressions": impressions,
+        "learned": learned,
+    }
+
+
+# Rough category keyword buckets for Mind Fuel lane depth (published cards / day).
+_LANE_CATEGORY_KEYWORDS = {
+    "exam": (
+        "exam",
+        "current affairs",
+        "education",
+        "upsc",
+        "government",
+        "policy",
+        "scheme",
+    ),
+    "ai": (
+        "artificial intelligence",
+        "ai ",
+        " machine learning",
+        "openai",
+        "anthropic",
+        "technology",
+        "developer",
+        "programming",
+        "nvidia",
+        "google",
+        "meta",
+    ),
+    "civic": (
+        "science",
+        "finance",
+        "civic",
+        "curiosity",
+        "climate",
+        "health",
+        "environment",
+    ),
+}
+
+
+def _lane_for_category(category: str) -> str | None:
+    text = f" {(category or '').lower()} "
+    for lane, keywords in _LANE_CATEGORY_KEYWORDS.items():
+        for keyword in keywords:
+            if keyword in text or text.strip() == keyword.strip():
+                return lane
+    # Loose contains for short labels like "AI"
+    lowered = (category or "").lower()
+    if "ai" in lowered or "tech" in lowered:
+        return "ai"
+    if "exam" in lowered or "affairs" in lowered or "education" in lowered:
+        return "exam"
+    if "civic" in lowered or "science" in lowered:
+        return "civic"
+    return None
+
+
+def _mind_fuel_metrics(session: Session) -> dict:
+    """Push → open → learned funnel, lane depth, share rate, learned retention."""
+    day_ago = _ms(hours=24)
+    week_ago = _ms(days=7)
+
+    learned_24h = (
+        session.query(func.count(UserEventRow.id))
+        .filter(UserEventRow.event_type == "learned")
+        .filter(UserEventRow.recorded_at_epoch_millis >= day_ago)
+        .scalar()
+        or 0
+    )
+    learned_7d = (
+        session.query(func.count(UserEventRow.id))
+        .filter(UserEventRow.event_type == "learned")
+        .filter(UserEventRow.recorded_at_epoch_millis >= week_ago)
+        .scalar()
+        or 0
+    )
+    share_7d = (
+        session.query(func.count(UserEventRow.id))
+        .filter(UserEventRow.event_type == "share")
+        .filter(UserEventRow.recorded_at_epoch_millis >= week_ago)
+        .scalar()
+        or 0
+    )
+    share_per_100_learned = None
+    if learned_7d > 0:
+        share_per_100_learned = round(100.0 * float(share_7d) / float(learned_7d), 2)
+
+    push_open_devices = {
+        row[0]
+        for row in session.query(UserEventRow.device_id)
+        .filter(UserEventRow.event_type == "push_open")
+        .filter(UserEventRow.recorded_at_epoch_millis >= day_ago)
+        .distinct()
+        .all()
+        if row[0]
+    }
+    learned_after_push = 0
+    if push_open_devices:
+        learned_after_push = (
+            session.query(func.count(func.distinct(UserEventRow.device_id)))
+            .filter(UserEventRow.device_id.in_(list(push_open_devices)))
+            .filter(UserEventRow.event_type == "learned")
+            .filter(UserEventRow.recorded_at_epoch_millis >= day_ago)
+            .scalar()
+            or 0
+        )
+    funnel = {
+        "pushOpensDevices24h": len(push_open_devices),
+        "learnedAfterPushDevices24h": int(learned_after_push),
+        "conversionRate": (
+            round(float(learned_after_push) / float(len(push_open_devices)), 4)
+            if push_open_devices
+            else None
+        ),
+    }
+
+    # Lane depth: distinct published articles in last 24h per Mind Fuel lane.
+    published_rows = (
+        session.query(ArticleRow.category, ArticleRow.id)
+        .filter(ArticleRow.publish_status == "published")
+        .filter(ArticleRow.published_at_epoch_millis >= day_ago)
+        .all()
+    )
+    lane_ids: dict[str, set[str]] = {"exam": set(), "ai": set(), "civic": set()}
+    for category, article_id in published_rows:
+        lane = _lane_for_category(category or "")
+        if lane and article_id:
+            lane_ids[lane].add(article_id)
+    lane_depth = {
+        lane: {
+            "distinctCards24h": len(ids),
+            "target": 20,
+            "meetsTarget": len(ids) >= 20,
+        }
+        for lane, ids in lane_ids.items()
+    }
+
+    # Learned-preferring D1/D7 (subset of retention using learned events only).
+    from ads_gate import compute_retention
+
+    retention = compute_retention(session)
+    now = int(time.time() * 1000)
+    created = _device_created_col()
+
+    def _learned_cohort(start_offset_days: int, end_offset_days: int, return_after_days: int):
+        cohort_start = now - end_offset_days * 86_400_000
+        cohort_end = now - start_offset_days * 86_400_000
+        return_after = now - (end_offset_days - return_after_days) * 86_400_000
+        device_ids = [
+            row[0]
+            for row in session.query(DeviceTokenRow.device_id)
+            .filter(created >= cohort_start, created < cohort_end)
+            .all()
+        ]
+        cohort_size = len(device_ids)
+        if cohort_size == 0:
+            return {"cohortSize": 0, "returned": 0, "rate": None}
+        returned = (
+            session.query(func.count(func.distinct(UserEventRow.device_id)))
+            .filter(UserEventRow.device_id.in_(device_ids))
+            .filter(UserEventRow.recorded_at_epoch_millis >= return_after)
+            .filter(UserEventRow.event_type == "learned")
+            .scalar()
+            or 0
+        )
+        return {
+            "cohortSize": cohort_size,
+            "returned": int(returned),
+            "rate": round(returned / cohort_size, 4),
+        }
+
+    # Image vs text push open rates (7d).
+    image_sent = (
+        session.query(func.count(NotificationRow.id))
+        .filter(NotificationRow.sent.is_(True))
+        .filter(NotificationRow.created_at_epoch_millis >= week_ago)
+        .filter(NotificationRow.image_url.isnot(None))
+        .filter(NotificationRow.image_url != "")
+        .scalar()
+        or 0
+    )
+    image_opens = (
+        session.query(func.coalesce(func.sum(NotificationRow.open_count), 0))
+        .filter(NotificationRow.sent.is_(True))
+        .filter(NotificationRow.created_at_epoch_millis >= week_ago)
+        .filter(NotificationRow.image_url.isnot(None))
+        .filter(NotificationRow.image_url != "")
+        .scalar()
+        or 0
+    )
+    text_sent = (
+        session.query(func.count(NotificationRow.id))
+        .filter(NotificationRow.sent.is_(True))
+        .filter(NotificationRow.created_at_epoch_millis >= week_ago)
+        .filter(
+            or_(
+                NotificationRow.image_url.is_(None),
+                NotificationRow.image_url == "",
+            )
+        )
+        .scalar()
+        or 0
+    )
+    text_opens = (
+        session.query(func.coalesce(func.sum(NotificationRow.open_count), 0))
+        .filter(NotificationRow.sent.is_(True))
+        .filter(NotificationRow.created_at_epoch_millis >= week_ago)
+        .filter(
+            or_(
+                NotificationRow.image_url.is_(None),
+                NotificationRow.image_url == "",
+            )
+        )
+        .scalar()
+        or 0
+    )
+
+    return {
+        "learned24h": int(learned_24h),
+        "learned7d": int(learned_7d),
+        "share7d": int(share_7d),
+        "sharePer100Learned": share_per_100_learned,
+        "funnel24h": funnel,
+        "laneDepth24h": lane_depth,
+        "learnedRetention": {
+            "d1": _learned_cohort(1, 2, 1),
+            "d7": _learned_cohort(7, 8, 7),
+        },
+        "engagementRetention": retention,
+        "pushImageVsText7d": {
+            "withImage": {
+                "sent": int(image_sent),
+                "opens": int(image_opens),
+                "openRate": (
+                    round(float(image_opens) / float(image_sent), 4)
+                    if image_sent
+                    else None
+                ),
+            },
+            "textOnly": {
+                "sent": int(text_sent),
+                "opens": int(text_opens),
+                "openRate": (
+                    round(float(text_opens) / float(text_sent), 4) if text_sent else None
+                ),
+            },
+        },
+    }
+
+
+def list_admin_actions(session: Session, limit: int = 100) -> list[dict]:
+    rows = (
+        session.query(AdminActionRow)
+        .order_by(desc(AdminActionRow.recorded_at_epoch_millis))
+        .limit(limit)
+        .all()
+    )
+    article_ids = {row.article_id for row in rows if row.article_id and row.article_id != "system"}
+    headlines: dict = {}
+    if article_ids:
+        headlines = dict(
+            session.query(ArticleRow.id, ArticleRow.headline)
+            .filter(ArticleRow.id.in_(article_ids))
+            .all()
+        )
+    return [
+        {
+            "id": row.id,
+            "articleId": row.article_id,
+            "headline": headlines.get(row.article_id),
+            "action": row.action,
+            "actor": row.actor,
+            "note": row.note,
+            "recordedAtEpochMillis": row.recorded_at_epoch_millis,
+        }
+        for row in rows
+    ]
+
+
+def _editorial_pulse(session: Session) -> dict:
+    """Compact editorial snapshot for Cockpit (from dashboard stats)."""
+    status_counts = dict(
+        session.query(ArticleRow.publish_status, func.count(ArticleRow.id))
+        .group_by(ArticleRow.publish_status)
+        .all()
+    )
+    recent_articles = (
+        session.query(ArticleRow)
+        .order_by(desc(ArticleRow.published_at_epoch_millis))
+        .limit(6)
+        .all()
+    )
+    recent_actions = list_admin_actions(session, limit=8)
+    return {
+        "articles": {
+            "published": status_counts.get("published", 0),
+            "pendingReview": status_counts.get("pending_review", 0),
+            "rejected": status_counts.get("rejected", 0),
+        },
+        "recentArticles": [
+            {
+                "id": row.id,
+                "headline": row.headline,
+                "publisherName": row.publisher_name,
+                "category": row.category,
+                "publishStatus": row.publish_status,
+                "imageUrl": article_admin_image_url(row),
+                "publishedAtEpochMillis": row.published_at_epoch_millis,
+            }
+            for row in recent_articles
+        ],
+        "recentActions": recent_actions,
     }
 
 
@@ -636,6 +982,7 @@ def get_cockpit(session: Session) -> dict:
             "items": providers.get("providers") or [],
         },
         "attention": attention,
+        "editorial": _editorial_pulse(session),
     }
 
 
@@ -652,8 +999,13 @@ def list_notifications(session: Session, limit: int = 50) -> list[dict]:
             "title": row.title,
             "body": row.body,
             "articleId": row.article_id,
+            "imageUrl": getattr(row, "image_url", None) or None,
             "sent": row.sent,
             "createdAtEpochMillis": row.created_at_epoch_millis,
+            "topic": getattr(row, "topic", None) or "breaking",
+            "lane": getattr(row, "lane", None) or "",
+            "variant": getattr(row, "variant", None) or "",
+            "openCount": int(getattr(row, "open_count", 0) or 0),
         }
         for row in rows
     ]
@@ -661,6 +1013,14 @@ def list_notifications(session: Session, limit: int = 50) -> list[dict]:
 
 def get_notification_stats(session: Session) -> dict:
     import os
+
+    from notification_service import (
+        NOTIFICATION_MAX_PER_DAY,
+        check_send_allowed,
+        is_quiet_hours,
+        pushes_sent_today,
+    )
+    from notification_templates import list_lane_templates
 
     fcm_configured = bool(
         os.getenv("FCM_SERVER_KEY", "").strip()
@@ -691,6 +1051,48 @@ def get_notification_stats(session: Session) -> dict:
         .scalar()
         or 0
     )
+    opens_7d = (
+        session.query(func.coalesce(func.sum(NotificationRow.open_count), 0))
+        .filter(NotificationRow.created_at_epoch_millis >= week_ago)
+        .scalar()
+        or 0
+    )
+    opens_total = (
+        session.query(func.coalesce(func.sum(NotificationRow.open_count), 0)).scalar()
+        or 0
+    )
+    push_open_events_7d = (
+        session.query(func.count(UserEventRow.id))
+        .filter(UserEventRow.event_type == "push_open")
+        .filter(UserEventRow.recorded_at_epoch_millis >= week_ago)
+        .scalar()
+        or 0
+    )
+    open_rate_7d = None
+    if sent_7d > 0:
+        open_rate_7d = round(float(opens_7d) / float(sent_7d), 4)
+
+    # A/B open rates for last 7d
+    ab_rows = (
+        session.query(
+            NotificationRow.variant,
+            func.count(NotificationRow.id),
+            func.coalesce(func.sum(NotificationRow.open_count), 0),
+        )
+        .filter(NotificationRow.sent.is_(True))
+        .filter(NotificationRow.created_at_epoch_millis >= week_ago)
+        .filter(NotificationRow.variant.in_(["a", "b"]))
+        .group_by(NotificationRow.variant)
+        .all()
+    )
+    ab_stats = {}
+    for variant, count, opens in ab_rows:
+        ab_stats[variant] = {
+            "sent": int(count),
+            "opens": int(opens),
+            "openRate": round(float(opens) / float(count), 4) if count else None,
+        }
+
     device_total = session.query(func.count(DeviceTokenRow.id)).scalar() or 0
     android_devices = (
         session.query(func.count(DeviceTokenRow.id))
@@ -704,6 +1106,15 @@ def get_notification_stats(session: Session) -> dict:
     latest_send_ms = session.query(
         func.max(NotificationRow.created_at_epoch_millis)
     ).scalar()
+    allowed, block_reason = check_send_allowed(session)
+
+    digest = {}
+    try:
+        from push_digest_service import schedule_status
+
+        digest = schedule_status(session)
+    except Exception:
+        digest = {}
 
     return {
         "fcmConfigured": fcm_configured,
@@ -713,6 +1124,23 @@ def get_notification_stats(session: Session) -> dict:
         "pushesSent": int(sent_total),
         "pushesSent24h": int(sent_24h),
         "pushesSent7d": int(sent_7d),
+        "pushesSentToday": int(pushes_sent_today(session)),
+        "maxPerDay": NOTIFICATION_MAX_PER_DAY,
+        "quietHoursActive": is_quiet_hours(),
+        "sendAllowed": allowed,
+        "sendBlockReason": block_reason or None,
+        "opens7d": int(opens_7d),
+        "opensTotal": int(opens_total),
+        "pushOpenEvents7d": int(push_open_events_7d),
+        "openRate7d": open_rate_7d,
+        "abStats7d": ab_stats,
+        "lanes": list_lane_templates(),
         "latestDeviceTokenEpochMillis": latest_token_ms,
         "latestPushEpochMillis": latest_send_ms,
+        "digest": {
+            "enabled": digest.get("enabled"),
+            "pushesPerDay": digest.get("pushesPerDay"),
+            "digestsSentToday": digest.get("digestsSentToday"),
+            "nextDue": digest.get("nextDue"),
+        },
     }

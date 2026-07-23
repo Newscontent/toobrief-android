@@ -72,6 +72,7 @@ class FeedViewModel(
         )
 
     private val _activePostcard = MutableStateFlow<SharePostcard?>(null)
+    private val _hiddenHeroArticleIds = MutableStateFlow<Set<String>>(emptySet())
 
     private var lastRefreshEpochMillis = 0L
     private var viewTrackingJob: Job? = null
@@ -92,8 +93,8 @@ class FeedViewModel(
         initialValue = emptyList(),
     )
 
-    val feedPages = combine(feed, _activePostcard) { articles, postcard ->
-        buildFeedPages(articles, postcard)
+    val feedPages = combine(feed, _activePostcard, _hiddenHeroArticleIds) { articles, postcard, hidden ->
+        buildFeedPages(articles.filter { article -> article.id !in hidden }, postcard)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -105,6 +106,11 @@ class FeedViewModel(
 
     init {
         // Initial refresh is triggered from FeedRoute on first composition.
+    }
+
+    fun hideArticleWithoutHero(articleId: String) {
+        if (articleId.isBlank()) return
+        _hiddenHeroArticleIds.value = _hiddenHeroArticleIds.value + articleId
     }
 
     fun selectTopic(topic: String) {
@@ -140,7 +146,8 @@ class FeedViewModel(
     fun refreshIfStale(maxAgeMillis: Long = STALE_FEED_MILLIS) {
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         if (now - lastRefreshEpochMillis >= maxAgeMillis) {
-            refresh(scrollToTop = false)
+            // Stale resume should land on fresh top, not the previous learned card.
+            refresh(scrollToTop = true)
         }
     }
 
@@ -157,8 +164,12 @@ class FeedViewModel(
                 _isRefreshing.value = true
             }
             refreshPostcards()
+            // Keep previously hidden imageless cards hidden across refresh so
+            // broken-URL rows cannot flicker back as "World News" placeholders.
             val feedQuery = feedQueryForTopic(_selectedTopic.value).copy(
-                replaceLocalFeed = scrollToTop,
+                // Always replace unsaved cache so imageless / over-age Room rows
+                // cannot stick after the server tightened feed quality.
+                replaceLocalFeed = true,
             )
             val refreshResult = runCatching { refreshNews(feedQuery) }
             lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -241,6 +252,7 @@ class FeedViewModel(
                 lastTrackedArticleId = trackedId
                 newsAnalytics.recordView(trackedId, VIEW_DWELL_MS)
                 preferencesRepository.markArticleLearned(trackedId)
+                newsAnalytics.recordLearned(trackedId)
             }
         }
     }
@@ -248,6 +260,7 @@ class FeedViewModel(
     fun markLearned(articleId: String) {
         viewModelScope.launch {
             preferencesRepository.markArticleLearned(articleId)
+            newsAnalytics.recordLearned(articleId)
         }
     }
 

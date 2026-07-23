@@ -47,7 +47,6 @@ import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
-import com.prod.contentnews.feature.feed.CategoryHeroPlaceholder
 import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
@@ -374,10 +373,10 @@ private fun FeaturedStoryCard(
                         contentScale = ContentScale.Crop,
                     )
                 } else {
-                    CategoryHeroPlaceholder(
-                        category = article.category,
-                        publisherName = article.publisher.name,
-                        modifier = Modifier.fillMaxSize(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                     )
                 }
                 Box(
@@ -487,10 +486,10 @@ private fun DiscoverStoryRow(
                         contentScale = ContentScale.Crop,
                     )
                 } else {
-                    CategoryHeroPlaceholder(
-                        category = article.category,
-                        publisherName = article.publisher.name,
-                        modifier = Modifier.fillMaxSize(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                     )
                 }
             }

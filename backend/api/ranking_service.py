@@ -14,9 +14,9 @@ SENSITIVE_DOWNRANK = {
 }
 
 DEFAULT_WEIGHTS = {
-    "freshness": 0.40,
-    "importance": 0.30,
-    "trending": 0.20,
+    "freshness": 0.50,
+    "importance": 0.25,
+    "trending": 0.15,
     "personalization": 0.10,
 }
 
@@ -130,9 +130,17 @@ def sort_articles_for_feed(
     scored: list[tuple[float, ArticleRow]] = []
     for row in rows:
         interest = interests.get(row.category, 0.0)
+        # Onboarding favorites mapped onto categories.
+        if row.category in topic_boost:
+            interest = min(1.0, interest + topic_boost[row.category] * 0.45)
         for topic, weight in topic_boost.items():
-            if topic.lower() in row.headline.lower():
+            if topic == row.category:
+                continue
+            if topic.lower() in (row.headline or "").lower():
                 interest = min(1.0, interest + weight * 0.3)
+            tags = (row.tags or "").lower()
+            if topic.lower() in tags:
+                interest = min(1.0, interest + weight * 0.2)
         trend = trending.get(row.cluster_id or "", 0.0)
         trust = trust_map.get(row.source_id or "", 0.7)
         location = location_match_score(row, user_region) if user_region else 0.0
@@ -143,12 +151,17 @@ def sort_articles_for_feed(
             location_match=location,
             source_trust=trust,
         )
-        # Prefer stories with a real photo over publisher logo / empty heroes.
-        image = (row.image_url or "").strip()
-        if image and not is_generic_publisher_image_url(image):
-            score *= 1.15
-        else:
-            score *= 0.8
+        # Prefer stories with a real photo; imageless rows should already be
+        # filtered by feed_quality — keep a hard skip as defense in depth.
+        image = (
+            (getattr(row, "hosted_image_url", None) or "")
+            or (row.image_url or "")
+            or (getattr(row, "poster_url", None) or "")
+            or (getattr(row, "thumbnail_url", None) or "")
+        ).strip()
+        if not image or is_generic_publisher_image_url(image):
+            continue
+        score *= 1.15
         scored.append((score, row))
     scored.sort(key=lambda item: (-item[0], -item[1].published_at_epoch_millis))
     return [row for _, row in scored]

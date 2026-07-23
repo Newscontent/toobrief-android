@@ -97,3 +97,18 @@ def auto_approve_stale_pending_task() -> dict:
     if approved:
         invalidate_feed_cache()
     return {"approved": approved}
+
+
+@celery_app.task(name="tasks.send_scheduled_digests")
+def send_scheduled_digests_task() -> dict:
+    from push_digest_service import run_due_digests
+
+    with SessionLocal() as session:
+        result = run_due_digests(session)
+    logger.info(
+        "Scheduled digests enabled=%s sent=%s skipped=%s",
+        result.get("enabled"),
+        len(result.get("sent") or []),
+        result.get("skipped"),
+    )
+    return result

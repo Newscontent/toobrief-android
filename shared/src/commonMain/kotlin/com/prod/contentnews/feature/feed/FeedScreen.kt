@@ -91,9 +91,7 @@ import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.ui.theme.relativeLuminance
 import com.prod.contentnews.util.buildCategoryImagePool
-import com.prod.contentnews.util.explainContent
 import com.prod.contentnews.util.feedBodyText
-import com.prod.contentnews.util.heroImageCandidatesWithRelated
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.LocalCategoryImagePool
 import com.prod.contentnews.util.rememberHeroImageWidthPx
@@ -163,8 +161,8 @@ fun FeedRoute(
     val feedTapBar = if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) FeedTapBarDark else FeedTapBar
 
     LaunchedEffect(Unit) {
-        // Initial load: keep reading position if cache already has stories.
-        viewModel.refresh(scrollToTop = false)
+        // Cold open: always land on the fresh top of the ranked feed.
+        viewModel.refresh(scrollToTop = true)
     }
 
     LifecycleResumeEffect(Unit) {
@@ -310,23 +308,38 @@ fun FeedRoute(
                         }
 
                         var readingPageKey by remember { mutableStateOf<String?>(null) }
+                        // When true, background Room sync may re-seek the current story.
+                        // Disabled while an open/stale/pull refresh forces a fresh top.
+                        var restoreReadingPosition by remember { mutableStateOf(true) }
                         LaunchedEffect(pagerState.settledPage, feedPages) {
+                            if (!restoreReadingPosition) return@LaunchedEffect
                             feedPages.getOrNull(pagerState.settledPage)?.stableKey()?.let { key ->
                                 readingPageKey = key
                             }
                         }
 
-                        // Pull-to-refresh / topic change only — never on every Room emit.
-                        LaunchedEffect(scrollToTopSignal) {
+                        // Pull-to-refresh / open / topic change — jump to first unseen story.
+                        LaunchedEffect(scrollToTopSignal, preferences.learnedArticleIdsToday) {
                             if (scrollToTopSignal > 0 && feedPages.isNotEmpty()) {
-                                readingPageKey = feedPages.first().stableKey()
-                                pagerState.scrollToPage(0)
+                                restoreReadingPosition = false
+                                val learned = preferences.learnedArticleIdsToday
+                                val targetIndex = feedPages.indexOfFirst { page ->
+                                    when (page) {
+                                        is FeedPage.Story -> page.article.id !in learned
+                                        is FeedPage.Postcard -> true
+                                    }
+                                }.let { index -> if (index >= 0) index else 0 }
+                                readingPageKey = feedPages[targetIndex].stableKey()
+                                pagerState.scrollToPage(targetIndex)
+                                restoreReadingPosition = true
                             }
                         }
 
-                        // Keep the same story/postcard if background sync reorders the list.
+                        // Keep the same story/postcard if background sync reorders the list
+                        // (in-session only — not after an open/stale scroll-to-top).
                         val pageKeys = remember(feedPages) { feedPages.joinToString(",") { it.stableKey() } }
                         LaunchedEffect(pageKeys) {
+                            if (!restoreReadingPosition) return@LaunchedEffect
                             if (feedPages.isEmpty()) return@LaunchedEffect
                             if (pagerState.currentPage > lastPage) {
                                 pagerState.scrollToPage(lastPage.coerceAtLeast(0))
@@ -347,7 +360,6 @@ fun FeedRoute(
                             feedPages.size,
                             dependencies.apiBaseUrl,
                             heroWidthPx,
-                            categoryImagePool,
                         ) {
                             val imageLoader = SingletonImageLoader.get(platformContext)
                             val prefetchStart = pagerState.settledPage + 1
@@ -355,15 +367,15 @@ fun FeedRoute(
                             for (index in prefetchStart..prefetchEnd) {
                                 when (val feedPage = feedPages.getOrNull(index) ?: continue) {
                                     is FeedPage.Story -> {
-                                        val candidates = feedPage.article.heroImageCandidatesWithRelated(
+                                        // Primary proxy URL only — avoids stampeding the image endpoint
+                                        // with every fallback candidate during swipe prefetch.
+                                        val primary = feedPage.article.heroImageModel(
                                             apiBaseUrl = dependencies.apiBaseUrl,
-                                            relatedByCategory = categoryImagePool,
-                                            widthPx = heroWidthPx,
                                         )
-                                        candidates.take(2).forEach { model ->
+                                        if (primary != null) {
                                             imageLoader.enqueue(
                                                 ImageRequest.Builder(platformContext)
-                                                    .data(model)
+                                                    .data(primary)
                                                     .size(Size(heroWidthPx, (heroWidthPx * 2) / 3))
                                                     .build(),
                                             )
@@ -456,13 +468,15 @@ fun FeedRoute(
                                                         isLearned = article.id in preferences.learnedArticleIdsToday,
                                                         onOpen = { onOpenArticle(article.originalUrl) },
                                                         onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
-                                                        onMarkLearned = { viewModel.markLearned(article.id) },
                                                         onShare = {
                                                             viewModel.recordShare(article.id)
                                                             com.prod.contentnews.platform.shareText(
                                                                 title = article.headline,
                                                                 text = "${article.headline}\n\n${article.feedBodyText()}\n\n${article.originalUrl}",
                                                             )
+                                                        },
+                                                        onHeroUnavailable = {
+                                                            viewModel.hideArticleWithoutHero(article.id)
                                                         },
                                                         expandedLayout = expandedLayout,
                                                         feedCardSurface = feedCardSurface,
@@ -715,7 +729,7 @@ fun InshortsArticleCard(
     feedCardSurface: Color = feedCardSurfaceColor(),
     feedCardInk: Color = feedCardInkColor(),
     isLearned: Boolean = false,
-    onMarkLearned: () -> Unit = {},
+    onHeroUnavailable: (() -> Unit)? = null,
 ) {
     val headlineSize = if (expandedLayout) 30.sp else 20.sp
     val headlineLineHeight = if (expandedLayout) 38.sp else 26.sp
@@ -725,10 +739,6 @@ fun InshortsArticleCard(
     // More room for the ~100-word brief now that the open button is gone.
     val imageSectionWeight = 0.92f
     val textSectionWeight = if (expandedLayout) 0.95f else 0.88f
-    var explainOpen by remember(article.id) { mutableStateOf(false) }
-    val explain = remember(article.id, article.takeaways, article.whyItMatters, article.summary) {
-        article.explainContent()
-    }
     val latestOnOpen by rememberUpdatedState(onOpen)
 
     Card(
@@ -757,6 +767,7 @@ fun InshortsArticleCard(
                 feedCardSurface = feedCardSurface,
                 feedCardInk = feedCardInk,
                 imageContentScale = ContentScale.Crop,
+                onHeroUnavailable = onHeroUnavailable,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(imageSectionWeight),
@@ -775,45 +786,37 @@ fun InshortsArticleCard(
                         lineHeight = headlineLineHeight,
                         color = feedCardInk,
                     ),
-                    maxLines = if (explainOpen) {
-                        if (expandedLayout) 3 else 2
-                    } else if (expandedLayout) {
-                        4
-                    } else {
-                        3
-                    },
+                    maxLines = if (expandedLayout) 4 else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(if (expandedLayout) 10.dp else 8.dp))
                 Text(
                     text = article.feedBodyText(),
-                    modifier = Modifier.weight(1f, fill = !explainOpen),
+                    modifier = Modifier.weight(1f, fill = true),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = bodySize,
                         lineHeight = bodyLineHeight,
                         color = FeedCardMuted,
                     ),
-                    // Enough lines for a ~100-word brief; no artificial mid-sentence cut.
-                    maxLines = if (explainOpen) 4 else 22,
+                    maxLines = 22,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                ExplainModeSection(
-                    explainOpen = explainOpen,
-                    onToggle = { explainOpen = !explainOpen },
-                    takeaways = explain.takeaways,
-                    quizPrompt = explain.quizPrompt,
-                    quizOptions = explain.quizOptions,
-                    quizAnswerIndex = explain.quizAnswerIndex,
-                    isLearned = isLearned,
-                    onMarkLearned = onMarkLearned,
-                    feedCardInk = feedCardInk,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                if (isLearned) {
+                    Text(
+                        text = "Share this brief →",
+                        modifier = Modifier.clickable(onClick = onShare),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = FeedAccent,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
                 Text(
                     text = buildString {
                         append(article.relativePublishedTime())
-                        append("  |  ")
+                        append("  ·  ")
                         append(article.publisher.name)
                         if (isLearned) append("  ·  Learned")
                     },
@@ -826,98 +829,6 @@ fun InshortsArticleCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ExplainModeSection(
-    explainOpen: Boolean,
-    onToggle: () -> Unit,
-    takeaways: List<String>,
-    quizPrompt: String?,
-    quizOptions: List<String>,
-    quizAnswerIndex: Int?,
-    isLearned: Boolean,
-    onMarkLearned: () -> Unit,
-    feedCardInk: Color,
-) {
-    var selectedOption by remember(quizPrompt, quizOptions) { mutableStateOf<Int?>(null) }
-    Text(
-        text = if (explainOpen) "Hide explain" else "Explain",
-        modifier = Modifier.clickable(onClick = onToggle),
-        style = MaterialTheme.typography.labelLarge.copy(
-            color = FeedAccent,
-            fontWeight = FontWeight.SemiBold,
-        ),
-    )
-    if (!explainOpen) return
-
-    Spacer(modifier = Modifier.height(6.dp))
-    takeaways.forEach { bullet ->
-        Text(
-            text = "· $bullet",
-            style = MaterialTheme.typography.bodyMedium.copy(
-                color = feedCardInk.copy(alpha = 0.88f),
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-    }
-
-    if (!quizPrompt.isNullOrBlank() && quizOptions.size >= 2 && quizAnswerIndex != null) {
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = quizPrompt,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                color = feedCardInk,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        quizOptions.forEachIndexed { index, option ->
-            val picked = selectedOption == index
-            val correct = selectedOption != null && index == quizAnswerIndex
-            val wrong = picked && index != quizAnswerIndex
-            val tint = when {
-                correct -> FeedAccent
-                wrong -> feedCardInk.copy(alpha = 0.45f)
-                else -> FeedCardMuted
-            }
-            Text(
-                text = option,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = selectedOption == null) {
-                        selectedOption = index
-                        onMarkLearned()
-                    }
-                    .padding(vertical = 2.dp),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = tint,
-                    fontWeight = if (correct || picked) FontWeight.SemiBold else FontWeight.Normal,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-
-    if (!isLearned) {
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Got it",
-            modifier = Modifier.clickable(onClick = onMarkLearned),
-            style = MaterialTheme.typography.labelLarge.copy(
-                color = FeedAccent,
-                fontWeight = FontWeight.SemiBold,
-            ),
-        )
     }
 }
 
@@ -938,6 +849,7 @@ private fun ArticleHeroImage(
     feedCardInk: Color,
     imageContentScale: ContentScale,
     modifier: Modifier = Modifier,
+    onHeroUnavailable: (() -> Unit)? = null,
 ) {
     Box(modifier = modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))) {
         ArticleHeroMedia(
@@ -947,6 +859,7 @@ private fun ArticleHeroImage(
             isActive = isActive,
             videoAutoplayEnabled = videoAutoplayEnabled,
             modifier = Modifier.fillMaxSize(),
+            onHeroUnavailable = onHeroUnavailable,
         )
         Row(
             modifier = Modifier

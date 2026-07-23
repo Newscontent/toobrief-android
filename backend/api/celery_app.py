@@ -48,4 +48,8 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.auto_approve_stale_pending",
         "schedule": 1800.0,
     },
+    "send-scheduled-digests": {
+        "task": "tasks.send_scheduled_digests",
+        "schedule": 300.0,
+    },
 }
