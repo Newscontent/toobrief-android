@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -38,8 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.core.localization.AppStrings
@@ -56,6 +55,9 @@ import com.prod.contentnews.ui.components.StartupLoadingScreen
 import com.prod.contentnews.ui.theme.ContentTheme
 import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.ui.theme.feedCanvasColor
+import com.prod.contentnews.ui.theme.rememberContentLayout
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun App(
@@ -76,13 +78,36 @@ fun App(
         darkTheme = darkTheme,
         textScale = preferences.textSize.scale,
     ) {
-        ContentApp(
-            dependencies = dependencies,
-            appStrings = LocalizedStrings.forLanguage(preferences.language),
-            modifier = modifier.fillMaxSize(),
-            deepLinkArticleId = deepLinkArticleId,
-            onDeepLinkConsumed = onDeepLinkConsumed,
-        )
+        var showStartup by remember { mutableStateOf(true) }
+        var splashFinished by remember { mutableStateOf(false) }
+        var prefsReady by remember { mutableStateOf(false) }
+
+        LaunchedEffect(Unit) {
+            runCatching { dependencies.preferencesRepository.preferences.first() }
+            prefsReady = true
+        }
+
+        LaunchedEffect(splashFinished, prefsReady) {
+            if (splashFinished && prefsReady) {
+                delay(80)
+                showStartup = false
+            }
+        }
+
+        if (showStartup) {
+            StartupLoadingScreen(
+                onFinished = { splashFinished = true },
+                modifier = modifier.fillMaxSize(),
+            )
+        } else {
+            ContentApp(
+                dependencies = dependencies,
+                appStrings = LocalizedStrings.forLanguage(preferences.language),
+                modifier = modifier.fillMaxSize(),
+                deepLinkArticleId = deepLinkArticleId,
+                onDeepLinkConsumed = onDeepLinkConsumed,
+            )
+        }
     }
 }
 
@@ -95,16 +120,23 @@ fun ContentApp(
     onDeepLinkConsumed: () -> Unit = {},
 ) {
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
-    var showStartupSplash by remember { mutableStateOf(true) }
     var overlayArticleId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        dependencies.newsAnalytics.recordSessionStart()
+    }
 
     LaunchedEffect(deepLinkArticleId) {
         if (!deepLinkArticleId.isNullOrBlank()) {
             overlayArticleId = deepLinkArticleId
+            dependencies.newsAnalytics.recordNotifOpen(
+                articleId = deepLinkArticleId,
+                metadata = mapOf("source" to "deep_link"),
+            )
         }
     }
 
-    // Onboarding / splash: single safe-drawing pad (avoid double letterboxing with Scaffold).
+    // Onboarding: single safe-drawing pad (avoid double letterboxing with Scaffold).
     if (!preferences.hasCompletedOnboarding) {
         OnboardingRoute(
             dependencies = dependencies,
@@ -114,16 +146,7 @@ fun ContentApp(
         return
     }
 
-    if (showStartupSplash) {
-        StartupLoadingScreen(
-            onFinished = { showStartupSplash = false },
-            modifier = modifier.fillMaxSize(),
-        )
-        return
-    }
-
     var selectedTab by remember { mutableStateOf(TopLevelRoute.Feed) }
-    val uriHandler = LocalUriHandler.current
     val feedCanvas = feedCanvasColor()
     val openOverlay = overlayArticleId
 
@@ -138,8 +161,8 @@ fun ContentApp(
 
     Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val expanded = maxWidth >= 720.dp
-            if (expanded) {
+            val layout = rememberContentLayout(maxWidth)
+            if (layout.useNavigationRail) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -153,14 +176,22 @@ fun ContentApp(
                     RouteHost(
                         dependencies = dependencies,
                         selectedTab = selectedTab,
-                        onOpenArticle = { url -> uriHandler.openUri(url) },
+                        onOpenArticle = { articleId ->
+                            if (articleId.isNotBlank()) {
+                                overlayArticleId = articleId
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxHeight()
-                            .weight(1f),
-                        expanded = true,
+                            .weight(1f)
+                            .padding(horizontal = layout.horizontalPadding),
+                        expandedLayout = layout.expandedLayout,
                     )
                 }
             } else {
+                val navContainer = MaterialTheme.colorScheme.surface
+                val navContent = MaterialTheme.colorScheme.onSurface
+                val navMuted = MaterialTheme.colorScheme.onSurfaceVariant
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = if (selectedTab == TopLevelRoute.Feed) {
@@ -173,8 +204,8 @@ fun ContentApp(
                         NavigationBar(
                             modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
                             windowInsets = WindowInsets(0.dp),
-                            containerColor = Color(0xFF0E0E0E),
-                            contentColor = Color.White,
+                            containerColor = navContainer,
+                            contentColor = navContent,
                         ) {
                             TopLevelRoute.entries.forEach { route ->
                                 val selected = selectedTab == route
@@ -191,9 +222,9 @@ fun ContentApp(
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = FeedAccent,
                                         selectedTextColor = FeedAccent,
-                                        unselectedIconColor = Color(0xFFB8B8B8),
-                                        unselectedTextColor = Color(0xFFB8B8B8),
-                                        indicatorColor = Color.Transparent,
+                                        unselectedIconColor = navMuted,
+                                        unselectedTextColor = navMuted,
+                                        indicatorColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                                     ),
                                 )
                             }
@@ -203,9 +234,13 @@ fun ContentApp(
                     RouteHost(
                         dependencies = dependencies,
                         selectedTab = selectedTab,
-                        onOpenArticle = { url -> uriHandler.openUri(url) },
+                        onOpenArticle = { articleId ->
+                            if (articleId.isNotBlank()) {
+                                overlayArticleId = articleId
+                            }
+                        },
                         modifier = Modifier.padding(innerPadding),
-                        expanded = false,
+                        expandedLayout = layout.expandedLayout,
                     )
                 }
             }
@@ -221,8 +256,8 @@ fun ContentApp(
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .background(MaterialTheme.colorScheme.background),
+                    .background(MaterialTheme.colorScheme.background)
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
             )
         }
     }
@@ -234,13 +269,13 @@ private fun RouteHost(
     selectedTab: TopLevelRoute,
     onOpenArticle: (String) -> Unit,
     modifier: Modifier = Modifier,
-    expanded: Boolean,
+    expandedLayout: Boolean,
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        val contentModifier = if (expanded) {
+        val contentModifier = if (expandedLayout) {
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth()
@@ -248,28 +283,52 @@ private fun RouteHost(
         } else {
             Modifier.fillMaxSize()
         }
-        when (selectedTab) {
-            TopLevelRoute.Feed -> FeedRoute(
+        // Feed/Profile dispose when left (stops video/TTS). Discover/Saved stay composed for scroll/query.
+        if (selectedTab == TopLevelRoute.Feed) {
+            FeedRoute(
                 dependencies = dependencies,
                 onOpenArticle = onOpenArticle,
                 modifier = contentModifier,
-                expandedLayout = expanded,
+                expandedLayout = expandedLayout,
             )
-            TopLevelRoute.Discover -> SearchRoute(
+        }
+        TabKeepAlive(visible = selectedTab == TopLevelRoute.Discover) {
+            SearchRoute(
                 dependencies = dependencies,
                 onOpenArticle = onOpenArticle,
-                modifier = contentModifier,
-            )
-            TopLevelRoute.Saved -> SavedRoute(
-                dependencies = dependencies,
-                onOpenArticle = onOpenArticle,
-                modifier = contentModifier,
-            )
-            TopLevelRoute.Profile -> SettingsRoute(
-                dependencies = dependencies,
                 modifier = contentModifier,
             )
         }
+        TabKeepAlive(visible = selectedTab == TopLevelRoute.Saved) {
+            SavedRoute(
+                dependencies = dependencies,
+                onOpenArticle = onOpenArticle,
+                modifier = contentModifier,
+            )
+        }
+        if (selectedTab == TopLevelRoute.Profile) {
+            SettingsRoute(
+                dependencies = dependencies,
+                onOpenArticle = onOpenArticle,
+                modifier = contentModifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabKeepAlive(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = if (visible) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.size(0.dp)
+        },
+    ) {
+        content()
     }
 }
 
@@ -279,7 +338,10 @@ private fun AppNavigationRail(
     onSelectedTab: (TopLevelRoute) -> Unit,
     appStrings: AppStrings,
 ) {
-    NavigationRail {
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         TopLevelRoute.entries.forEach { route ->
             NavigationRailItem(
                 selected = selectedTab == route,

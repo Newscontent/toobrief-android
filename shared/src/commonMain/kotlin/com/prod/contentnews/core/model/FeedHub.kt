@@ -2,7 +2,7 @@ package com.prod.contentnews.core.model
 
 /**
  * User-facing category hubs. Each hub expands to [NewsCategory] values
- * so tech and non-tech users can pick a path and get all of it.
+ * with mostly exclusive primary sets so topic strips feel distinct.
  */
 enum class FeedHub(
     val displayName: String,
@@ -15,14 +15,12 @@ enum class FeedHub(
         categories = setOf(
             NewsCategory.ArtificialIntelligence,
             NewsCategory.Technology,
-            NewsCategory.Education,
         ),
     ),
     NewAiModels(
         displayName = "New AI Models",
         subtitle = "What launched and who it’s for",
         categories = setOf(
-            NewsCategory.ArtificialIntelligence,
             NewsCategory.MachineLearning,
             NewsCategory.OpenAI,
             NewsCategory.Anthropic,
@@ -35,7 +33,6 @@ enum class FeedHub(
         displayName = "How to Use AI",
         subtitle = "Step-by-step recipes anyone can try",
         categories = setOf(
-            NewsCategory.ArtificialIntelligence,
             NewsCategory.Education,
             NewsCategory.DeveloperTools,
         ),
@@ -49,7 +46,6 @@ enum class FeedHub(
             NewsCategory.Anthropic,
             NewsCategory.Google,
             NewsCategory.Microsoft,
-            NewsCategory.Programming,
         ),
     ),
     JobsAndCareers(
@@ -70,8 +66,6 @@ enum class FeedHub(
             NewsCategory.OpenSource,
             NewsCategory.Cybersecurity,
             NewsCategory.Cloud,
-            NewsCategory.DeveloperTools,
-            NewsCategory.MachineLearning,
             NewsCategory.Android,
             NewsCategory.Apple,
         ),
@@ -87,7 +81,6 @@ enum class FeedHub(
             NewsCategory.Microsoft,
             NewsCategory.Nvidia,
             NewsCategory.Apple,
-            NewsCategory.Android,
             NewsCategory.Startups,
             NewsCategory.Business,
         ),
@@ -98,7 +91,6 @@ enum class FeedHub(
         categories = setOf(
             NewsCategory.GovernmentPolicies,
             NewsCategory.GovernmentSchemes,
-            NewsCategory.Education,
             NewsCategory.Startups,
             NewsCategory.Business,
             NewsCategory.Finance,
@@ -122,7 +114,6 @@ enum class FeedHub(
             NewsCategory.GovernmentPolicies,
             NewsCategory.WorldNews,
             NewsCategory.Education,
-            NewsCategory.Finance,
         ),
     ),
     DailyRitual(
@@ -144,12 +135,9 @@ enum class FeedHub(
         subtitle = "Science, schemes, money sense",
         categories = setOf(
             NewsCategory.Science,
-            NewsCategory.Space,
-            NewsCategory.GovernmentSchemes,
-            NewsCategory.Finance,
-            NewsCategory.Education,
             NewsCategory.Healthcare,
             NewsCategory.Agriculture,
+            NewsCategory.Finance,
         ),
     ),
     ;

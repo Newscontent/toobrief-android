@@ -47,12 +47,10 @@ import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
-import com.prod.contentnews.ui.components.StartupLoadingScreen
 import com.prod.contentnews.ui.theme.BrandRed
 import com.prod.contentnews.ui.theme.BrandRedSoft
 
 private enum class OnboardingStep {
-    Splash,
     Landing,
     Language,
     Region,
@@ -69,7 +67,7 @@ fun OnboardingRoute(
         OnboardingViewModel(preferencesRepository = dependencies.preferencesRepository)
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
-    var step by remember { mutableStateOf(OnboardingStep.Splash) }
+    var step by remember { mutableStateOf(OnboardingStep.Landing) }
     var selectedTopics by remember {
         mutableStateOf(
             preferences.favoriteTopics
@@ -84,9 +82,6 @@ fun OnboardingRoute(
         color = MaterialTheme.colorScheme.background,
     ) {
         when (step) {
-            OnboardingStep.Splash -> StartupLoadingScreen(
-                onFinished = { step = OnboardingStep.Landing },
-            )
             OnboardingStep.Landing -> LandingStep(
                 onGetStarted = { step = OnboardingStep.Language },
             )

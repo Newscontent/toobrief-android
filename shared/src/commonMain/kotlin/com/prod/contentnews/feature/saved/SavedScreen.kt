@@ -55,7 +55,7 @@ fun SavedRoute(
             .padding(horizontal = 16.dp),
     ) {
         Text(
-            text = "Bookmark",
+            text = "Saved",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
@@ -77,7 +77,7 @@ fun SavedRoute(
                     SavedArticleRow(
                         article = article,
                         apiBaseUrl = dependencies.apiBaseUrl,
-                        onOpen = { onOpenArticle(article.originalUrl) },
+                        onOpen = { onOpenArticle(article.id) },
                         onRemove = { viewModel.removeSaved(article.id) },
                     )
                 }
@@ -167,7 +167,7 @@ private fun EmptySavedState(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Tap the bookmark icon on any story to save it here.",
+                text = "Save any story with the bookmark icon on the feed, or Save article on the detail page.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

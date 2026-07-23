@@ -1,20 +1,36 @@
 package com.prod.contentnews.feature.article
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -25,6 +41,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
+import com.prod.contentnews.core.localization.LocalizedStrings
+import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.ui.components.ArticleTrustPanel
+import com.prod.contentnews.ui.theme.FeedAccent
+import com.prod.contentnews.util.absolutePublishedDate
+import com.prod.contentnews.util.buildWhatsAppShareText
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.rememberHeroImageRequest
@@ -41,33 +63,96 @@ fun ArticleRoute(
         ArticleViewModel(
             articleId = articleId,
             observeArticle = dependencies.observeArticle,
+            ensureArticle = dependencies.ensureArticle,
             markArticleRead = dependencies.markArticleRead,
             saveArticle = dependencies.saveArticle,
+            preferencesRepository = dependencies.preferencesRepository,
+            articleSpeechReader = dependencies.articleSpeechReader,
+            newsAnalytics = dependencies.newsAnalytics,
         )
     }
     val article by viewModel.article.collectAsState(initial = null)
+    val isSpeaking by viewModel.isSpeaking.collectAsState()
+    val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
+    val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     val uriHandler = LocalUriHandler.current
+    val colors = MaterialTheme.colorScheme
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        OutlinedButton(
-            onClick = onBack,
-            modifier = Modifier.padding(16.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("Back")
+            TextButton(
+                onClick = {
+                    viewModel.stopSpeaking()
+                    onBack()
+                },
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = strings.back,
+                    )
+                    Text(
+                        text = strings.back,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
+            }
+            val current = article
+            if (current != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { viewModel.toggleSpeak(current) }) {
+                        Icon(
+                            imageVector = if (isSpeaking) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
+                            contentDescription = if (isSpeaking) strings.stopListening else strings.listen,
+                            tint = if (isSpeaking) FeedAccent else colors.onSurface,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            viewModel.recordShare(current.id)
+                            com.prod.contentnews.platform.shareText(
+                                title = current.headline,
+                                text = buildWhatsAppShareText(current),
+                            )
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = strings.share,
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
         }
+
         val currentArticle = article
         if (currentArticle == null) {
             Text(
-                text = "Article unavailable offline.",
+                text = strings.articleUnavailable,
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                color = colors.onSurface,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
             return@Column
         }
+
         val heroImage = currentArticle.heroImageModel(dependencies.apiBaseUrl)
         val heroImageRequest = rememberHeroImageRequest(heroImage)
         if (heroImageRequest != null) {
@@ -76,23 +161,24 @@ fun ArticleRoute(
                 contentDescription = currentArticle.headline,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .height(240.dp)
-                    .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)),
+                    .clip(RoundedCornerShape(12.dp)),
                 contentScale = ContentScale.Crop,
             )
+            Spacer(modifier = Modifier.height(8.dp))
         }
+
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text(
-                text = "Source: ${currentArticle.publisher.name}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            ArticleTrustPanel(article = currentArticle)
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = currentArticle.headline,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp,
+                    lineHeight = 28.sp,
+                    color = colors.onSurface,
                 ),
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -100,31 +186,55 @@ fun ArticleRoute(
                 Text(
                     text = summaryText,
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 24.sp,
+                        color = colors.onSurfaceVariant,
+                        lineHeight = 26.sp,
                     ),
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
             Text(
-                text = "${currentArticle.publisher.name} / ${currentArticle.relativePublishedTime()}",
+                text = "${currentArticle.publisher.name} · ${currentArticle.relativePublishedTime()} · ${currentArticle.absolutePublishedDate()}",
                 style = MaterialTheme.typography.bodySmall.copy(
-                    color = MaterialTheme.colorScheme.outline,
+                    color = colors.onSurfaceVariant,
                 ),
             )
-            Spacer(modifier = Modifier.height(20.dp))
-            OutlinedButton(
-                onClick = { uriHandler.openUri(currentArticle.originalUrl) },
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(
+                onClick = {
+                    val url = currentArticle.originalUrl.trim()
+                    if (url.isNotBlank()) {
+                        uriHandler.openUri(url)
+                    }
+                },
+                enabled = currentArticle.originalUrl.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                ),
+                shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Open original source")
+                Text(
+                    text = strings.openOriginalSource,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
             }
+            Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
-                onClick = { viewModel.setSaved(currentArticle.id, !currentArticle.isSaved) },
+                onClick = {
+                    viewModel.setSaved(currentArticle.id, !currentArticle.isSaved)
+                },
                 modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+                border = BorderStroke(1.dp, colors.outline),
+                shape = RoundedCornerShape(12.dp),
             ) {
-                Text(if (currentArticle.isSaved) "Remove saved" else "Save article")
+                Text(
+                    text = if (currentArticle.isSaved) strings.removeSaved else strings.saveArticle,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                )
             }
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

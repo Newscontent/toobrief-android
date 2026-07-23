@@ -182,11 +182,12 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
-    override suspend fun markArticleLearned(articleId: String) {
+    override suspend fun markArticleLearned(articleId: String): Boolean {
         val id = articleId.trim()
-        if (id.isEmpty()) return
+        if (id.isEmpty()) return false
         val today = LocalDate.now().toString()
         val yesterday = LocalDate.now().minusDays(1).toString()
+        var ritualJustCompleted = false
         dataStore.edit { preferences ->
             val lastDay = preferences[PreferenceKeys.lastLearnedDay]
             val learnedToday = if (lastDay == today) {
@@ -203,6 +204,7 @@ class DataStoreUserPreferencesRepository(
 
             val priorCompleted = preferences[PreferenceKeys.ritualCompletedDays].orEmpty()
             if (today !in priorCompleted && newCount >= DAILY_RITUAL_GOAL) {
+                ritualJustCompleted = true
                 val completedDays = priorCompleted.toMutableSet()
                 completedDays.add(today)
                 val pruneBefore = LocalDate.now().minusDays(60).toString()
@@ -217,6 +219,7 @@ class DataStoreUserPreferencesRepository(
                 preferences[PreferenceKeys.learnedStreakDays] = newStreak
             }
         }
+        return ritualJustCompleted
     }
 
     private suspend fun updateSet(key: Preferences.Key<Set<String>>, value: String, enabled: Boolean) {

@@ -14,6 +14,8 @@ interface ArticleRepository {
     fun savedArticles(): Flow<List<Article>>
     fun search(query: String, preferences: UserNewsPreferences): Flow<List<Article>>
     fun article(id: String): Flow<Article?>
+    /** Ensures [id] is in local cache (fetch from network if missing). */
+    suspend fun ensureArticle(id: String): Article?
     suspend fun refresh(
         preferences: UserNewsPreferences,
         query: FeedQuery = FeedQuery(),
@@ -49,6 +51,6 @@ interface UserPreferencesRepository {
     suspend fun setNotificationTopic(topic: String, enabled: Boolean)
     suspend fun addRecentSearch(query: String)
     suspend fun clearRecentSearches()
-    suspend fun markArticleLearned(articleId: String)
+    suspend fun markArticleLearned(articleId: String): Boolean
     suspend fun completeRitualOnboarding(goalReason: String)
 }

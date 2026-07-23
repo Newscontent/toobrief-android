@@ -1,7 +1,9 @@
 package com.prod.contentnews.feature.settings
 
 import android.app.Activity
+import android.content.Context
 import android.content.ContextWrapper
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -28,21 +30,38 @@ import androidx.compose.ui.unit.dp
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.auth.AuthResult
 import kotlinx.coroutines.launch
 
-@Composable
-private fun rememberActivity(): Activity? {
-    val context = LocalContext.current
-    var currentContext = context
-    while (currentContext is ContextWrapper) {
-        if (currentContext is Activity) {
-            return currentContext
-        }
-        currentContext = currentContext.baseContext
+private const val TAG = "GoogleSignIn"
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
     }
     return null
+}
+
+private fun googleSignInErrorMessage(error: Exception): String {
+    val api = error as? ApiException
+    val code = api?.statusCode
+    Log.w(TAG, "Google Sign-In failed status=$code", error)
+    return when (code) {
+        CommonStatusCodes.DEVELOPER_ERROR, 10 ->
+            "Google Sign-In setup incomplete. Add this build’s SHA-1 in Firebase " +
+                "Console → Project settings → Your apps (debug + Play App Signing), " +
+                "enable Authentication → Google, then reinstall."
+        CommonStatusCodes.NETWORK_ERROR, 7 ->
+            "Network error during Google Sign-In. Check your connection and try again."
+        CommonStatusCodes.SIGN_IN_REQUIRED, 4 ->
+            "Please choose a Google account to continue."
+        12501 -> "Google Sign-In cancelled"
+        else -> "Google Sign-In failed: ${error.localizedMessage ?: error.message ?: "unknown error"}"
+    }
 }
 
 @Composable
@@ -113,6 +132,7 @@ actual fun GoogleSignInButton(
     modifier: Modifier,
 ) {
     val context = LocalContext.current
+    val activity = context.findActivity()
     val coroutineScope = rememberCoroutineScope()
 
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
@@ -122,7 +142,7 @@ actual fun GoogleSignInButton(
         "Set up Google Sign-In: add androidApp/google-services.json from Firebase Console " +
             "(enable Authentication → Google), or add GOOGLE_WEB_CLIENT_ID and FIREBASE_* keys to local.properties."
     } else {
-        "Sign-in is temporarily unavailable. Please try again after the next app update."
+        "Sign-in needs Firebase SHA-1 setup (Play App Signing). Update coming soon — you can keep reading."
     }
 
     if (webClientId.isNullOrBlank() && !isDebuggable) {
@@ -138,26 +158,34 @@ actual fun GoogleSignInButton(
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+        fun reportFailure(error: Exception) {
+            onResult(AuthResult(isSuccess = false, errorMessage = googleSignInErrorMessage(error)))
+        }
+
+        val data = result.data
+        if (data != null) {
             try {
-                val account = task.getResult(ApiException::class.java)
+                val account = GoogleSignIn.getSignedInAccountFromIntent(data)
+                    .getResult(ApiException::class.java)
                 val idToken = account?.idToken
-                if (idToken != null) {
+                if (!idToken.isNullOrBlank()) {
                     coroutineScope.launch {
                         onResult(authRepository.signInWithGoogle(idToken))
                     }
-                } else {
+                    return@rememberLauncherForActivityResult
+                }
+                if (result.resultCode == Activity.RESULT_OK) {
                     onResult(AuthResult(isSuccess = false, errorMessage = "Google Sign-In failed: no ID token"))
+                    return@rememberLauncherForActivityResult
                 }
             } catch (e: Exception) {
-                onResult(
-                    AuthResult(
-                        isSuccess = false,
-                        errorMessage = "Google Sign-In failed: ${e.localizedMessage ?: e.message}",
-                    ),
-                )
+                reportFailure(e)
+                return@rememberLauncherForActivityResult
             }
+        }
+
+        if (result.resultCode == Activity.RESULT_OK) {
+            onResult(AuthResult(isSuccess = false, errorMessage = "Google Sign-In failed: empty response"))
         } else {
             onResult(AuthResult(isSuccess = false, errorMessage = "Google Sign-In cancelled"))
         }
@@ -166,19 +194,16 @@ actual fun GoogleSignInButton(
     Button(
         onClick = {
             if (webClientId.isNullOrBlank()) {
-                onResult(
-                    AuthResult(
-                        isSuccess = false,
-                        errorMessage = setupHint,
-                    ),
-                )
+                onResult(AuthResult(isSuccess = false, errorMessage = setupHint))
                 return@Button
             }
+            val host = activity ?: context
             val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
                 .requestIdToken(webClientId)
                 .requestEmail()
                 .build()
-            val googleSignInClient = GoogleSignIn.getClient(context, gso)
+            val googleSignInClient = GoogleSignIn.getClient(host, gso)
+            // Always launch even if signOut fails (common after first attempt).
             googleSignInClient.signOut().addOnCompleteListener {
                 launcher.launch(googleSignInClient.signInIntent)
             }

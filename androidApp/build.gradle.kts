@@ -56,6 +56,8 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.foundation)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.work.runtime.ktx)
 
@@ -71,6 +73,8 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.google.signin)
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.play.app.update)
+    implementation(libs.play.app.update.ktx)
 
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
@@ -88,8 +92,8 @@ android {
         applicationId = "com.prod.contentnews"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "1.1.2"
+        versionCode = 5
+        versionName = "1.2.0"
 
         buildConfigField("String", "NEWS_API_BASE_URL", "\"$newsApiBaseUrl\"")
         buildConfigField("String", "NEWS_API_KEY", "\"$newsApiKey\"")
@@ -100,6 +104,8 @@ android {
         buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
 
+        // Injected by google-services plugin when google-services.json has a Web client (type 3).
+        // Fallback when building without that JSON:
         if (!hasGoogleServices && googleWebClientId.isNotBlank()) {
             resValue("string", "default_web_client_id", googleWebClientId)
         }

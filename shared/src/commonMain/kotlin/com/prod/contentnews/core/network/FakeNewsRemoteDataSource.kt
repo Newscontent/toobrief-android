@@ -64,6 +64,9 @@ class FakeNewsRemoteDataSource : NewsRemoteDataSource {
             haystack.contains(needle)
         }
     }
+
+    override suspend fun fetchArticle(articleId: String): Article? =
+        latestArticles().firstOrNull { it.id == articleId }
 }
 
 private const val ONE_HOUR_MILLIS = 60L * 60L * 1_000L

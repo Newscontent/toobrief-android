@@ -1,11 +1,13 @@
 package com.prod.contentnews.core.domain
 
-import com.prod.contentnews.core.domain.FeedQuery
+import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.NewsAnalytics
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import com.prod.contentnews.util.looksLikeEnglishContent
+import com.prod.contentnews.util.looksLikeHindiContent
+import com.prod.contentnews.util.hasFeedVisual
 import com.prod.contentnews.util.requiresEnglishBody
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -22,7 +24,11 @@ class ObserveTrustedFeedUseCase(
             .flatMapLatest { preferences ->
                 articleRepository.feed(preferences)
                     .map { articles ->
-                        articles.filter { article -> article.matchesUserControls(preferences) }
+                        // Keep the full session queue while scrolling (including already-seen).
+                        // Refresh rebuilds from unread IDs only — see RoomArticleRepository.refresh.
+                        articles.filter { article ->
+                            article.matchesUserControls(preferences) && article.hasFeedVisual()
+                        }
                     }
             }
 }
@@ -56,13 +62,20 @@ class ObserveArticleUseCase(
     operator fun invoke(articleId: String): Flow<Article?> = articleRepository.article(articleId)
 }
 
+class EnsureArticleUseCase(
+    private val articleRepository: ArticleRepository,
+) {
+    suspend operator fun invoke(articleId: String): Article? =
+        articleRepository.ensureArticle(articleId)
+}
+
 class MarkArticleReadUseCase(
     private val articleRepository: ArticleRepository,
     private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
 ) {
-    suspend operator fun invoke(articleId: String) {
+    suspend operator fun invoke(articleId: String, durationMs: Long = 0) {
         articleRepository.markRead(articleId)
-        newsAnalytics.recordView(articleId)
+        newsAnalytics.recordView(articleId, durationMs)
     }
 }
 
@@ -80,7 +93,7 @@ class RefreshNewsUseCase(
     private val articleRepository: ArticleRepository,
     private val preferencesRepository: UserPreferencesRepository,
 ) {
-    suspend operator fun invoke(query: FeedQuery = FeedQuery(replaceLocalFeed = true)): FeedRefreshResult {
+    suspend operator fun invoke(query: FeedQuery = FeedQuery()): FeedRefreshResult {
         val preferences = preferencesRepository.preferences.first()
         return articleRepository.refresh(preferences, query)
     }
@@ -101,6 +114,12 @@ class LoadMoreFeedUseCase(
 private fun Article.matchesUserControls(preferences: UserNewsPreferences): Boolean {
     if (category in preferences.hiddenCategories) return false
     if (publisher.id in preferences.blockedPublisherIds) return false
+    if (preferences.blockedPublisherIds.any { blocked ->
+            blocked.equals(publisher.name, ignoreCase = true)
+        }
+    ) {
+        return false
+    }
     if (preferences.language.requiresEnglishBody() &&
         !looksLikeEnglishContent(headline, summary)
     ) {
@@ -120,7 +139,6 @@ internal fun List<Article>.sortedByLatestFirst(): List<Article> =
     )
 
 private fun List<Article>.sortedForPreferences(preferences: UserNewsPreferences): List<Article> {
-    if (preferences.favoriteTopics.isEmpty()) return sortedByLatestFirst()
     return sortedWith(
         compareByDescending<Article> { article -> article.preferenceScore(preferences) }
             .thenByDescending { it.publishedAtEpochMillis }
@@ -129,8 +147,17 @@ private fun List<Article>.sortedForPreferences(preferences: UserNewsPreferences)
 }
 
 private fun Article.preferenceScore(preferences: UserNewsPreferences): Int {
+    var score = 0
     val favoriteTopics = preferences.favoriteTopics.map { it.lowercase() }
-    if (favoriteTopics.isEmpty()) return 0
-    val searchableText = "${category.displayName} ${publisher.name} $headline $summary".lowercase()
-    return favoriteTopics.count { topic -> searchableText.contains(topic) }
+    if (favoriteTopics.isNotEmpty()) {
+        val searchableText = "${category.displayName} ${publisher.name} $headline $summary".lowercase()
+        score += favoriteTopics.count { topic -> searchableText.contains(topic) } * 10
+    }
+    if (id in preferences.learnedArticleIdsToday) score += 4
+    if (isRead) score -= 2
+    // Prefer Hindi-script briefs when the user chose Hindi.
+    if (preferences.language == AppLanguage.Hindi) {
+        score += if (looksLikeHindiContent(headline, summary)) 12 else 0
+    }
+    return score
 }

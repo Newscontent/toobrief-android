@@ -15,15 +15,18 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.prod.contentnews.AndroidDependencyGraph
 import com.prod.contentnews.BuildConfig
 import com.prod.contentnews.MainActivity
 import com.prod.contentnews.R
+import com.prod.contentnews.core.model.InboxNotification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 class ContentNewsMessagingService : FirebaseMessagingService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -48,10 +51,10 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         Log.d(TAG, "Push received from=${message.from} data=$data")
         val title = data["title"].orEmpty().ifBlank {
             message.notification?.title.orEmpty()
-        }
+        }.trim().take(40)
         val body = data["body"].orEmpty().ifBlank {
             message.notification?.body.orEmpty()
-        }
+        }.trim().take(120)
         if (title.isBlank() && body.isBlank()) {
             Log.w(TAG, "Ignoring empty FCM payload")
             return
@@ -60,6 +63,22 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         val notificationId = data[PushIntents.EXTRA_NOTIFICATION_ID].orEmpty()
         val imageUrl = data["imageUrl"].orEmpty()
         serviceScope.launch {
+            val inboxId = articleId.ifBlank { UUID.randomUUID().toString() }
+            runCatching {
+                AndroidDependencyGraph.getNotificationInbox(applicationContext).add(
+                    InboxNotification(
+                        id = inboxId,
+                        title = title.ifBlank { getString(R.string.app_name) },
+                        body = body,
+                        articleId = articleId,
+                        imageUrl = imageUrl,
+                        receivedAtEpochMillis = System.currentTimeMillis(),
+                        isRead = false,
+                    ),
+                )
+            }.onFailure { error ->
+                Log.w(TAG, "Failed to persist inbox notification", error)
+            }
             val bitmap = if (imageUrl.isNotBlank()) downloadBitmap(imageUrl) else null
             showBigPictureNotification(
                 title = title.ifBlank { getString(R.string.app_name) },

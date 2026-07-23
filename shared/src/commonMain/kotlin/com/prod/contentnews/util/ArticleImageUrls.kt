@@ -9,36 +9,74 @@ fun Article.isMetadataOnly(): Boolean =
         signal.label == "Rights" && signal.detail == "MetadataOnly"
     }
 
+/** True for placehold.co / logos / icons that must never appear as feed heroes. */
+fun isPlaceholderOrGenericImageUrl(url: String): Boolean {
+    val lowered = url.trim().lowercase()
+    if (lowered.isEmpty()) return true
+    if (!isHttpUrl(lowered)) return true
+    val hints = listOf(
+        "placehold.co",
+        "placeholder",
+        "via.placeholder",
+        "dummyimage",
+        "favicon",
+        "apple-touch-icon",
+        "default-og",
+        "default_share",
+        "fallback-image",
+        "/assets/icons/",
+        "/static/icons/",
+        "/theme/images/",
+    )
+    if (hints.any { it in lowered }) return true
+    val path = lowered.split("?", limit = 2).first()
+    return path.endsWith(".svg") || path.endsWith(".ico") || path.endsWith(".gif")
+}
+
+/**
+ * Story has a real cover photo the feed is allowed to show.
+ * Videos with a playable URL are allowed even without a poster.
+ */
+fun Article.hasFeedVisual(): Boolean {
+    if (mediaType == "video" && !videoUrl.isNullOrBlank()) return true
+    return hasRealCoverImage()
+}
+
+fun Article.hasRealCoverImage(): Boolean =
+    listOfNotNull(posterUrl, imageUrl, thumbnailUrl)
+        .any { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) }
+
 /**
  * Ordered image sources for feed heroes.
  *
  * Publisher URLs first (phone IPs usually work when our server IP is CDN-blocked),
- * then the backend proxy as backup for hosts that only allow server-side fetch.
- * Never invent a proxy-only candidate when the article has no image fields.
+ * then the backend proxy as backup. Never invents a proxy when there is no cover.
  */
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
     val base = apiBaseUrl.trimEnd('/')
     val proxy = if (base.isNotBlank()) "$base/v1/articles/$id/image?w=$widthPx" else null
 
     fun isOurProxy(url: String): Boolean {
-        if (base.isBlank()) return false
-        return url.startsWith(base) && url.contains("/v1/articles/") && url.contains("/image")
+        if (proxy != null && url == proxy) return true
+        return url.contains("/v1/articles/") && url.contains("/image")
     }
 
     val publisherUrls = listOfNotNull(
-        posterUrl?.takeIf(::isHttpUrl),
-        imageUrl?.takeIf(::isHttpUrl),
-        thumbnailUrl?.takeIf(::isHttpUrl),
+        posterUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
+        imageUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
+        thumbnailUrl?.takeIf {
+            isHttpUrl(it) && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
+        },
     ).filterNot(::isOurProxy).distinct()
 
-    val proxyUrls = buildList {
-        imageUrl?.takeIf { isHttpUrl(it) && isOurProxy(it) }?.let(::add)
-        proxy?.let(::add)
-    }.distinct()
-
-    // No invented proxy URL when the article has no image — keep imageless cards hidden.
-    if (publisherUrls.isEmpty() && proxyUrls.isEmpty()) return emptyList()
-    return (publisherUrls + proxyUrls).distinct()
+    if (publisherUrls.isEmpty()) {
+        // Allow an already-proxied imageUrl left in old cache, otherwise hide.
+        val proxied = listOfNotNull(
+            imageUrl?.takeIf { isHttpUrl(it) && isOurProxy(it) },
+        )
+        return proxied
+    }
+    return (publisherUrls + listOfNotNull(proxy)).distinct()
 }
 
 /**
@@ -46,9 +84,11 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
  */
 fun Article.directImageUrls(): List<String> =
     listOfNotNull(
-        posterUrl?.takeIf(::isHttpUrl),
-        imageUrl?.takeIf(::isHttpUrl),
-        thumbnailUrl?.takeIf { isHttpUrl(it) && it != imageUrl },
+        posterUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
+        imageUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
+        thumbnailUrl?.takeIf {
+            isHttpUrl(it) && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
+        },
     ).distinct()
 
 /**

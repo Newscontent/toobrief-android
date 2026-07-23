@@ -8,6 +8,7 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.FeedPageResult
 import com.prod.contentnews.core.network.FEED_PAGE_SIZE
+import com.prod.contentnews.util.hasFeedVisual
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -23,6 +24,7 @@ class RoomArticleRepository(
         String,
     ) -> FeedPageResult,
     private val remoteSearch: suspend (String, UserNewsPreferences, String) -> List<Article>,
+    private val remoteArticle: suspend (String) -> Article?,
     private val remoteSync: suspend (String, UserNewsPreferences) -> Unit,
     private val deviceIdProvider: suspend () -> String,
 ) : ArticleRepository {
@@ -51,20 +53,48 @@ class RoomArticleRepository(
             val remote = remoteSearch(trimmed, preferences, deviceId)
             val existingById =
                 articleDao.articlesById(remote.map { article -> article.id }).associateBy { it.id }
-            emit(
-                remote.map { article ->
-                    val existing = existingById[article.id]
-                    article.copy(
-                        isSaved = existing?.isSaved ?: article.isSaved,
-                        isRead = existing?.isRead ?: article.isRead,
-                    )
-                },
-            )
+            val merged = remote.map { article ->
+                val existing = existingById[article.id]
+                article.copy(
+                    isSaved = existing?.isSaved ?: article.isSaved,
+                    isRead = existing?.isRead ?: article.isRead,
+                )
+            }
+            if (merged.isNotEmpty()) {
+                val startRank = articleDao.maxFeedRank() + 1
+                articleDao.mergeRemoteArticles(
+                    merged.mapIndexed { index, article ->
+                        article.asEntity(feedRank = startRank + index)
+                    },
+                )
+            }
+            emit(merged)
         }
     }
 
     override fun article(id: String): Flow<Article?> =
         articleDao.article(id).map { entity -> entity?.asExternalModel() }
+
+    override suspend fun ensureArticle(id: String): Article? {
+        val trimmed = id.trim()
+        if (trimmed.isBlank()) return null
+        articleDao.articlesById(listOf(trimmed)).firstOrNull()?.asExternalModel()?.let { return it }
+        val remote = remoteArticle(trimmed) ?: return null
+        val existing = articleDao.articlesById(listOf(remote.id)).firstOrNull()
+        val rank = if (existing != null) existing.feedRank else articleDao.maxFeedRank() + 1
+        articleDao.mergeRemoteArticles(
+            listOf(
+                remote.copy(
+                    isSaved = existing?.isSaved ?: remote.isSaved,
+                    isRead = existing?.isRead ?: remote.isRead,
+                ).asEntity(feedRank = rank),
+            ),
+        )
+        return remote.copy(
+            isSaved = existing?.isSaved ?: remote.isSaved,
+            isRead = existing?.isRead ?: remote.isRead,
+        )
+    }
 
     override fun hasMoreFeed(): Boolean = hasMore
 
@@ -73,42 +103,47 @@ class RoomArticleRepository(
         query: FeedQuery,
     ): FeedRefreshResult {
         val existingIds = articleDao.getAllArticleIds().toSet()
+        val readIds = articleDao.getReadArticleIds().toHashSet()
         val deviceId = deviceIdProvider()
         remoteSync(deviceId, preferences)
-        val page = remoteFeedPage(
-            null,
-            preferences,
-            deviceId,
-            FEED_PAGE_SIZE,
-            query.categories,
-            query.contentType,
-        )
-        nextCursor = page.nextCursor
-        hasMore = !page.nextCursor.isNullOrBlank()
         val categoryNames = query.categories
             .split(",")
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-        val newArticleCount = page.articles.count { article -> article.id !in existingIds }
-        if (query.replaceLocalFeed) {
+
+        val unseen = collectUnseenArticles(
+            preferences = preferences,
+            deviceId = deviceId,
+            query = query,
+            readIds = readIds,
+            targetCount = FEED_PAGE_SIZE,
+            maxPages = UNSEEN_REFRESH_MAX_PAGES,
+            startCursor = null,
+        )
+
+        val remoteEntities = unseen.mapIndexed { index, article ->
+            article.asEntity(feedRank = index)
+        }
+        val visibleCount = remoteEntities.count { entity ->
+            entity.asExternalModel().hasFeedVisual()
+        }
+
+        // Always rebuild the unsaved queue from unread candidates (skip already-seen).
+        if (remoteEntities.isNotEmpty()) {
             articleDao.replaceFeedFromRemote(
-                remoteArticles = page.articles.mapIndexed { index, article ->
-                    article.asEntity(feedRank = index)
-                },
+                remoteArticles = remoteEntities,
                 categoryNames = categoryNames,
             )
-        } else {
-            val staleCutoff = kotlin.time.Clock.System.now().toEpochMilliseconds() - STALE_ARTICLE_MILLIS
-            articleDao.syncFeedFromRemote(
-                remoteArticles = page.articles.mapIndexed { index, article ->
-                    article.asEntity(feedRank = index)
-                },
-                staleCutoffMillis = staleCutoff,
+        } else if (existingIds.isEmpty()) {
+            articleDao.replaceFeedFromRemote(
+                remoteArticles = emptyList(),
+                categoryNames = categoryNames,
             )
         }
+
         return FeedRefreshResult(
-            newArticleCount = newArticleCount,
-            totalSynced = page.articles.size,
+            newArticleCount = unseen.count { article -> article.id !in existingIds },
+            totalSynced = visibleCount,
         )
     }
 
@@ -120,30 +155,85 @@ class RoomArticleRepository(
         if (!hasMore || cursor.isNullOrBlank()) {
             return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
         }
+        val readIds = articleDao.getReadArticleIds().toHashSet()
         val deviceId = deviceIdProvider()
-        val page = remoteFeedPage(
-            cursor,
-            preferences,
-            deviceId,
-            FEED_PAGE_SIZE,
-            query.categories,
-            query.contentType,
-        )
-        nextCursor = page.nextCursor
-        hasMore = !page.nextCursor.isNullOrBlank()
-        if (page.articles.isEmpty()) {
-            return FeedLoadMoreResult(appendedCount = 0, hasMore = hasMore)
+        var appendedCount = 0
+        // Try current page; if almost all seen, request the next cursor once.
+        repeat(2) {
+            val pageCursor = nextCursor
+            if (!hasMore || pageCursor.isNullOrBlank()) {
+                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = false)
+            }
+            val page = remoteFeedPage(
+                pageCursor,
+                preferences,
+                deviceId,
+                FEED_PAGE_SIZE,
+                query.categories,
+                query.contentType,
+            )
+            nextCursor = page.nextCursor
+            hasMore = !page.nextCursor.isNullOrBlank()
+            val unread = page.articles
+                .asSequence()
+                .filter { article -> article.passesCacheVisualFilter(query.contentType) }
+                .filter { article -> article.id !in readIds }
+                .distinctBy { article -> article.id }
+                .toList()
+            if (unread.isNotEmpty()) {
+                val startRank = articleDao.maxFeedRank() + 1
+                articleDao.appendFeedArticles(
+                    unread.mapIndexed { index, article ->
+                        article.asEntity(feedRank = startRank + index)
+                    },
+                )
+                appendedCount = unread.size
+                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = hasMore)
+            }
         }
-        val startRank = articleDao.maxFeedRank() + 1
-        articleDao.appendFeedArticles(
-            page.articles.mapIndexed { index, article ->
-                article.asEntity(feedRank = startRank + index)
-            },
-        )
-        return FeedLoadMoreResult(
-            appendedCount = page.articles.size,
-            hasMore = hasMore,
-        )
+        return FeedLoadMoreResult(appendedCount = 0, hasMore = hasMore)
+    }
+
+    /**
+     * Walk feed pages from [startCursor], skipping locally-read IDs, until [targetCount]
+     * unread articles are collected or [maxPages] is hit.
+     */
+    private suspend fun collectUnseenArticles(
+        preferences: UserNewsPreferences,
+        deviceId: String,
+        query: FeedQuery,
+        readIds: Set<String>,
+        targetCount: Int,
+        maxPages: Int,
+        startCursor: String?,
+    ): List<Article> {
+        val collected = ArrayList<Article>(targetCount)
+        val collectedIds = HashSet<String>()
+        var cursor = startCursor
+        var pagesFetched = 0
+        while (collected.size < targetCount && pagesFetched < maxPages) {
+            val page = remoteFeedPage(
+                cursor,
+                preferences,
+                deviceId,
+                FEED_PAGE_SIZE,
+                query.categories,
+                query.contentType,
+            )
+            pagesFetched++
+            nextCursor = page.nextCursor
+            hasMore = !page.nextCursor.isNullOrBlank()
+            for (article in page.articles) {
+                if (!article.passesCacheVisualFilter(query.contentType)) continue
+                if (article.id in readIds) continue
+                if (!collectedIds.add(article.id)) continue
+                collected.add(article)
+                if (collected.size >= targetCount) break
+            }
+            cursor = page.nextCursor
+            if (cursor.isNullOrBlank()) break
+        }
+        return collected
     }
 
     override suspend fun setSaved(articleId: String, saved: Boolean) {
@@ -155,6 +245,13 @@ class RoomArticleRepository(
     }
 
     private companion object {
-        const val STALE_ARTICLE_MILLIS = 72L * 60L * 60L * 1_000L
+        const val UNSEEN_REFRESH_MAX_PAGES = 5
+
+        fun Article.passesCacheVisualFilter(contentType: String): Boolean =
+            contentType == "video" ||
+                !imageUrl.isNullOrBlank() ||
+                !posterUrl.isNullOrBlank() ||
+                !thumbnailUrl.isNullOrBlank() ||
+                (mediaType == "video" && !videoUrl.isNullOrBlank())
     }
 }

@@ -347,6 +347,17 @@ def _apply_filters(
     return filtered
 
 
+def _has_real_story_image(row: ArticleRow) -> bool:
+    """True when the article has a non-generic hero photo in the DB."""
+    from image_resolver import is_generic_publisher_image_url
+
+    for attr in ("image_url", "poster_url", "thumbnail_url"):
+        url = (getattr(row, attr, None) or "").strip()
+        if url and not is_generic_publisher_image_url(url):
+            return True
+    return False
+
+
 def _mix_publisher_diverse(
     rows: list[ArticleRow],
     limit: int,
@@ -439,15 +450,21 @@ def _english_language_values() -> tuple[str, ...]:
 
 
 def _apply_language_scope(query, language: str):
-    """Prefer the requested language but always allow English content.
+    """Scope articles by UI language.
 
-    UI language is mostly for app chrome localization; most ingested articles are
-    English, so a hard language filter empties the feed for Hindi/etc.
+    - English: English-only (drops mis-tagged non-English).
+    - Hindi (hi): prefer Hindi first by filtering to hi|en; ranking boosts Hindi
+      on the client. Soft allow English so the feed never empties.
+    - Other languages: requested language + English fallback.
     """
     if not language:
         return query
     if language == "en":
         return query.filter(ArticleRow.language.in_(_english_language_values()))
+    if language == "hi":
+        return query.filter(
+            ArticleRow.language.in_(["hi", *_english_language_values()])
+        )
     return query.filter(
         ArticleRow.language.in_([language, *_english_language_values()])
     )
@@ -459,6 +476,11 @@ def _rows_match_language(rows: list, language: str) -> list:
     english = set(_english_language_values())
     if language == "en":
         return [row for row in rows if (row.language or "en") in english]
+    if language == "hi":
+        # Prefer Hindi rows first, then English fallback.
+        hindi = [row for row in rows if (row.language or "en") == "hi"]
+        english_rows = [row for row in rows if (row.language or "en") in english]
+        return hindi + english_rows
     allowed = {language, *english}
     return [row for row in rows if (row.language or "en") in allowed]
 
@@ -721,10 +743,15 @@ def _build_feed_response(
         )
         rows = _apply_filters(rows, hidden, blocked_publishers, blocked_kw)
         rows = apply_feed_quality_filters(rows)
-        if content_type == "image":
-            rows = [row for row in rows if (row.media_type or "image") != "video"]
-        elif content_type == "video":
+        if content_type == "video":
             rows = [row for row in rows if video_eligible_for_feed(row)]
+        else:
+            # Permanent product rule: non-video feed cards must have a real story photo.
+            rows = [
+                row
+                for row in rows
+                if (row.media_type or "image") != "video" and _has_real_story_image(row)
+            ]
         interests = user_interest_by_device(session, device_id)
         topic_affinity = topic_affinity_by_device(session, device_id)
         trending = trending_by_cluster(session)
@@ -1100,7 +1127,7 @@ def article_image(
     fmt: str = Query(default="webp", pattern="^(webp|jpeg|jpg|png)$"),
 ):
     # Public so <img src> works in admin dashboard and clients without custom headers.
-    # Hot path: Redis → hosted R2 → stored publisher URLs → budgeted rescue scrape.
+    # Hot path: Redis â†’ hosted R2 â†’ stored publisher URLs â†’ budgeted rescue scrape.
     # fmt=jpeg is required for FCM notification.image (WebP often fails in tray).
     from image_resolver import is_generic_publisher_image_url
     from hero_image import HERO_RESCUE_ENABLED, mirror_hero_bytes, resolve_and_apply_hero
@@ -1141,13 +1168,13 @@ def article_image(
         add_candidate(row.image_url)
         add_candidate(getattr(row, "poster_url", None))
         add_candidate(getattr(row, "thumbnail_url", None))
-        # Also try upgraded CDN variants (e.g. BBC /240/ → /976/).
+        # Also try upgraded CDN variants (e.g. BBC /240/ â†’ /976/).
         from image_resolver import upgrade_image_url
 
         for url in list(image_candidates):
             add_candidate(upgrade_image_url(url))
 
-    # Browser UA — bot UAs are blocked by many news CDNs from this host IP.
+    # Browser UA â€” bot UAs are blocked by many news CDNs from this host IP.
     _IMAGE_FETCH_UA = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -1251,7 +1278,7 @@ def article_image(
         except Exception:
             pass
 
-    # Never serve solid category placeholders as "hero images" — app must hide
+    # Never serve solid category placeholders as "hero images" â€” app must hide
     # imageless cards instead of showing purple "World News" blocks.
     raise HTTPException(status_code=404, detail="Image not available")
 
@@ -1347,6 +1374,43 @@ def record_hide(payload: EventRequest, _: None = Depends(require_api_key)):
 @app.post("/api/v1/events/video_view", response_model=EventResponse)
 def record_video_view(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("video_view", payload)
+
+
+@app.post("/api/v1/events/notif_open", response_model=EventResponse)
+def record_notif_open(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("notif_open", payload)
+
+
+@app.post("/api/v1/events/ritual_complete", response_model=EventResponse)
+def record_ritual_complete(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("ritual_complete", payload)
+
+
+@app.post("/api/v1/events/hub_switch", response_model=EventResponse)
+def record_hub_switch(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("hub_switch", payload)
+
+
+@app.post("/api/v1/events/discover_section_tap", response_model=EventResponse)
+def record_discover_section_tap(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("discover_section_tap", payload)
+
+
+@app.post("/api/v1/events/session_start", response_model=EventResponse)
+def record_session_start(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("session_start", payload)
+
+
+@app.get("/api/v1/analytics/retention")
+def retention_report(
+    days: int = Query(default=14, ge=2, le=90),
+    _: None = Depends(require_api_key),
+):
+    """Basic D1/D7 retention from session_start + any event activity."""
+    from retention_analytics import compute_retention
+
+    with SessionLocal() as session:
+        return compute_retention(session, days=days)
 
 
 @app.post("/api/v1/events/postcard", response_model=EventResponse)

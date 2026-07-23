@@ -38,6 +38,11 @@ interface NewsAnalytics {
     suspend fun recordPostcardView(postcardId: String) = Unit
     suspend fun recordPostcardShare(postcardId: String) = Unit
     suspend fun adsEnabled(): Boolean = false
+    suspend fun recordNotifOpen(articleId: String = "", metadata: Map<String, String> = emptyMap()) = Unit
+    suspend fun recordRitualComplete(metadata: Map<String, String> = emptyMap()) = Unit
+    suspend fun recordHubSwitch(hub: String) = Unit
+    suspend fun recordDiscoverSectionTap(section: String) = Unit
+    suspend fun recordSessionStart(metadata: Map<String, String> = emptyMap()) = Unit
 }
 
 object NoOpNewsAnalytics : NewsAnalytics
@@ -138,6 +143,28 @@ class KtorNewsAnalytics(
 
     override suspend fun recordPostcardShare(postcardId: String) {
         postPostcardEvent(postcardId, "share")
+    }
+
+    override suspend fun recordNotifOpen(articleId: String, metadata: Map<String, String>) {
+        postEvent("notif_open", articleId.ifBlank { "system" }, metadata)
+    }
+
+    override suspend fun recordRitualComplete(metadata: Map<String, String>) {
+        postEvent("ritual_complete", "system", metadata)
+    }
+
+    override suspend fun recordHubSwitch(hub: String) {
+        if (hub.isBlank()) return
+        postEvent("hub_switch", "system", mapOf("hub" to hub))
+    }
+
+    override suspend fun recordDiscoverSectionTap(section: String) {
+        if (section.isBlank()) return
+        postEvent("discover_section_tap", "system", mapOf("section" to section))
+    }
+
+    override suspend fun recordSessionStart(metadata: Map<String, String>) {
+        postEvent("session_start", "system", metadata)
     }
 
     private suspend fun postPostcardEvent(postcardId: String, action: String) {

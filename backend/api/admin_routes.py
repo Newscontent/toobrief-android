@@ -834,6 +834,33 @@ def admin_send_notification(
     }
 
 
+@router.post("/notifications/daily-spark")
+def admin_send_daily_spark(
+    request: Request,
+    _: str = Depends(require_admin),
+    title: str = "Mind Fuel ready",
+    body: str = "Finish today's 10 stories — keep your streak alive.",
+):
+    """Send the daily ritual reminder to the daily_spark FCM topic (title capped ~40 chars)."""
+    from notification_service import send_fcm_to_topic
+
+    safe_title = (title or "Mind Fuel ready").strip()[:40]
+    safe_body = (body or "Finish today's 10 stories — keep your streak alive.").strip()[:120]
+    sent = send_fcm_to_topic(
+        "daily_spark",
+        safe_title,
+        safe_body,
+        {},
+    )
+    return {
+        "accepted": True,
+        "sent": bool(sent),
+        "topic": "daily_spark",
+        "title": safe_title,
+        "body": safe_body,
+    }
+
+
 @router.get("/postcards")
 def admin_list_postcards(request: Request, _: str = Depends(require_admin)):
     SessionLocal = _get_session_factory(request)

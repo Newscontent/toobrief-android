@@ -66,6 +66,13 @@ Force-open ads only with `ADS_FORCE_ENABLE=1` (emergencies / QA).
 - D1 / D7 retention on engagement (learned preferred)
 - Pull-to-refresh → new story rate
 - Stories finished per session
+- Share rate of briefs (WhatsApp format)
 - Weekly active readers (not vanity installs alone)
 - Exam / AI / Civic lane depth (≥20 distinct quality cards/day each)
 - Organic installs via postcard UTMs before paid UA
+- **D1 / D7 retention** — `GET /api/v1/analytics/retention?days=14`
+- Notification open (`notif_open`) vs disable rate
+- Ritual complete rate (`ritual_complete`)
+- Discover section taps (`discover_section_tap`)
+
+See also: [STORE_LISTING_CREATIVES.md](STORE_LISTING_CREATIVES.md) for Play Store screenshots and share-led acquisition.

@@ -11,6 +11,8 @@ private val nonLatinScriptRegex = Regex(
     """[\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0A80-\u0AFF\u0B00-\u0B7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F\u0600-\u06FF]""",
 )
 
+private val hindiScriptRegex = Regex("""[\u0900-\u097F]""")
+
 private val latinWordRegex = Regex("""[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}""")
 
 /**
@@ -29,6 +31,13 @@ fun looksLikeEnglishContent(headline: String, summary: String): Boolean {
         return false
     }
     return true
+}
+
+/** True when headline/summary contain Devanagari (Hindi) script. */
+fun looksLikeHindiContent(headline: String, summary: String): Boolean {
+    val sample = "$headline $summary".trim()
+    if (sample.isBlank()) return false
+    return hindiScriptRegex.containsMatchIn(sample)
 }
 
 fun AppLanguage.requiresEnglishBody(): Boolean = this == AppLanguage.English

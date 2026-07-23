@@ -27,9 +27,11 @@ actual object FcmTopicManager {
             val messaging = FirebaseMessaging.getInstance()
             if (enabled) {
                 messaging.subscribeToTopic("breaking")
+                messaging.subscribeToTopic(com.prod.contentnews.core.model.DAILY_SPARK_FCM_TOPIC)
                 topics.forEach { topic -> messaging.subscribeToTopic(sanitizeTopic(topic)) }
             } else {
                 messaging.unsubscribeFromTopic("breaking")
+                messaging.unsubscribeFromTopic(com.prod.contentnews.core.model.DAILY_SPARK_FCM_TOPIC)
                 topics.forEach { topic -> messaging.unsubscribeFromTopic(sanitizeTopic(topic)) }
             }
         }

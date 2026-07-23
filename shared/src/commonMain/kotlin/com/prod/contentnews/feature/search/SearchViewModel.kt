@@ -36,6 +36,9 @@ class SearchViewModel(
 
     fun setQuery(value: String) {
         query.value = value
+    }
+
+    fun commitRecentSearch(value: String = query.value) {
         val trimmed = value.trim()
         if (trimmed.isNotBlank()) {
             viewModelScope.launch {
