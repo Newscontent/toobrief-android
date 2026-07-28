@@ -124,11 +124,16 @@ def pushes_sent_today(session) -> int:
     )
 
 
-def check_send_allowed(session) -> tuple[bool, str]:
+def check_send_allowed(
+    session,
+    *,
+    skip_daily_cap: bool = False,
+    skip_quiet_hours: bool = False,
+) -> tuple[bool, str]:
     """Return (allowed, reason). reason is empty when allowed."""
-    if is_quiet_hours():
+    if not skip_quiet_hours and is_quiet_hours():
         return False, "quiet_hours"
-    if NOTIFICATION_MAX_PER_DAY > 0:
+    if not skip_daily_cap and NOTIFICATION_MAX_PER_DAY > 0:
         sent = pushes_sent_today(session)
         if sent >= NOTIFICATION_MAX_PER_DAY:
             return False, f"daily_limit:{sent}/{NOTIFICATION_MAX_PER_DAY}"

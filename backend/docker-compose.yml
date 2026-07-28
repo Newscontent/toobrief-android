@@ -120,6 +120,7 @@ services:
         ADMIN_UI_DIR: admin-ui-dist
         API_DASHBOARD_REF: ${API_DASHBOARD_REF:-main}
     restart: unless-stopped
+    working_dir: /app
     command: celery -A celery_app.celery_app worker --loglevel=info --concurrency=2 --pool=threads
     depends_on:
       postgres:
@@ -127,6 +128,7 @@ services:
       redis:
         condition: service_healthy
     environment:
+      PYTHONPATH: /app
       DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
@@ -180,11 +182,13 @@ services:
         ADMIN_UI_DIR: admin-ui-dist
         API_DASHBOARD_REF: ${API_DASHBOARD_REF:-main}
     restart: unless-stopped
+    working_dir: /app
     command: celery -A celery_app.celery_app beat --loglevel=info
     depends_on:
       redis:
         condition: service_healthy
     environment:
+      PYTHONPATH: /app
       DATABASE_URL: postgresql://news:${POSTGRES_PASSWORD:-news}@postgres:5432/trusted_news
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0

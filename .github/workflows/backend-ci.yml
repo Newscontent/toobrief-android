@@ -1,19 +1,10 @@
 name: Backend CI
 
 on:
-  push:
-    branches: ["*"]
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend-ci.yml"
-  pull_request:
-    branches: ["*"]
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend-ci.yml"
+  workflow_call:
 
 concurrency:
-  group: backend-ci-${{ github.ref }}
+  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -73,4 +64,3 @@ jobs:
         run: |
           cd backend
           python -m pytest api/ -v --tb=short -p no:warnings
-        # Fail the job when tests fail (soft-launch gate)

@@ -50,6 +50,6 @@ celery_app.conf.beat_schedule = {
     },
     "send-scheduled-digests": {
         "task": "tasks.send_scheduled_digests",
-        "schedule": 300.0,
+        "schedule": 60.0,
     },
 }

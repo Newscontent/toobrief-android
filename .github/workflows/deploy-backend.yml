@@ -21,7 +21,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           timeout: 60s
-          command_timeout: 20m
+          command_timeout: 25m
           script: |
             set -e
             cd /opt/trusted-news/trusted-news
@@ -32,9 +32,35 @@ jobs:
               echo "ERROR: backend/.env missing on VPS. Copy from .env.example and set secrets."
               exit 1
             fi
-            docker compose pull
-            docker compose build api
-            # Full ingest pipeline: redis + Celery worker/beat must run with USE_CELERY_INGEST=true
+
+            # Bake admin UI into images when sibling api-dashboard is present on the VPS.
+            DASHBOARD="/opt/trusted-news/api-dashboard"
+            if [ -d "$DASHBOARD" ]; then
+              echo "Refreshing admin UI from $DASHBOARD …"
+              if [ -d "$DASHBOARD/.git" ]; then
+                git -C "$DASHBOARD" fetch origin main || true
+                git -C "$DASHBOARD" reset --hard origin/main || true
+              fi
+              (
+                cd "$DASHBOARD"
+                if [ -f package-lock.json ]; then
+                  npm ci
+                else
+                  npm install
+                fi
+                npm run build
+              )
+              rm -rf admin-ui-dist
+              mkdir -p admin-ui-dist
+              cp -a "$DASHBOARD/dist/." admin-ui-dist/
+            elif [ -x scripts/build-api-image.sh ]; then
+              echo "api-dashboard missing; building images without refreshing admin UI."
+            fi
+
+            docker compose pull || true
+            # api, worker, and beat share the same image context — rebuild all three
+            # so Celery never keeps stale notification/digest code.
+            docker compose build api worker beat
             docker compose up -d postgres redis api worker beat
             echo "Waiting for API health..."
             for i in $(seq 1 90); do
@@ -42,6 +68,10 @@ jobs:
                 curl -fsS http://127.0.0.1:8000/health
                 echo
                 docker compose ps
+                echo "Worker code signature:"
+                docker compose exec -T worker python -c \
+                  "import inspect; from push_digest_service import pick_digest_article; print(inspect.signature(pick_digest_article))" \
+                  || true
                 exit 0
               fi
               sleep 2
@@ -50,4 +80,5 @@ jobs:
             docker compose ps
             docker compose logs api --tail 50
             docker compose logs worker --tail 30
+            docker compose logs beat --tail 20
             exit 1

@@ -2,12 +2,19 @@
 
 import logging
 import os
+import sys
+
+# Ensure /app is importable when Celery changes cwd under thread pool.
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
 
 from celery_app import celery_app
 from feed_cache import invalidate_feed_cache
 from ingest import ingest_all_feeds
 from models import ArticleRow, create_session_factory
 from publish_service import auto_approve_stale_pending, publish_raw_articles
+from push_digest_service import run_due_digests
 from video_processor import process_pending_videos
 from analytics_service import source_trust_scores, trending_by_cluster
 from cluster_service import cluster_source_count_normalized
@@ -101,10 +108,9 @@ def auto_approve_stale_pending_task() -> dict:
 
 @celery_app.task(name="tasks.send_scheduled_digests")
 def send_scheduled_digests_task() -> dict:
-    from push_digest_service import run_due_digests
-
     with SessionLocal() as session:
         result = run_due_digests(session)
+        session.commit()
     logger.info(
         "Scheduled digests enabled=%s sent=%s skipped=%s",
         result.get("enabled"),

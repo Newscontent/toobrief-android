@@ -17,7 +17,7 @@ LANE_DEFINITIONS: dict[str, dict[str, Any]] = {
             "UPSC/SSC · {headline}",
         ],
         "titles_b": [
-            "Mind Fuel · exams",
+            "Exam signal",
             "Learn this in 60 words",
             "Today’s CA brief: {headline}",
         ],
@@ -33,7 +33,7 @@ LANE_DEFINITIONS: dict[str, dict[str, Any]] = {
             "Model / tools update",
         ],
         "titles_b": [
-            "Mind Fuel · AI",
+            "AI signal",
             "Skip the doomscroll — read this",
             "Career-ready AI brief",
         ],
@@ -49,7 +49,7 @@ LANE_DEFINITIONS: dict[str, dict[str, Any]] = {
             "Curiosity card",
         ],
         "titles_b": [
-            "Mind Fuel · civic IQ",
+            "Civic signal",
             "One useful fact today",
             "Learn, don’t doomscroll",
         ],
@@ -64,7 +64,7 @@ LANE_DEFINITIONS: dict[str, dict[str, Any]] = {
             "Just in: {headline}",
         ],
         "titles_b": [
-            "EyeNewz alert: {headline}",
+            "Breaking: {headline}",
             "Flash: {headline}",
         ],
         "body": "{summary}",

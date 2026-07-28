@@ -94,12 +94,16 @@ class PushDigestSlotRequest(BaseModel):
 
 class PushDigestScheduleRequest(BaseModel):
     enabled: bool = True
+    mode: str = "interval"
+    intervalMinutes: int = 30
+    intervalHeading: str = ""
+    intervalLane: str = "rotate"
     pushesPerDay: int = 3
     slots: list[PushDigestSlotRequest] = []
 
 
 class PushDigestRunNowRequest(BaseModel):
-    slotId: str
+    slotId: Optional[str] = None
     force: bool = False
 
 
@@ -577,10 +581,19 @@ def admin_put_notification_schedule(
 ):
     from push_digest_service import save_push_digest_settings, schedule_status
 
+    mode = (body.mode or "interval").strip().lower()
+    if mode not in {"interval", "slots"}:
+        raise HTTPException(status_code=400, detail="mode must be interval or slots")
     if body.pushesPerDay < 1 or body.pushesPerDay > 6:
         raise HTTPException(status_code=400, detail="pushesPerDay must be 1–6")
+    if body.intervalMinutes < 15 or body.intervalMinutes > 120:
+        raise HTTPException(status_code=400, detail="intervalMinutes must be 15–120")
     payload = {
         "enabled": body.enabled,
+        "mode": mode,
+        "intervalMinutes": body.intervalMinutes,
+        "intervalHeading": body.intervalHeading,
+        "intervalLane": body.intervalLane,
         "pushesPerDay": body.pushesPerDay,
         "slots": [slot.model_dump() for slot in body.slots],
     }
@@ -592,7 +605,7 @@ def admin_put_notification_schedule(
                 article_id="system",
                 action="push_digest_schedule",
                 actor=actor,
-                note=f"enabled={body.enabled};pushesPerDay={body.pushesPerDay}",
+                note=f"enabled={body.enabled};mode={mode};interval={body.intervalMinutes};pushesPerDay={body.pushesPerDay}",
                 recorded_at_epoch_millis=now_ms(),
             )
         )
@@ -606,24 +619,41 @@ def admin_run_digest_now(
     request: Request,
     actor: str = Depends(require_admin),
 ):
-    from push_digest_service import get_push_digest_settings, send_digest_for_slot
+    from push_digest_service import (
+        get_push_digest_settings,
+        send_digest_for_slot,
+        send_interval_digest,
+    )
 
     SessionLocal = _get_session_factory(request)
     with SessionLocal() as session:
         settings = get_push_digest_settings(session)
-        slot = next(
-            (s for s in (settings.get("slots") or []) if s.get("id") == body.slotId),
-            None,
-        )
-        if slot is None:
-            raise HTTPException(status_code=404, detail="Unknown slotId")
-        result = send_digest_for_slot(session, slot, force=bool(body.force))
+        mode = settings.get("mode") or "interval"
+        if mode == "interval" and not body.slotId:
+            result = send_interval_digest(session, settings, force=bool(body.force))
+            action_note = (
+                f"mode=interval;sent={result.get('sent')};reason={result.get('reason')}"
+            )
+        else:
+            slot_id = body.slotId
+            if not slot_id:
+                raise HTTPException(status_code=400, detail="slotId required in slots mode")
+            slot = next(
+                (s for s in (settings.get("slots") or []) if s.get("id") == slot_id),
+                None,
+            )
+            if slot is None:
+                raise HTTPException(status_code=404, detail="Unknown slotId")
+            result = send_digest_for_slot(session, slot, force=bool(body.force))
+            action_note = (
+                f"slot={slot_id};sent={result.get('sent')};reason={result.get('reason')}"
+            )
         session.add(
             AdminActionRow(
                 article_id=result.get("articleId") or "system",
                 action="push_digest_run_now",
                 actor=actor,
-                note=f"slot={body.slotId};sent={result.get('sent')};reason={result.get('reason')}",
+                note=action_note,
                 recorded_at_epoch_millis=now_ms(),
             )
         )
@@ -758,7 +788,7 @@ def admin_send_notification(
         if lane:
             rendered = render_lane_push(
                 lane,
-                headline=body.headline or title or "Mind Fuel brief",
+                headline=body.headline or title or "News brief",
                 summary=body.summary or push_body,
                 why_it_matters=body.whyItMatters or "",
                 variant=variant or None,
@@ -838,13 +868,13 @@ def admin_send_notification(
 def admin_send_daily_spark(
     request: Request,
     _: str = Depends(require_admin),
-    title: str = "Mind Fuel ready",
+    title: str = "Today’s brief ready",
     body: str = "Finish today's 10 stories — keep your streak alive.",
 ):
     """Send the daily ritual reminder to the daily_spark FCM topic (title capped ~40 chars)."""
     from notification_service import send_fcm_to_topic
 
-    safe_title = (title or "Mind Fuel ready").strip()[:40]
+    safe_title = (title or "Today’s brief ready").strip()[:40]
     safe_body = (body or "Finish today's 10 stories — keep your streak alive.").strip()[:120]
     sent = send_fcm_to_topic(
         "daily_spark",

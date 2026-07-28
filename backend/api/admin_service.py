@@ -1139,7 +1139,9 @@ def get_notification_stats(session: Session) -> dict:
         "latestPushEpochMillis": latest_send_ms,
         "digest": {
             "enabled": digest.get("enabled"),
+            "mode": digest.get("mode"),
             "pushesPerDay": digest.get("pushesPerDay"),
+            "intervalMinutes": digest.get("intervalMinutes"),
             "digestsSentToday": digest.get("digestsSentToday"),
             "nextDue": digest.get("nextDue"),
         },

@@ -119,7 +119,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            articleId.hashCode(),
+            trayRequestCode(articleId, notificationId),
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -143,15 +143,25 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         if (image != null) {
             builder.setLargeIcon(image)
         }
-        val notificationId = if (articleId.isNotBlank()) {
-            articleId.hashCode()
-        } else {
-            (title + body).hashCode()
+        // Prefer server notificationId so each push is a distinct tray entry
+        // (articleId alone collapsed repeats of the same story).
+        val trayId = when {
+            notificationId.isNotBlank() -> notificationId.hashCode()
+            articleId.isNotBlank() -> articleId.hashCode()
+            else -> (title + body).hashCode()
         }
         runCatching {
-            NotificationManagerCompat.from(this).notify(notificationId, builder.build())
+            NotificationManagerCompat.from(this).notify(trayId, builder.build())
         }.onFailure { error ->
             Log.w(TAG, "Failed to post notification", error)
+        }
+    }
+
+    private fun trayRequestCode(articleId: String, notificationId: String): Int {
+        return when {
+            notificationId.isNotBlank() -> notificationId.hashCode()
+            articleId.isNotBlank() -> articleId.hashCode()
+            else -> 0
         }
     }
 
