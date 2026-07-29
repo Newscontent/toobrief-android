@@ -35,9 +35,11 @@ services:
       USE_CELERY_INGEST: "false"
       FEED_CACHE_ENABLED: "false"
       INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://eyenewz.com,https://admin.eyenewz.com,https://www.eyenewz.com}
       API_KEY: ${API_KEY:-}
-      REQUIRE_API_KEY: ${REQUIRE_API_KEY:-false}
+      REQUIRE_API_KEY: ${REQUIRE_API_KEY:-true}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}

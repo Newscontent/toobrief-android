@@ -547,6 +547,20 @@ def admin_analytics(request: Request, _: str = Depends(require_admin)):
         return get_analytics(session)
 
 
+@router.get("/analytics/retention")
+def admin_retention_report(
+    request: Request,
+    days: int = Query(default=14, ge=2, le=90),
+    _: str = Depends(require_admin),
+):
+    """D1/D7 retention — admin-only (was previously behind the shared mobile API key)."""
+    from retention_analytics import compute_retention
+
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        return compute_retention(session, days=days)
+
+
 @router.get("/notifications")
 def admin_notifications(
     request: Request,

@@ -36,7 +36,6 @@ from feed_diversity import (
     apply_topic_diversity,
     demote_seen_articles,
 )
-from ingest_status import load_ingest_status
 from models import (
     ArticleRow,
     DeviceTokenRow,
@@ -51,6 +50,14 @@ from feed_cache import cache_key, get_cached, invalidate_feed_cache, set_cached
 from ranking_service import sort_articles_for_feed
 from source_service import sync_sources_from_config
 from user_profile_service import upsert_user_profile
+from security import (
+    _agent_log,
+    api_docs_enabled,
+    api_keys_match,
+    client_ip,
+    cors_allow_credentials,
+)
+from url_safety import is_safe_outbound_url
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 logging.basicConfig(
@@ -79,7 +86,7 @@ ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv("ALLOWED_ORIGINS", "*").split(",")
     if origin.strip()
-]
+] or ["*"]
 RATE_LIMIT_PER_MINUTE = max(1, int(os.getenv("RATE_LIMIT_PER_MINUTE", "120")))
 FEED_MAX_ARTICLES_PER_PUBLISHER = max(
     1, int(os.getenv("FEED_MAX_ARTICLES_PER_PUBLISHER", "2"))
@@ -93,10 +100,18 @@ VIDEO_AUTOPLAY_ENABLED = os.getenv("VIDEO_AUTOPLAY_ENABLED", "true").lower() in 
     "true",
     "yes",
 }
+_ENABLE_API_DOCS = api_docs_enabled()
+_CORS_ALLOW_CREDENTIALS = cors_allow_credentials(ALLOWED_ORIGINS)
 
 SessionLocal = create_session_factory(DATABASE_URL)
 
-app = FastAPI(title="EyeNewz API", version="1.0.0")
+app = FastAPI(
+    title="EyeNewz API",
+    version="1.0.0",
+    docs_url="/docs" if _ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if _ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if _ENABLE_API_DOCS else None,
+)
 app.state.session_factory = SessionLocal
 
 _rate_buckets: dict[str, list[float]] = defaultdict(list)
@@ -118,16 +133,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         ):
             return await call_next(request)
 
-        client_ip = request.client.host if request.client else "unknown"
+        ip = client_ip(request)
         now = time.time()
         window_start = now - 60.0
 
         # Stricter brute-force guard on login only.
         if path.startswith("/api/v1/admin/login"):
-            login_bucket = _login_rate_buckets[client_ip]
+            login_bucket = _login_rate_buckets[ip]
             login_bucket[:] = [stamp for stamp in login_bucket if stamp >= window_start]
             if len(login_bucket) >= ADMIN_LOGIN_RATE_LIMIT:
-                logger.warning("Admin login rate limit exceeded for %s", client_ip)
+                logger.warning("Admin login rate limit exceeded for %s", ip)
                 return JSONResponse(
                     status_code=429,
                     content={"detail": "Too many login attempts. Try again shortly."},
@@ -135,11 +150,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             login_bucket.append(now)
             return await call_next(request)
 
-        bucket = _rate_buckets[client_ip]
+        bucket = _rate_buckets[ip]
         bucket[:] = [stamp for stamp in bucket if stamp >= window_start]
         if len(bucket) >= RATE_LIMIT_PER_MINUTE:
             logger.warning(
-                "Rate limit exceeded for %s on %s", client_ip, request.url.path
+                "Rate limit exceeded for %s on %s", ip, request.url.path
             )
             return JSONResponse(
                 status_code=429,
@@ -168,10 +183,10 @@ app.add_middleware(RequestLogMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS if ALLOWED_ORIGINS != ["*"] else ["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST", "PATCH"],
-    allow_headers=["*"],
-    allow_credentials=True,
+    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+    allow_credentials=_CORS_ALLOW_CREDENTIALS,
 )
 
 app.include_router(admin_router)
@@ -436,7 +451,7 @@ def _verify_api_key(request: Request) -> None:
             )
         return
     provided = request.headers.get("X-API-Key", "").strip()
-    if provided != API_KEY:
+    if not api_keys_match(provided, API_KEY):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
@@ -512,6 +527,26 @@ def startup() -> None:
             "API_KEY is empty — /v1/* routes are unauthenticated. "
             "Set API_KEY (and app NEWS_API_KEY) or REQUIRE_API_KEY=true for production."
         )
+    # #region agent log
+    _agent_log(
+        "H1",
+        "main.py:startup",
+        "security_boot_config",
+        {
+            "docsEnabled": _ENABLE_API_DOCS,
+            "corsOrigins": ALLOWED_ORIGINS,
+            "corsAllowCredentials": _CORS_ALLOW_CREDENTIALS,
+            "requireApiKey": REQUIRE_API_KEY,
+            "apiKeyConfigured": bool(API_KEY),
+        },
+    )
+    # #endregion
+    logger.info(
+        "Security boot: docs=%s cors_credentials=%s require_api_key=%s",
+        _ENABLE_API_DOCS,
+        _CORS_ALLOW_CREDENTIALS,
+        REQUIRE_API_KEY,
+    )
 
     sentry_dsn = os.getenv("SENTRY_DSN", "").strip()
     if sentry_dsn:
@@ -605,50 +640,29 @@ def _scheduled_auto_approve() -> None:
 
 @app.get("/health")
 def health():
-    now_ms = int(time.time() * 1000)
+    """Public liveness probe only. Rich ops detail lives under admin /health."""
+    now_epoch_ms = int(time.time() * 1000)
     db_ok = False
-    article_count = 0
-    latest_article_ms: Optional[int] = None
-    db_error: Optional[str] = None
-
     try:
         with SessionLocal() as session:
             session.execute(text("SELECT 1"))
-            article_count = session.query(func.count(ArticleRow.id)).scalar() or 0
-            latest_article_ms = session.query(
-                func.max(ArticleRow.published_at_epoch_millis)
-            ).scalar()
             db_ok = True
-    except Exception as exc:
-        db_error = str(exc)
+    except Exception:
         logger.exception("Health check database probe failed")
 
     status = "ok" if db_ok else "degraded"
-    ingest_status = load_ingest_status()
-    body = {
-        "status": status,
-        "time": now_ms,
-        "database": {
-            "ok": db_ok,
-            "articleCount": article_count,
-            "latestArticleEpochMillis": latest_article_ms,
-            "error": db_error,
-        },
-        "ingest": {
-            "lastSuccessEpochMillis": ingest_status.last_success_epoch_ms,
-            "lastInserted": ingest_status.last_inserted,
-            "feedsOk": ingest_status.last_feeds_ok,
-            "feedsFailed": ingest_status.last_feeds_failed,
-            "lastError": ingest_status.last_error,
-            "fetched": ingest_status.fetched,
-            "duplicatesRemoved": ingest_status.duplicates_removed,
-            "rawStaged": ingest_status.raw_staged,
-            "published": ingest_status.published,
-            "pendingReview": ingest_status.pending_review,
-            "providerFetchCounts": ingest_status.provider_fetch_counts,
-        },
-    }
-    return JSONResponse(status_code=200 if db_ok else 503, content=body)
+    # #region agent log
+    _agent_log(
+        "H2",
+        "main.py:health",
+        "public_health_response",
+        {"status": status, "keys": ["status", "time"]},
+    )
+    # #endregion
+    return JSONResponse(
+        status_code=200 if db_ok else 503,
+        content={"status": status, "time": now_epoch_ms},
+    )
 
 
 def _build_feed_response(
@@ -1185,6 +1199,17 @@ def article_image(
             return None
         with httpx.Client(timeout=_IMAGE_PROXY_TIMEOUT, follow_redirects=True) as client:
             for image_url in candidates:
+                if not is_safe_outbound_url(image_url):
+                    # #region agent log
+                    _agent_log(
+                        "H3",
+                        "main.py:article_image",
+                        "ssrf_blocked_image_url",
+                        {"host": (image_url or "")[:120]},
+                    )
+                    # #endregion
+                    logger.warning("Blocked unsafe image URL for article %s", article_id)
+                    continue
                 header_variants = [
                     {
                         "User-Agent": _IMAGE_FETCH_UA,
@@ -1399,18 +1424,6 @@ def record_discover_section_tap(payload: EventRequest, _: None = Depends(require
 @app.post("/api/v1/events/session_start", response_model=EventResponse)
 def record_session_start(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("session_start", payload)
-
-
-@app.get("/api/v1/analytics/retention")
-def retention_report(
-    days: int = Query(default=14, ge=2, le=90),
-    _: None = Depends(require_api_key),
-):
-    """Basic D1/D7 retention from session_start + any event activity."""
-    from retention_analytics import compute_retention
-
-    with SessionLocal() as session:
-        return compute_retention(session, days=days)
 
 
 @app.post("/api/v1/events/postcard", response_model=EventResponse)

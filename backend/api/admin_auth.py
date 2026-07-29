@@ -1,6 +1,7 @@
 """JWT session auth for the web admin dashboard."""
 
 import os
+import secrets
 import time
 from typing import Optional
 
@@ -98,7 +99,7 @@ def require_admin(request: Request) -> str:
 
     if ADMIN_API_KEY:
         provided = request.headers.get("X-API-Key", "").strip()
-        if provided == ADMIN_API_KEY:
+        if secrets.compare_digest(provided, ADMIN_API_KEY):
             return "api-key"
 
     raise HTTPException(status_code=401, detail="Admin authentication required")

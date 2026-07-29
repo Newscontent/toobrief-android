@@ -4,21 +4,29 @@
 
 api.eyenewz.com {
 	encode gzip
+	@docs path /docs /docs/* /redoc /redoc/* /openapi.json
+	respond @docs 404
 	reverse_proxy api:8000
 }
 
 admin.eyenewz.com {
 	encode gzip
+	@docs path /docs /docs/* /redoc /redoc/* /openapi.json
+	respond @docs 404
 	reverse_proxy api:8000
 }
 
 cdn.eyenewz.com {
 	encode gzip
+	@docs path /docs /docs/* /redoc /redoc/* /openapi.json
+	respond @docs 404
 	reverse_proxy api:8000
 }
 
 docs.eyenewz.com {
 	encode gzip
+	@docs path /docs /docs/* /redoc /redoc/* /openapi.json
+	respond @docs 404
 	reverse_proxy api:8000
 }
 
@@ -26,6 +34,8 @@ eyenewz.com, www.eyenewz.com {
 	encode gzip
 	handle /api/* {
 		uri strip_prefix /api
+		@docs path /docs /docs/* /redoc /redoc/* /openapi.json
+		respond @docs 404
 		reverse_proxy api:8000
 	}
 	handle {
