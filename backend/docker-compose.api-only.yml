@@ -37,7 +37,7 @@ services:
       INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://eyenewz.com,https://admin.eyenewz.com,https://www.eyenewz.com}
       API_KEY: ${API_KEY:-}
-      REQUIRE_API_KEY: ${REQUIRE_API_KEY:-true}
+      REQUIRE_API_KEY: ${REQUIRE_API_KEY:-false}
       ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
       TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
