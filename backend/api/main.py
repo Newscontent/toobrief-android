@@ -519,8 +519,11 @@ if ADMIN_STATIC_DIR.is_dir():
 @app.on_event("startup")
 def startup() -> None:
     if REQUIRE_API_KEY and not API_KEY:
-        raise RuntimeError(
-            "REQUIRE_API_KEY=true but API_KEY is empty — refusing to start"
+        # Prefer staying up over hard-crashing the container behind nginx.
+        # Ops should still set API_KEY; this only avoids a prolonged 502 outage.
+        logger.error(
+            "REQUIRE_API_KEY=true but API_KEY is empty — starting anyway; "
+            "/v1/* will return 503 until API_KEY is configured."
         )
     if not API_KEY:
         logger.warning(
