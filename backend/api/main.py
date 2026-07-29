@@ -51,7 +51,6 @@ from ranking_service import sort_articles_for_feed
 from source_service import sync_sources_from_config
 from user_profile_service import upsert_user_profile
 from security import (
-    _agent_log,
     api_docs_enabled,
     api_keys_match,
     client_ip,
@@ -530,20 +529,6 @@ def startup() -> None:
             "API_KEY is empty — /v1/* routes are unauthenticated. "
             "Set API_KEY (and app NEWS_API_KEY) or REQUIRE_API_KEY=true for production."
         )
-    # #region agent log
-    _agent_log(
-        "H1",
-        "main.py:startup",
-        "security_boot_config",
-        {
-            "docsEnabled": _ENABLE_API_DOCS,
-            "corsOrigins": ALLOWED_ORIGINS,
-            "corsAllowCredentials": _CORS_ALLOW_CREDENTIALS,
-            "requireApiKey": REQUIRE_API_KEY,
-            "apiKeyConfigured": bool(API_KEY),
-        },
-    )
-    # #endregion
     logger.info(
         "Security boot: docs=%s cors_credentials=%s require_api_key=%s",
         _ENABLE_API_DOCS,
@@ -654,14 +639,6 @@ def health():
         logger.exception("Health check database probe failed")
 
     status = "ok" if db_ok else "degraded"
-    # #region agent log
-    _agent_log(
-        "H2",
-        "main.py:health",
-        "public_health_response",
-        {"status": status, "keys": ["status", "time"]},
-    )
-    # #endregion
     return JSONResponse(
         status_code=200 if db_ok else 503,
         content={"status": status, "time": now_epoch_ms},
@@ -1203,14 +1180,6 @@ def article_image(
         with httpx.Client(timeout=_IMAGE_PROXY_TIMEOUT, follow_redirects=True) as client:
             for image_url in candidates:
                 if not is_safe_outbound_url(image_url):
-                    # #region agent log
-                    _agent_log(
-                        "H3",
-                        "main.py:article_image",
-                        "ssrf_blocked_image_url",
-                        {"host": (image_url or "")[:120]},
-                    )
-                    # #endregion
                     logger.warning("Blocked unsafe image URL for article %s", article_id)
                     continue
                 header_variants = [
