@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,7 +100,6 @@ import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.ui.theme.relativeLuminance
 import com.prod.contentnews.util.absolutePublishedDate
 import com.prod.contentnews.util.buildCategoryImagePool
-import com.prod.contentnews.util.buildWhatsAppShareText
 import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.LocalCategoryImagePool
@@ -107,6 +107,7 @@ import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.rememberVideoAutoplayEnabled
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedRoute(
@@ -115,6 +116,7 @@ fun FeedRoute(
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
 ) {
+    val shareScope = rememberCoroutineScope()
     val viewModel: FeedViewModel = viewModel {
         FeedViewModel(
             observeTrustedFeed = dependencies.observeTrustedFeed,
@@ -334,7 +336,9 @@ fun FeedRoute(
                         }
 
                         // Pull-to-refresh / open / topic change — jump to first unseen story.
-                        LaunchedEffect(scrollToTopSignal, preferences.learnedArticleIdsToday) {
+                        // Key only on scrollToTopSignal: learnedArticleIdsToday updates every ~2s
+                        // of dwell and must not auto-advance the pager while the user is reading.
+                        LaunchedEffect(scrollToTopSignal) {
                             if (scrollToTopSignal > 0 && feedPages.isNotEmpty()) {
                                 restoreReadingPosition = false
                                 val learned = preferences.learnedArticleIdsToday
@@ -523,10 +527,12 @@ fun FeedRoute(
                                                         onToggleSpeak = { viewModel.toggleSpeak(article) },
                                                         onShare = {
                                                             viewModel.recordShare(article.id)
-                                                            com.prod.contentnews.platform.shareText(
-                                                                title = article.headline,
-                                                                text = buildWhatsAppShareText(article),
-                                                            )
+                                                            shareScope.launch {
+                                                                com.prod.contentnews.platform.shareArticleToWhatsApp(
+                                                                    article = article,
+                                                                    apiBaseUrl = dependencies.apiBaseUrl,
+                                                                )
+                                                            }
                                                         },
                                                         onHeroUnavailable = {
                                                             viewModel.hideArticleWithoutHero(article.id)

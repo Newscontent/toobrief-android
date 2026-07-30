@@ -44,6 +44,7 @@ kotlin {
                 implementation(libs.androidx.room.runtime)
                 implementation(libs.compose.uiToolingPreview)
                 implementation(libs.ktor.client.android)
+                implementation(libs.androidx.core.ktx)
                 implementation(libs.firebase.auth)
                 // Pin versions — platform()/BOM is not available inside KMP sourceSet deps.
             implementation(libs.firebase.messaging)

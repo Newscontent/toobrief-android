@@ -74,6 +74,8 @@ actual fun ArticleHeroMedia(
     FallbackHeroImage(
         imageUrls = imageCandidates,
         contentDescription = article.headline,
+        category = article.category,
+        publisherName = article.publisher.name,
         modifier = modifier,
         onHeroUnavailable = onHeroUnavailable,
     )

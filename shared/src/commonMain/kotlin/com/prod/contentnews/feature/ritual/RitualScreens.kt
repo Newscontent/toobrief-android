@@ -1,5 +1,13 @@
 package com.prod.contentnews.feature.ritual
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,12 +51,12 @@ import androidx.compose.ui.unit.sp
 import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.model.DAILY_RITUAL_BADGE_DAYS
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
-import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.feature.settings.GoogleSignInButton
 import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.ui.theme.FeedCardMuted
 import com.prod.contentnews.ui.theme.FeedCanvasLight
+import kotlinx.coroutines.delay
 
 private data class MindFuelGoal(
     val id: String,
@@ -84,8 +94,25 @@ private val MindFuelGoals = listOf(
 
 private val RitualSurface = FeedCanvasLight
 private val RitualInkSoft = Color(0xFF3D3A36)
+private val RitualCanvasTop = Color(0xFF1A1210)
+private val RitualCanvasMid = Color(0xFF2A1814)
+private val RitualCanvasBottom = Color(0xFF1C1412)
+private val RitualAmber = Color(0xFFFFC857)
+private val RitualAmberSoft = Color(0xFFFFE082)
+private val RitualEmberStart = Color(0xFFFF6A45)
+private val RitualEmberMid = Color(0xFFE53935)
+private val RitualEmberEnd = Color(0xFF9B1F1A)
+
+private val RitualCanvasBrush = Brush.verticalGradient(
+    colors = listOf(RitualCanvasTop, RitualCanvasMid, RitualCanvasBottom),
+)
+
+private val RitualEmberBrush = Brush.verticalGradient(
+    colors = listOf(RitualEmberStart, RitualEmberMid, RitualEmberEnd),
+)
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun RitualGateScreen(
     authRepository: AuthRepository,
     feedCardSurface: Color,
@@ -93,77 +120,126 @@ fun RitualGateScreen(
     modifier: Modifier = Modifier,
 ) {
     var signInMessage by remember { mutableStateOf<String?>(null) }
+    var showHero by remember { mutableStateOf(false) }
+    var showStep1 by remember { mutableStateOf(false) }
+    var showStep2 by remember { mutableStateOf(false) }
+    var showCta by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        showHero = true
+        delay(90)
+        showStep1 = true
+        delay(80)
+        showStep2 = true
+        delay(80)
+        showCta = true
+    }
+
+    val ctaPulse = rememberInfiniteTransition(label = "gateCtaPulse")
+    val ctaScale by ctaPulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.015f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "gateCtaScale",
+    )
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(RitualSurface)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .background(brush = RitualCanvasBrush)
+            .verticalScroll(rememberScrollState()),
     ) {
-        Text(
-            text = FeedHub.DailyRitual.displayName,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
-                color = FeedAccent,
-            ),
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "EyeNewz Mind Fuel — 10 crisp briefs a day so learning sticks.",
-            style = MaterialTheme.typography.bodyLarge.copy(color = RitualInkSoft),
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        RitualStepCard(
-            step = "Step 1",
-            title = "Read today's briefs",
-            body = "Stories that matter, in about 100 words each.",
-            feedCardSurface = feedCardSurface,
-            feedCardInk = feedCardInk,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        RitualStepCard(
-            step = "Step 2",
-            title = "Keep your streak",
-            body = "Hit 10 briefs daily and watch your streak grow.",
-            feedCardSurface = feedCardSurface,
-            feedCardInk = feedCardInk,
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = FeedAccent.copy(alpha = 0.12f),
-            modifier = Modifier.fillMaxWidth(),
+        RitualEnter(
+            visible = showHero,
+            delayMs = 0,
         ) {
-            Text(
-                text = "Sign in to unlock Mind Fuel ⚡ and keep your streak on this device.",
-                modifier = Modifier.padding(14.dp),
-                style = MaterialTheme.typography.bodyMedium.copy(color = RitualInkSoft),
-                textAlign = TextAlign.Center,
+            RitualEmberHero(
+                title = "Mind Fuel ⚡",
+                subtitle = "EyeNewz Mind Fuel — 10 crisp briefs a day so learning sticks.",
             )
         }
-        Spacer(modifier = Modifier.height(20.dp))
-        GoogleSignInButton(
-            authRepository = authRepository,
-            onResult = { result ->
-                signInMessage = when {
-                    result.isSuccess -> null
-                    !result.errorMessage.isNullOrBlank() -> result.errorMessage
-                    else -> "Sign-in cancelled"
+
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RitualEnter(visible = showStep1) {
+                RitualStepCard(
+                    step = "Step 1",
+                    title = "Read today's briefs",
+                    body = "Stories that matter, in about 100 words each.",
+                    icon = "📖",
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            RitualEnter(visible = showStep2) {
+                RitualStepCard(
+                    step = "Step 2",
+                    title = "Keep your streak",
+                    body = "Hit 10 briefs daily and watch your streak grow.",
+                    icon = "⚡",
+                )
+            }
+            Spacer(modifier = Modifier.height(22.dp))
+            RitualEnter(visible = showCta) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .border(
+                                width = 1.dp,
+                                color = RitualAmber.copy(alpha = 0.28f),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            .padding(14.dp),
+                    ) {
+                        Text(
+                            text = "Sign in to unlock Mind Fuel ⚡ and keep your streak on this device.",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = Color.White.copy(alpha = 0.85f),
+                            ),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = ctaScale
+                                scaleY = ctaScale
+                            },
+                    ) {
+                        GoogleSignInButton(
+                            authRepository = authRepository,
+                            onResult = { result ->
+                                signInMessage = when {
+                                    result.isSuccess -> null
+                                    !result.errorMessage.isNullOrBlank() -> result.errorMessage
+                                    else -> "Sign-in cancelled"
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    signInMessage?.let { message ->
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = message,
+                            color = RitualAmberSoft,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        signInMessage?.let { message ->
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = message,
-                color = FeedAccent,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -177,145 +253,173 @@ fun RitualOnboardingScreen(
 ) {
     var step by remember { mutableStateOf(0) }
     var selectedGoalId by remember { mutableStateOf<String?>(null) }
+    var showHero by remember { mutableStateOf(false) }
+    var showStep1 by remember { mutableStateOf(false) }
+    var showStep2 by remember { mutableStateOf(false) }
+    var showCta by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(RitualSurface)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        when (step) {
-            0 -> {
-                Text(
-                    text = "Welcome to ${FeedHub.DailyRitual.displayName}",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = FeedAccent,
-                    ),
-                    textAlign = TextAlign.Center,
+    LaunchedEffect(step) {
+        if (step == 0) {
+            showHero = false
+            showStep1 = false
+            showStep2 = false
+            showCta = false
+            delay(16)
+            showHero = true
+            delay(90)
+            showStep1 = true
+            delay(80)
+            showStep2 = true
+            delay(80)
+            showCta = true
+        }
+    }
+
+    if (step == 0) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(brush = RitualCanvasBrush)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            RitualEnter(visible = showHero) {
+                RitualEmberHero(
+                    title = "Welcome to Mind Fuel ⚡",
+                    subtitle = "Replace doomscroll with 8 minutes of Mind Fuel.",
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Replace doomscroll with 8 minutes of Mind Fuel.",
-                    style = MaterialTheme.typography.bodyLarge.copy(color = RitualInkSoft),
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                RitualStepCard(
-                    step = "Step 1",
-                    title = "Read today's briefs",
-                    body = "Top stories, plain language, one place.",
-                    feedCardSurface = feedCardSurface,
-                    feedCardInk = feedCardInk,
-                )
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                RitualEnter(visible = showStep1) {
+                    RitualStepCard(
+                        step = "Step 1",
+                        title = "Read today's briefs",
+                        body = "Top stories, plain language, one place.",
+                        icon = "📖",
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
-                RitualStepCard(
-                    step = "Step 2",
-                    title = "Build your streak",
-                    body = "Come back daily — streaks only grow when you finish 10.",
-                    feedCardSurface = feedCardSurface,
-                    feedCardInk = feedCardInk,
-                )
+                RitualEnter(visible = showStep2) {
+                    RitualStepCard(
+                        step = "Step 2",
+                        title = "Build your streak",
+                        body = "Come back daily — streaks only grow when you finish 10.",
+                        icon = "⚡",
+                    )
+                }
                 Spacer(modifier = Modifier.height(24.dp))
-                Button(
-                    onClick = { step = 1 },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                RitualEnter(visible = showCta) {
+                    Button(
+                        onClick = { step = 1 },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RitualAmber,
+                            contentColor = RitualCanvasTop,
+                        ),
+                    ) {
+                        Text("Start Mind Fuel", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(RitualSurface)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "A few quick choices to shape your Mind Fuel.",
+                style = MaterialTheme.typography.bodyMedium.copy(color = FeedCardMuted),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Why do you want Mind Fuel ⚡?",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = RitualInkSoft,
+                ),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            MindFuelGoals.forEach { goal ->
+                val selected = selectedGoalId == goal.id
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                        .clickable { selectedGoalId = goal.id },
                     shape = RoundedCornerShape(16.dp),
+                    color = feedCardSurface,
+                    border = BorderStroke(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) FeedAccent else FeedCardMuted.copy(alpha = 0.3f),
+                    ),
+                    shadowElevation = if (selected) 3.dp else 1.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GoalSceneTile(
+                            emoji = goal.emoji,
+                            tint = goal.sceneTint,
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text(
+                            text = goal.label,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                color = RitualInkSoft,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { step = 0 },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = FeedAccent,
                         contentColor = Color.White,
                     ),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Start Mind Fuel", fontWeight = FontWeight.SemiBold)
+                    Text("Back")
                 }
-            }
-            else -> {
-                Text(
-                    text = "A few quick choices to shape your Mind Fuel.",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = FeedCardMuted),
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Why do you want Mind Fuel ⚡?",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = RitualInkSoft,
+                Button(
+                    onClick = {
+                        val goal = MindFuelGoals.firstOrNull { it.id == selectedGoalId }
+                        if (goal != null) onComplete(goal.label)
+                    },
+                    enabled = selectedGoalId != null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = feedCardInk,
+                        contentColor = Color.White,
+                        disabledContainerColor = FeedCardMuted.copy(alpha = 0.35f),
                     ),
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                MindFuelGoals.forEach { goal ->
-                    val selected = selectedGoalId == goal.id
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp)
-                            .clickable { selectedGoalId = goal.id },
-                        shape = RoundedCornerShape(16.dp),
-                        color = feedCardSurface,
-                        border = BorderStroke(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) FeedAccent else FeedCardMuted.copy(alpha = 0.3f),
-                        ),
-                        shadowElevation = if (selected) 3.dp else 1.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            GoalSceneTile(
-                                emoji = goal.emoji,
-                                tint = goal.sceneTint,
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Text(
-                                text = goal.label,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    color = RitualInkSoft,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Button(
-                        onClick = { step = 0 },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = FeedAccent,
-                            contentColor = Color.White,
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("Back")
-                    }
-                    Button(
-                        onClick = {
-                            val goal = MindFuelGoals.firstOrNull { it.id == selectedGoalId }
-                            if (goal != null) onComplete(goal.label)
-                        },
-                        enabled = selectedGoalId != null,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = feedCardInk,
-                            contentColor = Color.White,
-                            disabledContainerColor = FeedCardMuted.copy(alpha = 0.35f),
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("Next  >")
-                    }
+                    Text("Next  >")
                 }
-                Spacer(modifier = Modifier.height(12.dp))
             }
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -670,6 +774,65 @@ private fun MilestoneLadder(
 }
 
 @Composable
+private fun RitualEmberHero(
+    title: String,
+    subtitle: String,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(brush = RitualEmberBrush)
+            .padding(horizontal = 22.dp, vertical = 28.dp),
+    ) {
+        Column {
+            Text(
+                text = "EYENEWZ",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = Color.White.copy(alpha = 0.75f),
+                    letterSpacing = 3.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.displaySmall.copy(
+                    color = Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 36.sp,
+                    lineHeight = 40.sp,
+                ),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = Color.White.copy(alpha = 0.9f),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RitualEnter(
+    visible: Boolean,
+    delayMs: Int = 0,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(durationMillis = 420, delayMillis = delayMs)) +
+            slideInVertically(
+                animationSpec = tween(durationMillis = 420, delayMillis = delayMs),
+                initialOffsetY = { it / 10 },
+            ),
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun GoalSceneTile(
     emoji: String,
     tint: Color,
@@ -694,44 +857,71 @@ private fun RitualStepCard(
     step: String,
     title: String,
     body: String,
-    feedCardSurface: Color,
-    feedCardInk: Color,
+    icon: String,
 ) {
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Surface(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(
+                width = 1.dp,
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        RitualAmber.copy(alpha = 0.45f),
+                        FeedAccent.copy(alpha = 0.35f),
+                        Color.White.copy(alpha = 0.08f),
+                    ),
+                ),
+                shape = RoundedCornerShape(20.dp),
+            )
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = feedCardSurface,
-            shadowElevation = 2.dp,
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = feedCardInk,
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            RitualAmber.copy(alpha = 0.35f),
+                            FeedAccent.copy(alpha = 0.28f),
+                        ),
                     ),
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = FeedCardMuted),
-                )
-            }
-        }
-        Surface(
-            modifier = Modifier.align(Alignment.TopCenter),
-            shape = RoundedCornerShape(8.dp),
-            color = Color(0xFFFFE4D6),
+                .border(
+                    width = 1.dp,
+                    color = RitualAmberSoft.copy(alpha = 0.4f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
+            Text(text = icon, fontSize = 22.sp)
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = step,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                text = step.uppercase(),
                 style = MaterialTheme.typography.labelMedium.copy(
-                    color = FeedAccent,
+                    color = RitualAmberSoft.copy(alpha = 0.85f),
                     fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                ),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                ),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = Color.White.copy(alpha = 0.65f),
                 ),
             )
         }

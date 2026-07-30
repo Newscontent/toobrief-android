@@ -1,9 +1,33 @@
 package com.prod.contentnews.util
 
+import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.Publisher
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class FormattingTest {
+
+    @Test
+    fun whatsAppShareCaptionIsCtaAndLinkOnly() {
+        val article = Article(
+            id = "story-1",
+            headline = "Unique Headline XYZ",
+            summary = "This unique summary body must not appear in the WhatsApp caption text.",
+            originalUrl = "https://example.com/story-1",
+            publisher = Publisher(id = "p", name = "Pub", homeUrl = "https://example.com"),
+            publishedAtEpochMillis = 1L,
+            category = NewsCategory.Technology,
+            readingTimeMinutes = 1,
+        )
+        val caption = buildWhatsAppShareText(article)
+        assertTrue(caption.contains("EyeNewz"))
+        assertTrue(caption.contains("https://example.com/story-1"))
+        assertFalse(caption.contains(article.summary))
+        assertFalse(caption.contains(article.headline))
+    }
 
     @Test
     fun decodeHtmlEntitiesConvertsNumericQuotesAndApostrophes() {

@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,9 +47,9 @@ import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.ui.components.ArticleTrustPanel
 import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.util.absolutePublishedDate
-import com.prod.contentnews.util.buildWhatsAppShareText
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
+import kotlinx.coroutines.launch
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 
@@ -77,6 +78,7 @@ fun ArticleRoute(
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     val uriHandler = LocalUriHandler.current
     val colors = MaterialTheme.colorScheme
+    val shareScope = rememberCoroutineScope()
 
     Column(
         modifier = modifier
@@ -125,10 +127,12 @@ fun ArticleRoute(
                     IconButton(
                         onClick = {
                             viewModel.recordShare(current.id)
-                            com.prod.contentnews.platform.shareText(
-                                title = current.headline,
-                                text = buildWhatsAppShareText(current),
-                            )
+                            shareScope.launch {
+                                com.prod.contentnews.platform.shareArticleToWhatsApp(
+                                    article = current,
+                                    apiBaseUrl = dependencies.apiBaseUrl,
+                                )
+                            }
                         },
                     ) {
                         Icon(

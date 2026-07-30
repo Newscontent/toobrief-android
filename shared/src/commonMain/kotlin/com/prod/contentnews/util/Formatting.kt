@@ -9,25 +9,16 @@ import kotlinx.datetime.toLocalDateTime
 fun Article.relativePublishedTime(): String =
     formatRelativeTime(publishedAtEpochMillis, Clock.System.now().toEpochMilliseconds())
 
-/** WhatsApp-friendly share body: headline + short brief + link + brand. */
+/** Short WhatsApp caption only — story body lives in the shared image card. */
 fun buildWhatsAppShareText(article: Article): String {
-    val brief = article.feedBodyText()
-        .lineSequence()
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .take(2)
-        .joinToString(" ")
-        .ifBlank { article.summary.take(160) }
+    val link = article.originalUrl.trim().ifBlank {
+        "https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=share" +
+            "&utm_campaign=story&utm_content=${article.id}"
+    }
     return buildString {
-        append("*")
-        append(article.headline.trim())
-        append("*\n\n")
-        if (brief.isNotBlank()) {
-            append(brief)
-            append("\n\n")
-        }
-        append(article.originalUrl.trim())
-        append("\n\n— EyeNewz · Mind Fuel for India")
+        append("Save time. Read news in minutes on EyeNewz — Mind Fuel for India.")
+        append("\n")
+        append(link)
     }
 }
 
