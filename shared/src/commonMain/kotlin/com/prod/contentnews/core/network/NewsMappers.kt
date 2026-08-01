@@ -51,6 +51,10 @@ fun BackendArticleDto.asExternalModel(): Article {
         videoMimeType = videoMimeType,
         videoDurationMs = videoDurationMs?.toLong(),
         posterUrl = posterUrl ?: imageUrl,
+        summaryOrigin = summaryOrigin?.trim()?.takeIf { it.isNotEmpty() },
+        lede = lede?.sanitizeNewsText()?.takeIf { it.isNotEmpty() },
+        recommendationReason = recommendationReason?.trim()?.takeIf { it.isNotEmpty() },
+        recommendationLabel = recommendationLabel?.sanitizeNewsText()?.takeIf { it.isNotEmpty() },
     )
 }
 

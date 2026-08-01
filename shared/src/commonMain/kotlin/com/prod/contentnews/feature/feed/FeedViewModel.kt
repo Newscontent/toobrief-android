@@ -65,7 +65,7 @@ class FeedViewModel(
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage = _refreshMessage.asStateFlow()
 
-    private val _selectedTopic = MutableStateFlow(FeedHub.ALL_LABEL)
+    private val _selectedTopic = MutableStateFlow(FeedHub.FOR_YOU_LABEL)
     val selectedTopic = _selectedTopic.asStateFlow()
 
     private val _ritualReadingActive = MutableStateFlow(false)
@@ -92,6 +92,9 @@ class FeedViewModel(
     private var speechWatchJob: Job? = null
     private var lastTrackedArticleId: String? = null
     private var lastTrackedPostcardId: String? = null
+    private var visibleSinceMs: Long = 0L
+    private var visiblePosition: Int = 0
+    private var previousVisibleArticleId: String? = null
 
     private val allArticles = observeTrustedFeed().stateIn(
         scope = viewModelScope,
@@ -141,7 +144,17 @@ class FeedViewModel(
             if (topic == FeedHub.DailyRitual.displayName) {
                 enterRitualReadingIfReady()
             } else {
-                refresh(scrollToTop = true)
+                val hasLocalForTopic = filterArticlesByTopic(allArticles.value, topic).isNotEmpty()
+                // Never keep the cold-start skeleton up while switching hubs.
+                if (hasLocalForTopic || allArticles.value.isNotEmpty()) {
+                    _isLoading.value = false
+                }
+                refresh(
+                    scrollToTop = true,
+                    showUserRefreshIndicator = false,
+                    announceMessage = false,
+                    allowInitialSkeleton = !hasLocalForTopic && allArticles.value.isEmpty(),
+                )
             }
         }
     }
@@ -152,7 +165,7 @@ class FeedViewModel(
             _selectedTopic.value = FeedHub.DailyRitual.displayName
         }
         _scrollToTopSignal.value += 1
-        refresh(scrollToTop = true)
+        refresh(scrollToTop = true, announceMessage = false)
     }
 
     fun exitRitualReading() {
@@ -183,7 +196,7 @@ class FeedViewModel(
             ) {
                 startRitualReading()
             } else {
-                refresh(scrollToTop = true)
+                refresh(scrollToTop = true, announceMessage = false)
             }
         }
     }
@@ -192,7 +205,7 @@ class FeedViewModel(
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         if (now - lastRefreshEpochMillis >= maxAgeMillis) {
             // Rebuild unseen queue without yanking the pager mid-read.
-            refresh(scrollToTop = false)
+            refresh(scrollToTop = false, showUserRefreshIndicator = false, announceMessage = false)
         }
     }
 
@@ -202,14 +215,22 @@ class FeedViewModel(
 
     /**
      * Rebuilds the feed from stories the user has not marked read yet.
-     * @param scrollToTop Jump to the first unread card (PTR, cold start, topic, All caught up).
+     * @param scrollToTop Jump to the first unread card (PTR, cold start, topic).
+     * @param showUserRefreshIndicator Pull-to-refresh spinner (never for hub swipe).
+     * @param announceMessage Top banner toasts (disabled — kept for rare errors only).
+     * @param allowInitialSkeleton Full-screen skeleton only when cache is empty.
      */
-    fun refresh(scrollToTop: Boolean = true) {
+    fun refresh(
+        scrollToTop: Boolean = true,
+        showUserRefreshIndicator: Boolean = true,
+        announceMessage: Boolean = false,
+        allowInitialSkeleton: Boolean = true,
+    ) {
         viewModelScope.launch {
-            val showInitialLoader = allArticles.value.isEmpty()
+            val showInitialLoader = allowInitialSkeleton && allArticles.value.isEmpty()
             if (showInitialLoader) {
                 _isLoading.value = true
-            } else {
+            } else if (showUserRefreshIndicator) {
                 _isRefreshing.value = true
             }
             refreshPostcards()
@@ -230,20 +251,11 @@ class FeedViewModel(
             when {
                 refreshResult.isSuccess -> {
                     lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
-                    val result = refreshResult.getOrThrow()
                     if (scrollToTop) {
-                        _refreshMessage.value = when {
-                            result.totalSynced > 0 && result.newArticleCount > 0 -> {
-                                val label = if (result.newArticleCount == 1) "story" else "stories"
-                                "${result.newArticleCount} new unread $label"
-                            }
-                            result.totalSynced > 0 -> "Showing unread for ${_selectedTopic.value}"
-                            else -> "You're up to date — no unread stories"
-                        }
                         _scrollToTopSignal.value += 1
                     }
                 }
-                hasCachedArticles && scrollToTop -> {
+                hasCachedArticles && announceMessage && scrollToTop -> {
                     _refreshMessage.value = when {
                         failureDetail.contains("401", ignoreCase = true) ||
                             failureDetail.contains("API key", ignoreCase = true) -> failureDetail
@@ -266,20 +278,20 @@ class FeedViewModel(
             _isLoadingMore.value = true
             val result = runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
             if (result.isFailure) {
-                _refreshMessage.value = "Couldn't load more stories — try again."
+                // Soft failure — user can pull to refresh; no top banner.
             }
             _isLoadingMore.value = false
         }
     }
 
-    fun onVisiblePageChanged(page: FeedPage?) {
+    fun onVisiblePageChanged(page: FeedPage?, position: Int = 0) {
         when (page) {
             is FeedPage.Story -> {
-                onVisibleArticleChanged(page.article.id)
+                onVisibleArticleChanged(page.article.id, position)
             }
             is FeedPage.Postcard -> {
                 stopSpeaking()
-                _activeVideoArticleId.value = null
+                onVisibleArticleChanged(null, position)
                 val postcardId = page.postcard.id
                 if (postcardId != lastTrackedPostcardId) {
                     lastTrackedPostcardId = postcardId
@@ -288,17 +300,44 @@ class FeedViewModel(
                     }
                 }
             }
-            null -> onVisibleArticleChanged(null)
+            null -> onVisibleArticleChanged(null, position)
         }
     }
 
-    fun onVisibleArticleChanged(articleId: String?) {
+    fun onVisibleArticleChanged(articleId: String?, position: Int = 0) {
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val previousId = previousVisibleArticleId
+        if (!previousId.isNullOrBlank() && previousId != articleId && visibleSinceMs > 0L) {
+            val dwell = (now - visibleSinceMs).coerceAtLeast(0L)
+            if (dwell < SKIP_DWELL_MS) {
+                viewModelScope.launch {
+                    newsAnalytics.recordSkip(previousId, dwell)
+                    newsAnalytics.recordFeedImpression(
+                        articleId = previousId,
+                        position = visiblePosition,
+                        dwellMs = dwell,
+                    )
+                }
+            }
+        }
+        previousVisibleArticleId = articleId
+        visibleSinceMs = if (articleId.isNullOrBlank()) 0L else now
+        visiblePosition = position
+
         _activeVideoArticleId.value = articleId
         val speakingId = _speakingArticleId.value
         if (speakingId != null && speakingId != articleId) {
             stopSpeaking()
         }
-        if (articleId.isNullOrBlank() || articleId == lastTrackedArticleId) return
+        if (articleId.isNullOrBlank()) return
+        viewModelScope.launch {
+            newsAnalytics.recordFeedImpression(
+                articleId = articleId,
+                position = position,
+                dwellMs = 0,
+            )
+        }
+        if (articleId == lastTrackedArticleId) return
         viewTrackingJob?.cancel()
         val trackedId = articleId
         viewTrackingJob = viewModelScope.launch {
@@ -306,6 +345,12 @@ class FeedViewModel(
             if (_activeVideoArticleId.value == trackedId) {
                 lastTrackedArticleId = trackedId
                 markArticleRead(trackedId, VIEW_DWELL_MS)
+                newsAnalytics.recordLearned(trackedId)
+                newsAnalytics.recordFeedImpression(
+                    articleId = trackedId,
+                    position = position,
+                    dwellMs = VIEW_DWELL_MS,
+                )
                 val ritualDone = preferencesRepository.markArticleLearned(trackedId)
                 if (ritualDone) {
                     val prefs = preferencesRepository.preferences.first()
@@ -373,6 +418,7 @@ class FeedViewModel(
 
     fun markLearned(articleId: String) {
         viewModelScope.launch {
+            newsAnalytics.recordLearned(articleId)
             val ritualDone = preferencesRepository.markArticleLearned(articleId)
             if (ritualDone) {
                 val prefs = preferencesRepository.preferences.first()
@@ -421,6 +467,7 @@ class FeedViewModel(
     private companion object {
         const val STALE_FEED_MILLIS = 2 * 60 * 1_000L
         const val VIEW_DWELL_MS = 2_000L
+        const val SKIP_DWELL_MS = 800L
 
         fun formatFeedLoadError(detail: String): String = when {
             detail.contains("Room cannot", ignoreCase = true) ||

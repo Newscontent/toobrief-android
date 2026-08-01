@@ -47,9 +47,9 @@ from models import (
     takeaways_from_json,
 )
 from feed_cache import cache_key, get_cached, invalidate_feed_cache, set_cached
-from ranking_service import sort_articles_for_feed
+from ranking_service import build_for_you_feed, sort_articles_for_feed
 from source_service import sync_sources_from_config
-from user_profile_service import upsert_user_profile
+from user_profile_service import favorite_topics_for_device, get_user_profile, upsert_user_profile
 from security import (
     api_docs_enabled,
     api_keys_match,
@@ -219,6 +219,8 @@ class ArticleDto(BaseModel):
     videoMimeType: Optional[str] = None
     videoDurationMs: Optional[int] = None
     posterUrl: Optional[str] = None
+    recommendationReason: Optional[str] = None
+    recommendationLabel: Optional[str] = None
 
 
 class FeedResponse(BaseModel):
@@ -237,6 +239,7 @@ class UserStateSyncRequest(BaseModel):
     favoriteTopics: list[str] = []
     language: str = "en"
     region: str = "global"
+    city: Optional[str] = None
     themeMode: str = "System"
     textSize: str = "Default"
 
@@ -279,7 +282,12 @@ class PushOpenRequest(BaseModel):
 ADMIN_STATIC_DIR = Path(__file__).parent / "static" / "admin"
 
 
-def _row_to_dto(row: ArticleRow) -> ArticleDto:
+def _row_to_dto(
+    row: ArticleRow,
+    *,
+    recommendation_reason: str | None = None,
+    recommendation_label: str | None = None,
+) -> ArticleDto:
     from feed_quality import has_real_hero_image
     from media_config import article_image_public_url, public_api_configured
 
@@ -336,6 +344,8 @@ def _row_to_dto(row: ArticleRow) -> ArticleDto:
         videoMimeType=getattr(row, "video_mime_type", None),
         videoDurationMs=getattr(row, "video_duration_ms", None),
         posterUrl=poster_url,
+        recommendationReason=recommendation_reason,
+        recommendationLabel=recommendation_label,
     )
 
 
@@ -750,15 +760,41 @@ def _build_feed_response(
         topic_affinity = topic_affinity_by_device(session, device_id)
         trending = trending_by_cluster(session)
         trust_scores = source_trust_scores(session)
-        rows = sort_articles_for_feed(
-            rows,
-            user_interest_by_category=interests,
-            trending_by_cluster=trending,
-            source_trust_by_id=trust_scores,
-            # Prefer India even when client still sends region=global.
-            user_region=region or ("in" if local else "in"),
-            topic_affinity=topic_affinity,
-        )
+        profile = get_user_profile(session, device_id) if personalized else None
+        user_city = ""
+        if profile is not None:
+            user_city = (getattr(profile, "city", None) or "").strip()
+        favorites = favorite_topics_for_device(session, device_id) if personalized else []
+        use_for_you = (ranking_variant or "").strip().lower() in {
+            "for_you",
+            "foryou",
+            "for-you",
+        } or not (category or "").strip()
+        reason_by_id: dict[str, tuple[str, str]] = {}
+        if use_for_you:
+            mixed_items = build_for_you_feed(
+                rows,
+                user_interest_by_category=interests,
+                trending_by_cluster=trending,
+                source_trust_by_id=trust_scores,
+                user_region=region or ("in" if local else "in"),
+                topic_affinity=topic_affinity,
+                user_city=user_city,
+                favorite_labels=favorites,
+            )
+            rows = [item[0] for item in mixed_items]
+            reason_by_id = {item[0].id: (item[1], item[2]) for item in mixed_items}
+        else:
+            rows = sort_articles_for_feed(
+                rows,
+                user_interest_by_category=interests,
+                trending_by_cluster=trending,
+                source_trust_by_id=trust_scores,
+                user_region=region or ("in" if local else "in"),
+                topic_affinity=topic_affinity,
+                ranking_variant=ranking_variant,
+                user_city=user_city,
+            )
         rows = apply_cluster_dedup(rows)
         mixed_rows = _mix_publisher_diverse(
             rows,
@@ -773,7 +809,14 @@ def _build_feed_response(
         page, next_cursor = _paginate_rows(mixed_rows, cursor, page_size)
 
         response = FeedResponse(
-            articles=[_row_to_dto(row) for row in page],
+            articles=[
+                _row_to_dto(
+                    row,
+                    recommendation_reason=(reason_by_id.get(row.id) or (None, None))[0],
+                    recommendation_label=(reason_by_id.get(row.id) or (None, None))[1],
+                )
+                for row in page
+            ],
             nextCursor=next_cursor,
             generatedAtEpochMillis=int(time.time() * 1000),
         )
@@ -1323,6 +1366,7 @@ def sync_user_state(request: UserStateSyncRequest, _: None = Depends(require_api
                 blocked_keywords=request.blockedKeywords,
                 language=request.language,
                 region=request.region,
+                city=request.city,
             )
     return UserStateSyncResponse(
         accepted=True,
@@ -1366,6 +1410,11 @@ def record_bookmark(payload: EventRequest, _: None = Depends(require_api_key)):
 @app.post("/api/v1/events/hide", response_model=EventResponse)
 def record_hide(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("hide", payload)
+
+
+@app.post("/api/v1/events/skip", response_model=EventResponse)
+def record_skip(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("skip", payload)
 
 
 @app.post("/api/v1/events/video_view", response_model=EventResponse)

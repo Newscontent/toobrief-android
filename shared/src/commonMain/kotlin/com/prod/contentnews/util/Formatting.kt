@@ -16,7 +16,7 @@ fun buildWhatsAppShareText(article: Article): String {
             "&utm_campaign=story&utm_content=${article.id}"
     }
     return buildString {
-        append("Save time. Read news in minutes on EyeNewz — Mind Fuel for India.")
+        append("Save time. Read news in minutes on EyeNewz · ClearTake.")
         append("\n")
         append(link)
     }
@@ -55,7 +55,7 @@ fun formatRelativeTime(epochMillis: Long, nowMillis: Long = Clock.System.now().t
     }
 }
 
-const val FEED_SUMMARY_WORD_LIMIT = 100
+const val FEED_SUMMARY_WORD_LIMIT = 75
 
 private val htmlTagPattern = Regex("<[^>]+>")
 private val decimalEntityPattern = Regex("&#(\\d+);")

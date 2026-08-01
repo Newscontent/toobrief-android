@@ -70,7 +70,7 @@ object AndroidDependencyGraph {
                 ContentDatabase::class.java,
                 "trusted-news.db",
             )
-                // Intentional until AutoMigrations cover Room v6 explain fields.
+                // Intentional until AutoMigrations cover Room v7 ClearTake fields.
                 // Schema bumps wipe local cache (saved/read); remote feed rehydrates on refresh.
                 .fallbackToDestructiveMigration(true)
                 .build()

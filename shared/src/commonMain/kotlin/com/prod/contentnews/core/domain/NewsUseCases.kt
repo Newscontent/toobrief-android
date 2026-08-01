@@ -65,8 +65,14 @@ class ObserveArticleUseCase(
 class EnsureArticleUseCase(
     private val articleRepository: ArticleRepository,
 ) {
-    suspend operator fun invoke(articleId: String): Article? =
-        articleRepository.ensureArticle(articleId)
+    suspend operator fun invoke(articleId: String): Article? {
+        articleRepository.protectArticle(articleId)
+        return articleRepository.ensureArticle(articleId)
+    }
+
+    fun releaseProtection(articleId: String) {
+        articleRepository.unprotectArticle(articleId)
+    }
 }
 
 class MarkArticleReadUseCase(

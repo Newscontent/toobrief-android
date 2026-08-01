@@ -47,8 +47,17 @@ interface ArticleDao {
     @Query("DELETE FROM articles WHERE isSaved = 0")
     suspend fun deleteAllUnsavedArticles()
 
+    @Query("DELETE FROM articles WHERE isSaved = 0 AND id NOT IN (:keepIds)")
+    suspend fun deleteAllUnsavedArticlesExcept(keepIds: List<String>)
+
     @Query("DELETE FROM articles WHERE isSaved = 0 AND category IN (:categories)")
     suspend fun deleteUnsavedInCategories(categories: List<String>)
+
+    @Query(
+        "DELETE FROM articles WHERE isSaved = 0 AND category IN (:categories) " +
+            "AND id NOT IN (:keepIds)",
+    )
+    suspend fun deleteUnsavedInCategoriesExcept(categories: List<String>, keepIds: List<String>)
 
     @Query("DELETE FROM articles WHERE isSaved = 0 AND publishedAtEpochMillis < :cutoffMillis")
     suspend fun deleteStaleUnsavedArticles(cutoffMillis: Long)
@@ -69,16 +78,25 @@ interface ArticleDao {
 
     /**
      * Pull-to-refresh: drop unsaved cache (optionally scoped to hub categories), then upsert.
+     * [keepArticleIds] survive the wipe (notification deep-link / open article).
      */
     @Transaction
     suspend fun replaceFeedFromRemote(
         remoteArticles: List<ArticleEntity>,
         categoryNames: List<String>,
+        keepArticleIds: Collection<String> = emptyList(),
     ) {
+        val keepIds = keepArticleIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (categoryNames.isEmpty()) {
-            deleteAllUnsavedArticles()
-        } else {
+            if (keepIds.isEmpty()) {
+                deleteAllUnsavedArticles()
+            } else {
+                deleteAllUnsavedArticlesExcept(keepIds)
+            }
+        } else if (keepIds.isEmpty()) {
             deleteUnsavedInCategories(categoryNames)
+        } else {
+            deleteUnsavedInCategoriesExcept(categoryNames, keepIds)
         }
         mergeRemoteArticles(remoteArticles, preserveFeedRank = false)
     }

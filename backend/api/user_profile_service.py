@@ -31,8 +31,10 @@ def upsert_user_profile(
     blocked_keywords: list[str] | None = None,
     language: str | None = None,
     region: str | None = None,
+    city: str | None = None,
 ) -> UserProfileRow:
     row = session.get(UserProfileRow, device_id)
+    normalized_city = (city or "").strip()[:80] or None
     if row is None:
         row = UserProfileRow(
             device_id=device_id,
@@ -42,6 +44,7 @@ def upsert_user_profile(
             blocked_keywords=_json_list(blocked_keywords or []),
             language=language or "en",
             region=region or "global",
+            city=normalized_city,
             updated_at_epoch_millis=now_ms(),
         )
         session.add(row)
@@ -58,6 +61,8 @@ def upsert_user_profile(
             row.language = language
         if region is not None:
             row.region = region
+        # Sync always includes city; blank clears local preference.
+        row.city = normalized_city
         row.updated_at_epoch_millis = now_ms()
     session.commit()
     return row

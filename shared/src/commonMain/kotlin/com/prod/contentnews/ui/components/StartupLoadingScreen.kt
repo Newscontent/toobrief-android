@@ -50,7 +50,7 @@ import kotlin.math.sin
 
 private val SplashInk = Color(0xFF0B1520)
 private val SplashInkLift = Color(0xFF132433)
-private val SoftGlow = Color(0x33E53935)
+private val SoftGlow = Color(0x330F766E)
 
 /**
  * Cold-start splash with a liquid-fill “signal” loading button —
@@ -223,7 +223,7 @@ private fun BrandMark(
                 .clip(RoundedCornerShape(18.dp))
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(BrandRed, Color(0xFFFF6F61)),
+                        colors = listOf(BrandRed, Color(0xFF2DD4BF)),
                     ),
                 ),
             contentAlignment = Alignment.Center,
@@ -269,7 +269,7 @@ private fun SignalLoadingButton(
             if (fillWidth > 0f) {
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(BrandRed, Color(0xFFFF7043), BrandRed),
+                        colors = listOf(BrandRed, Color(0xFF14B8A6), BrandRed),
                     ),
                     size = Size(fillWidth, size.height),
                     cornerRadius = CornerRadius(28.dp.toPx(), 28.dp.toPx()),

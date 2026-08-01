@@ -21,12 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -42,7 +46,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -75,13 +79,14 @@ import com.prod.contentnews.core.auth.AuthUser
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
-import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
-import com.prod.contentnews.ui.theme.BrandRed
+import com.prod.contentnews.ui.components.InterestCardGrid
 import com.prod.contentnews.ui.theme.Dimens
-import com.prod.contentnews.ui.theme.FeedAccent
+import com.prod.contentnews.ui.theme.accentSoftColor
+import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 
@@ -201,6 +206,9 @@ fun SettingsRoute(
 
     val unreadCount by dependencies.notificationInbox.notifications.collectAsState(initial = emptyList())
     val unread = unreadCount.count { !it.isRead }
+    val interestLabels = remember(preferences.favoriteTopics) {
+        InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics)
+    }
 
     LazyColumn(
         modifier = modifier
@@ -211,12 +219,28 @@ fun SettingsRoute(
         contentPadding = PaddingValues(bottom = 28.dp),
     ) {
         item {
-            Text(
-                text = "Profile",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
-            )
+            Column(modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)) {
+                Text(
+                    text = "EyeNewz",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = buildString {
+                        append("Profile · Your briefing")
+                        preferences.city?.takeIf { it.isNotBlank() }?.let {
+                            append(" · ")
+                            append(it)
+                        } ?: run {
+                            append(" · ")
+                            append(preferences.region.displayName)
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
 
         item {
@@ -237,6 +261,15 @@ fun SettingsRoute(
                 streakDays = preferences.learnedStreakDays,
                 learnedToday = preferences.learnedCountToday,
                 cardSurface = cardSurface,
+            )
+        }
+
+        item {
+            ForYouSummaryCard(
+                interestLabels = interestLabels,
+                city = preferences.city,
+                cardSurface = cardSurface,
+                onEdit = { subScreen = ProfileSubScreen.Feed },
             )
         }
 
@@ -269,8 +302,17 @@ fun SettingsRoute(
                 )
                 ProfileNavRow(
                     icon = Icons.Filled.Tune,
-                    title = "Feed preferences",
-                    subtitle = "Topics & filters",
+                    title = "Interests & filters",
+                    subtitle = buildString {
+                        append(
+                            if (interestLabels.isEmpty()) "Pick interests"
+                            else "${interestLabels.size} interests",
+                        )
+                        preferences.city?.takeIf { it.isNotBlank() }?.let {
+                            append(" · ")
+                            append(it)
+                        }
+                    },
                     onClick = { subScreen = ProfileSubScreen.Feed },
                     showDivider = false,
                 )
@@ -295,7 +337,7 @@ fun SettingsRoute(
                     onClick = {
                         com.prod.contentnews.platform.shareText(
                             title = "EyeNewz",
-                            text = "Mind Fuel for India — AI, careers & current affairs in minutes.\nhttps://eyenewz.com",
+                            text = "EyeNewz — AI, careers & current affairs in minutes.\nhttps://eyenewz.com",
                         )
                     },
                     showDivider = true,
@@ -415,7 +457,7 @@ private fun ReadingPreferencesRoute(
                 ProfileSection(title = "Region", cardSurface = cardSurface) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text(
-                            text = "Affects local news on Discover",
+                            text = "Affects local packs on Discover. Region is also available from the Feed hub rail.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -471,7 +513,7 @@ private fun ReadingPreferencesRoute(
                             checked = preferences.videoWifiOnly,
                             onCheckedChange = onVideoWifiOnly,
                             colors = SwitchDefaults.colors(
-                                checkedTrackColor = FeedAccent,
+                                checkedTrackColor = feedAccentColor(),
                                 checkedThumbColor = Color.White,
                             ),
                         )
@@ -492,18 +534,37 @@ private fun FeedPreferencesRoute(
     canvas: Color,
     cardSurface: Color,
 ) {
+    val accent = feedAccentColor()
     var publisherId by remember { mutableStateOf("") }
     var keyword by remember { mutableStateOf("") }
+    var cityDraft by remember(preferences.city) { mutableStateOf(preferences.city.orEmpty()) }
+    var selectedInterests by remember(preferences.favoriteTopics) {
+        mutableStateOf(InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics))
+    }
+    var filtersExpanded by remember { mutableStateOf(false) }
+    val canSave = selectedInterests.size in InterestCard.MIN_SELECTION..InterestCard.MAX_SELECTION
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = canvas,
         topBar = {
             TopAppBar(
-                title = { Text("Feed preferences") },
+                title = { Text("Interests & filters") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    TextButton(
+                        onClick = {
+                            viewModel.setFavoriteInterests(selectedInterests)
+                            viewModel.setCity(cityDraft.trim().takeIf { it.isNotEmpty() })
+                            onBack()
+                        },
+                        enabled = canSave,
+                    ) {
+                        Text("Save", color = if (canSave) accent else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
             )
@@ -519,69 +580,161 @@ private fun FeedPreferencesRoute(
         ) {
             item {
                 Text(
-                    text = "Topics",
+                    text = "For You interests",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                 )
                 Text(
-                    text = "Boost or hide categories in your feed.",
+                    text = "Pick ${InterestCard.MIN_SELECTION}–${InterestCard.MAX_SELECTION} for your briefing mix.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 8.dp),
                 )
-            }
-            items(viewModel.localPriorityCategories, key = { it.name }) { category ->
-                TopicPreferenceRow(
-                    category = category,
-                    preferences = preferences,
-                    cardSurface = cardSurface,
-                    onInterested = { interested ->
-                        viewModel.setFavoriteTopic(category.displayName, interested)
-                        if (interested) viewModel.setCategoryHidden(category, false)
+                InterestCardGrid(
+                    selectedLabels = selectedInterests,
+                    onToggle = { label ->
+                        selectedInterests = if (label in selectedInterests) {
+                            selectedInterests - label
+                        } else if (selectedInterests.size < InterestCard.MAX_SELECTION) {
+                            selectedInterests + label
+                        } else {
+                            selectedInterests
+                        }
                     },
-                    onHidden = { hidden ->
-                        viewModel.setCategoryHidden(category, hidden)
-                        if (hidden) viewModel.setFavoriteTopic(category.displayName, false)
-                    },
+                )
+                Text(
+                    text = "${selectedInterests.size} selected · min ${InterestCard.MIN_SELECTION}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                 )
             }
             item {
-                ProfileSection(title = "Block publishers & keywords", cardSurface = cardSurface) {
+                ProfileSection(title = "Your city", cardSurface = cardSurface) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text(
-                            text = "Hide exact matches from your feed",
+                            text = "Optional — powers Local News in For You. No GPS.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        BlockInput(
-                            value = publisherId,
-                            onValueChange = { publisherId = it },
-                            label = "Publisher name",
-                            onAdd = {
-                                viewModel.blockPublisher(publisherId)
-                                publisherId = ""
-                            },
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = cityDraft,
+                            onValueChange = { cityDraft = it.take(80) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            placeholder = { Text("e.g. Chennai, Pune, Austin") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            shape = RoundedCornerShape(12.dp),
                         )
-                        ChipList(
-                            values = preferences.blockedPublisherIds,
-                            onRemove = viewModel::unblockPublisher,
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        BlockInput(
-                            value = keyword,
-                            onValueChange = { keyword = it },
-                            label = "Keyword",
-                            onAdd = {
-                                viewModel.blockKeyword(keyword)
-                                keyword = ""
-                            },
-                        )
-                        ChipList(
-                            values = preferences.blockedKeywords,
-                            onRemove = viewModel::unblockKeyword,
-                        )
+                    }
+                }
+            }
+            item {
+                ProfileSection(title = "Filters", cardSurface = cardSurface) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { filtersExpanded = !filtersExpanded }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Hide topics & blocks",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = "Advanced filters",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = if (filtersExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (filtersExpanded) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                Text(
+                                    text = "Hide categories",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                viewModel.localPriorityCategories.forEach { category ->
+                                    val hidden = category in preferences.hiddenCategories
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = category.displayName,
+                                            modifier = Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        Switch(
+                                            checked = hidden,
+                                            onCheckedChange = { viewModel.setCategoryHidden(category, it) },
+                                            colors = SwitchDefaults.colors(
+                                                checkedTrackColor = accent,
+                                                checkedThumbColor = Color.White,
+                                            ),
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Block publishers & keywords",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Hide exact matches from your feed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                BlockInput(
+                                    value = publisherId,
+                                    onValueChange = { publisherId = it },
+                                    label = "Publisher name",
+                                    onAdd = {
+                                        viewModel.blockPublisher(publisherId)
+                                        publisherId = ""
+                                    },
+                                )
+                                ChipList(
+                                    values = preferences.blockedPublisherIds,
+                                    onRemove = viewModel::unblockPublisher,
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                BlockInput(
+                                    value = keyword,
+                                    onValueChange = { keyword = it },
+                                    label = "Keyword",
+                                    onAdd = {
+                                        viewModel.blockKeyword(keyword)
+                                        keyword = ""
+                                    },
+                                )
+                                ChipList(
+                                    values = preferences.blockedKeywords,
+                                    onRemove = viewModel::unblockKeyword,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -643,12 +796,103 @@ private fun LegalSettingsRoute(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ForYouSummaryCard(
+    interestLabels: Set<String>,
+    city: String?,
+    cardSurface: Color,
+    onEdit: () -> Unit,
+) {
+    val accent = feedAccentColor()
+    val soft = accentSoftColor()
+    val cards = remember(interestLabels) {
+        interestLabels.mapNotNull { InterestCard.fromLabel(it) }
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Dimens.CardRadius),
+        color = cardSurface,
+    ) {
+        Column(modifier = Modifier.padding(Dimens.CardPadding)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "For You",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = city?.takeIf { it.isNotBlank() } ?: "Add your city",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("Edit interests", color = accent)
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            if (cards.isEmpty()) {
+                Text(
+                    text = "Choose 3–8 interests to personalize your briefing.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    cards.forEach { card ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = soft,
+                        ) {
+                            Text(
+                                text = "${card.emoji} ${card.label}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clickable(onClick = onEdit)
+                    .padding(top = 6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LocationOn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (city.isNullOrBlank()) "Set city for local news" else "City · $city",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun QuickStatsCard(
     streakDays: Int,
     learnedToday: Int,
     cardSurface: Color,
 ) {
+    val accent = feedAccentColor()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Dimens.CardRadius),
@@ -665,6 +909,7 @@ private fun QuickStatsCard(
                 icon = Icons.Filled.LocalFireDepartment,
                 value = streakDays.toString(),
                 label = if (streakDays == 1) "day streak" else "day streak",
+                accent = accent,
             )
             Box(
                 modifier = Modifier
@@ -676,6 +921,7 @@ private fun QuickStatsCard(
                 icon = Icons.Filled.MenuBook,
                 value = "${learnedToday.coerceAtMost(DAILY_RITUAL_GOAL)}/$DAILY_RITUAL_GOAL",
                 label = "learned today",
+                accent = accent,
             )
         }
     }
@@ -686,13 +932,14 @@ private fun StatChip(
     icon: ImageVector,
     value: String,
     label: String,
+    accent: Color,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = FeedAccent,
+                tint = accent,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -719,6 +966,7 @@ private fun AccountHeader(
     onSignOut: () -> Unit,
     cardSurface: Color,
 ) {
+    val accent = feedAccentColor()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Dimens.CardRadius),
@@ -791,13 +1039,13 @@ private fun AccountHeader(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
-                            .background(BrandRed.copy(alpha = 0.12f)),
+                            .background(accent.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = (authUser.displayName?.firstOrNull() ?: 'U').uppercaseChar().toString(),
                             style = MaterialTheme.typography.headlineMedium,
-                            color = BrandRed,
+                            color = accent,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -864,6 +1112,7 @@ private fun ProfileNavRow(
     onClick: () -> Unit,
     showDivider: Boolean,
 ) {
+    val accent = feedAccentColor()
     Column {
         Row(
             modifier = Modifier
@@ -876,7 +1125,7 @@ private fun ProfileNavRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = FeedAccent,
+                tint = accent,
                 modifier = Modifier.size(22.dp),
             )
             Spacer(modifier = Modifier.width(14.dp))
@@ -916,6 +1165,7 @@ private fun <T> SegmentedControl(
     label: (T) -> String,
     onSelected: (T) -> Unit,
 ) {
+    val accent = feedAccentColor()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -928,7 +1178,7 @@ private fun <T> SegmentedControl(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) FeedAccent else Color.Transparent)
+                    .background(if (isSelected) accent else Color.Transparent)
                     .clickable { onSelected(value) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -953,6 +1203,7 @@ private fun <T> OptionPills(
     label: (T) -> String,
     onSelected: (T) -> Unit,
 ) {
+    val accent = feedAccentColor()
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -964,7 +1215,7 @@ private fun <T> OptionPills(
                     .heightIn(min = 40.dp)
                     .clickable { onSelected(value) },
                 shape = RoundedCornerShape(10.dp),
-                color = if (isSelected) FeedAccent else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (isSelected) accent else MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Text(
                     text = label(value),
@@ -984,80 +1235,13 @@ private fun <T> OptionPills(
 }
 
 @Composable
-private fun TopicPreferenceRow(
-    category: NewsCategory,
-    preferences: UserNewsPreferences,
-    cardSurface: Color,
-    onInterested: (Boolean) -> Unit,
-    onHidden: (Boolean) -> Unit,
-) {
-    val interested = category.displayName in preferences.favoriteTopics
-    val hidden = category in preferences.hiddenCategories
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.ChipRadius),
-        color = cardSurface,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = category.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = when {
-                        interested -> "Boosted"
-                        hidden -> "Hidden"
-                        else -> "Default"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when {
-                        interested -> FeedAccent
-                        hidden -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-            Surface(
-                modifier = Modifier.clickable { onInterested(!interested) },
-                shape = RoundedCornerShape(8.dp),
-                color = if (interested) FeedAccent else MaterialTheme.colorScheme.surfaceVariant,
-            ) {
-                Text(
-                    text = if (interested) "Liked" else "Like",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (interested) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            OutlinedButton(
-                onClick = { onHidden(!hidden) },
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                modifier = Modifier.height(34.dp),
-            ) {
-                Text(
-                    text = if (hidden) "Show" else "Hide",
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun BlockInput(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
     onAdd: () -> Unit,
 ) {
+    val accent = feedAccentColor()
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1073,7 +1257,7 @@ private fun BlockInput(
         Button(
             onClick = onAdd,
             enabled = value.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(containerColor = FeedAccent),
+            colors = ButtonDefaults.buttonColors(containerColor = accent),
             shape = RoundedCornerShape(Dimens.FieldRadius),
             modifier = Modifier.heightIn(min = Dimens.MinTouch),
         ) {

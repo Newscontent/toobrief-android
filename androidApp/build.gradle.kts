@@ -92,8 +92,8 @@ android {
         applicationId = "com.prod.contentnews"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 5
-        versionName = "1.2.0"
+        versionCode = 6
+        versionName = "1.3.0"
 
         buildConfigField("String", "NEWS_API_BASE_URL", "\"$newsApiBaseUrl\"")
         buildConfigField("String", "NEWS_API_KEY", "\"$newsApiKey\"")
@@ -105,8 +105,11 @@ android {
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
 
         // Injected by google-services plugin when google-services.json has a Web client (type 3).
-        // Fallback when building without that JSON:
-        if (!hasGoogleServices && googleWebClientId.isNotBlank()) {
+        // Also inject from local.properties when JSON is missing OR lacks client_type 3.
+        val googleServicesFile = file("google-services.json")
+        val jsonHasWebClient = googleServicesFile.exists() &&
+            googleServicesFile.readText().contains(Regex("\"client_type\"\\s*:\\s*3"))
+        if (googleWebClientId.isNotBlank() && !jsonHasWebClient) {
             resValue("string", "default_web_client_id", googleWebClientId)
         }
 

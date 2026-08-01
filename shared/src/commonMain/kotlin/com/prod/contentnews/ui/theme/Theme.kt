@@ -8,35 +8,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = BrandRed,
-    onPrimary = Color.White,
+    primary = SignalTealDark,
+    onPrimary = Color(0xFF0B0D10),
     secondary = CivicGreen80,
     tertiary = WarmGold80,
     background = FeedCanvasDark,
-    onBackground = Color(0xFFF8FAFC),
-    surface = Color(0xFF1E1E1E),
-    onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Color(0xFF2A2A2A),
-    onSurfaceVariant = Color(0xFFD5DCE8),
-    outline = Color(0xFF9AA4B2),
-    outlineVariant = Color(0xFF3A3A3A),
-    error = Color(0xFFFFB4AB),
+    onBackground = FeedCardInkDark,
+    surface = FeedCardSurfaceDark,
+    onSurface = FeedCardInkDark,
+    surfaceVariant = Color(0xFF1E242B),
+    onSurfaceVariant = FeedCardMutedDark,
+    outline = FeedCardMutedDark,
+    outlineVariant = Color(0xFF2A3138),
+    error = DangerRedDark,
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = BrandRed,
+    primary = SignalTeal,
     onPrimary = Color.White,
     secondary = CivicGreen40,
     tertiary = WarmGold40,
     background = FeedCanvasLight,
-    onBackground = Ink90,
-    surface = Color.White,
-    onSurface = Ink90,
-    surfaceVariant = Ink20,
-    onSurfaceVariant = Ink80,
-    outline = Color(0xFF6B7280),
-    outlineVariant = Color(0xFFD1D5DB),
-    error = AlertRed40,
+    onBackground = FeedCardInk,
+    surface = FeedCardSurface,
+    onSurface = FeedCardInk,
+    surfaceVariant = Color(0xFFE8ECEF),
+    onSurfaceVariant = FeedCardMuted,
+    outline = FeedCardMuted,
+    outlineVariant = Color(0xFFD1D7DD),
+    error = DangerRed,
 )
 
 @Composable
@@ -49,7 +49,7 @@ fun ContentTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = scaledTypography(textScale),
+        typography = lumenTypography(textScale),
         content = content,
     )
 }
@@ -69,6 +69,14 @@ fun feedCardInkColor(): Color =
 @Composable
 fun feedCardMutedColor(): Color =
     if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) FeedCardMutedDark else FeedCardMuted
+
+@Composable
+fun feedAccentColor(): Color =
+    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) SignalTealDark else SignalTeal
+
+@Composable
+fun accentSoftColor(): Color =
+    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) AccentSoftDark else AccentSoft
 
 @Composable
 fun Color.relativeLuminance(): Float {

@@ -5,12 +5,17 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.NewsCategory
 
+internal fun isForYouHomeTopic(topic: String): Boolean =
+    topic == FeedHub.FOR_YOU_LABEL ||
+        topic == FeedHub.ALL_LABEL ||
+        topic == "My Feed"
+
 internal fun filterArticlesByTopic(articles: List<Article>, topic: String): List<Article> {
     // Product rule: only show cards with a real hero image (no imageless placeholders).
     val withHero = articles.filter { article ->
         !article.imageUrl.isNullOrBlank() || !article.posterUrl.isNullOrBlank()
     }
-    if (topic == FeedHub.ALL_LABEL || topic == "My Feed") return withHero
+    if (isForYouHomeTopic(topic)) return withHero
     if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
         return withHero.filter { article ->
             article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
@@ -26,7 +31,7 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
     if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
         return FeedQuery(contentType = "video")
     }
-    if (topic == FeedHub.ALL_LABEL || topic == "My Feed") {
+    if (isForYouHomeTopic(topic)) {
         return FeedQuery(contentType = "image")
     }
     val categories = topicCategories(topic)
@@ -83,26 +88,26 @@ internal fun topicCategories(topic: String): Set<NewsCategory> {
     }
 }
 
-internal val allFeedTopicLabels: List<String> = buildList {
-    add(FeedHub.ALL_LABEL)
-    addAll(FeedHub.entries.map { it.displayName })
-    add(FeedHub.VIDEOS_LABEL)
+/** Hubs shown in the feed strip / onboarding (excludes pinned Mind Fuel and removed New AI Models). */
+internal val stripVisibleHubs: List<FeedHub> = FeedHub.entries.filter {
+    it != FeedHub.DailyRitual && it != FeedHub.NewAiModels
 }
 
-/** Personalized strip: All + Daily Ritual + selected hubs + Videos (+ More for full list). */
+internal val allFeedTopicLabels: List<String> = buildList {
+    add(FeedHub.FOR_YOU_LABEL)
+    add(FeedHub.DailyRitual.displayName)
+    addAll(stripVisibleHubs.map { it.displayName })
+}
+
+/** Personalized strip: For You + Daily Ritual + selected hubs (+ More for full list). */
 internal fun buildFeedTopicLabels(favoriteTopics: Set<String>, showAllTopics: Boolean): List<String> {
     if (showAllTopics) {
-        return buildList {
-            add(FeedHub.ALL_LABEL)
-            add(FeedHub.DailyRitual.displayName)
-            addAll(FeedHub.entries.filter { it != FeedHub.DailyRitual }.map { it.displayName })
-            add(FeedHub.VIDEOS_LABEL)
-        }
+        return allFeedTopicLabels
     }
     val labels = FeedHub.stripLabelsForFeed(favoriteTopics)
+        .filter { it != FeedHub.NewAiModels.displayName && it != FeedHub.VIDEOS_LABEL }
     val hubCount = labels.count {
-        it != FeedHub.ALL_LABEL && it != FeedHub.VIDEOS_LABEL && it != FeedHub.DailyRitual.displayName
+        !isForYouHomeTopic(it) && it != FeedHub.DailyRitual.displayName
     }
-    val otherHubs = FeedHub.entries.count { it != FeedHub.DailyRitual }
-    return if (hubCount < otherHubs) labels + "More" else labels
+    return if (hubCount < stripVisibleHubs.size) labels + "More" else labels
 }

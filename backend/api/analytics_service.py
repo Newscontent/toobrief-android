@@ -49,7 +49,7 @@ def user_interest_by_device(session: Session, device_id: str) -> dict[str, float
         .filter(UserEventRow.recorded_at_epoch_millis >= cutoff)
         .filter(
             UserEventRow.event_type.in_(
-                ["view", "bookmark", "share", "video_view", "learned"]
+                ["view", "bookmark", "share", "video_view", "learned", "skip", "hide"]
             )
         )
         .all()
@@ -62,16 +62,27 @@ def user_interest_by_device(session: Session, device_id: str) -> dict[str, float
         "share": 2.5,
         "video_view": 1.5,
         "learned": 3.0,
+        "skip": -1.5,
+        "hide": -2.0,
     }
     scores: Counter[str] = Counter()
     for category, event_type, metadata_json in rows:
         weight = weights.get(event_type, 1.0)
         meta = _parse_metadata(metadata_json)
         dwell_ms = int(meta.get("durationMs") or meta.get("dwellMs") or 0)
-        if dwell_ms >= 2000:
+        if event_type == "skip" or (event_type == "impression" and dwell_ms == 0):
+            weight = -1.5
+        elif dwell_ms >= 2000:
             weight *= min(2.0, 1.0 + dwell_ms / 10_000)
         scores[category] += weight
+    # Shift negatives so max-normalization still works.
+    min_score = min(scores.values()) if scores else 0.0
+    if min_score < 0:
+        for category in list(scores.keys()):
+            scores[category] = scores[category] - min_score
     max_score = max(scores.values()) if scores else 1.0
+    if max_score <= 0:
+        return {}
     return {category: min(1.0, score / max_score) for category, score in scores.items()}
 
 
@@ -81,7 +92,18 @@ _TOPIC_TO_CATEGORIES: dict[str, list[str]] = {
     "current affairs": ["Education", "GovernmentPolicies", "Politics", "India"],
     "ai": ["ArtificialIntelligence", "MachineLearning", "Technology"],
     "artificial intelligence": ["ArtificialIntelligence", "MachineLearning"],
+    "ai & technology": ["ArtificialIntelligence", "Technology", "MachineLearning"],
     "technology": ["Technology", "Programming", "DeveloperTools"],
+    "trending": ["ArtificialIntelligence", "Technology", "WorldNews", "Business"],
+    "money & business": ["Business", "Finance"],
+    "cricket & sports": ["Sports"],
+    "entertainment": ["Entertainment", "Bollywood"],
+    "india": ["DistrictNews", "GovernmentSchemes", "GovernmentPolicies"],
+    "world": ["WorldNews"],
+    "local news": ["DistrictNews"],
+    "startups": ["Startups", "Business"],
+    "health": ["Healthcare"],
+    "learning": ["Education", "DistrictNews", "GovernmentSchemes"],
     "jobs": ["Jobs", "Hiring", "Layoffs", "RemoteWork"],
     "careers": ["Jobs", "Hiring", "Layoffs"],
     "science": ["Science", "Education"],

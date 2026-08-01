@@ -51,12 +51,10 @@ import com.prod.contentnews.feature.onboarding.OnboardingRoute
 import com.prod.contentnews.feature.saved.SavedRoute
 import com.prod.contentnews.feature.search.SearchRoute
 import com.prod.contentnews.feature.settings.SettingsRoute
-import com.prod.contentnews.ui.components.StartupLoadingScreen
 import com.prod.contentnews.ui.theme.ContentTheme
-import com.prod.contentnews.ui.theme.FeedAccent
+import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.rememberContentLayout
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 @Composable
@@ -78,8 +76,6 @@ fun App(
         darkTheme = darkTheme,
         textScale = preferences.textSize.scale,
     ) {
-        var showStartup by remember { mutableStateOf(true) }
-        var splashFinished by remember { mutableStateOf(false) }
         var prefsReady by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
@@ -87,18 +83,9 @@ fun App(
             prefsReady = true
         }
 
-        LaunchedEffect(splashFinished, prefsReady) {
-            if (splashFinished && prefsReady) {
-                delay(80)
-                showStartup = false
-            }
-        }
-
-        if (showStartup) {
-            StartupLoadingScreen(
-                onFinished = { splashFinished = true },
-                modifier = modifier.fillMaxSize(),
-            )
+        if (!prefsReady) {
+            // Brief blank frame while DataStore loads — no branded splash spinner.
+            Box(modifier = modifier.fillMaxSize())
         } else {
             ContentApp(
                 dependencies = dependencies,
@@ -186,12 +173,14 @@ fun ContentApp(
                             .weight(1f)
                             .padding(horizontal = layout.horizontalPadding),
                         expandedLayout = layout.expandedLayout,
+                        deferFeedColdStart = openOverlay != null || !deepLinkArticleId.isNullOrBlank(),
                     )
                 }
             } else {
                 val navContainer = MaterialTheme.colorScheme.surface
                 val navContent = MaterialTheme.colorScheme.onSurface
                 val navMuted = MaterialTheme.colorScheme.onSurfaceVariant
+                val navAccent = feedAccentColor()
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = if (selectedTab == TopLevelRoute.Feed) {
@@ -220,8 +209,8 @@ fun ContentApp(
                                     },
                                     icon = { RouteGlyph(route) },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = FeedAccent,
-                                        selectedTextColor = FeedAccent,
+                                        selectedIconColor = navAccent,
+                                        selectedTextColor = navAccent,
                                         unselectedIconColor = navMuted,
                                         unselectedTextColor = navMuted,
                                         indicatorColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -241,6 +230,7 @@ fun ContentApp(
                         },
                         modifier = Modifier.padding(innerPadding),
                         expandedLayout = layout.expandedLayout,
+                        deferFeedColdStart = openOverlay != null || !deepLinkArticleId.isNullOrBlank(),
                     )
                 }
             }
@@ -270,6 +260,7 @@ private fun RouteHost(
     onOpenArticle: (String) -> Unit,
     modifier: Modifier = Modifier,
     expandedLayout: Boolean,
+    deferFeedColdStart: Boolean = false,
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
@@ -290,6 +281,7 @@ private fun RouteHost(
                 onOpenArticle = onOpenArticle,
                 modifier = contentModifier,
                 expandedLayout = expandedLayout,
+                deferColdStartRefresh = deferFeedColdStart,
             )
         }
         TabKeepAlive(visible = selectedTab == TopLevelRoute.Discover) {

@@ -16,6 +16,12 @@ interface ArticleRepository {
     fun article(id: String): Flow<Article?>
     /** Ensures [id] is in local cache (fetch from network if missing). */
     suspend fun ensureArticle(id: String): Article?
+    /**
+     * Keep [articleId] in local cache across feed replace/wipe (e.g. notification deep link).
+     * Call [unprotectArticle] when the overlay closes.
+     */
+    fun protectArticle(articleId: String)
+    fun unprotectArticle(articleId: String)
     suspend fun refresh(
         preferences: UserNewsPreferences,
         query: FeedQuery = FeedQuery(),
@@ -41,12 +47,15 @@ interface UserPreferencesRepository {
     suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean)
     suspend fun setKeywordBlocked(keyword: String, blocked: Boolean)
     suspend fun setFavoriteTopic(topic: String, favorite: Boolean)
+    /** Replace the full favoriteTopics set (InterestCard expand + sync). */
+    suspend fun setFavoriteTopics(topics: Set<String>)
     suspend fun setLanguage(language: AppLanguage)
     suspend fun setThemeMode(themeMode: AppThemeMode)
     suspend fun setTextSize(textSize: TextSizePreference)
     suspend fun setVideoWifiOnly(enabled: Boolean)
     suspend fun setOnboardingCompleted(completed: Boolean = true)
     suspend fun setRegion(region: NewsRegion)
+    suspend fun setCity(city: String?)
     suspend fun setNotificationsEnabled(enabled: Boolean)
     suspend fun setNotificationTopic(topic: String, enabled: Boolean)
     suspend fun addRecentSearch(query: String)

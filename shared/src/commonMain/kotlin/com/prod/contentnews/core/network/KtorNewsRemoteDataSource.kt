@@ -93,6 +93,7 @@ class KtorNewsRemoteDataSource(
                         blockedKeywords = preferences.blockedKeywords.toList(),
                         language = preferences.language.languageTag,
                         region = preferences.region.code,
+                        city = preferences.city,
                     ),
                 )
             }
@@ -233,6 +234,8 @@ class KtorNewsRemoteDataSource(
         }
         if (categories.isNotBlank()) {
             parameter("category", categories)
+        } else {
+            parameter("rankingVariant", "for_you")
         }
         if (contentType.isNotBlank() && contentType != "all") {
             parameter("contentType", contentType)

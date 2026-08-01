@@ -84,6 +84,11 @@ kotlin {
     }
 }
 
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.prod.contentnews.shared.generated.resources"
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }

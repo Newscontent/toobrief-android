@@ -72,6 +72,10 @@ data class BackendArticleDto(
     val videoMimeType: String? = null,
     val videoDurationMs: Int? = null,
     val posterUrl: String? = null,
+    val summaryOrigin: String? = null,
+    val lede: String? = null,
+    val recommendationReason: String? = null,
+    val recommendationLabel: String? = null,
 )
 
 @Serializable
@@ -90,6 +94,7 @@ data class UserSyncRequestDto(
     val blockedKeywords: List<String> = emptyList(),
     val language: String = "en",
     val region: String = "global",
+    val city: String? = null,
 )
 
 @Serializable
@@ -124,8 +129,8 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
         title = title,
         imageUrl = resolvedImage,
         shareText = shareText.ifBlank {
-            "Mind Fuel for India — 60-second news that teaches you something.\n\n" +
-                "Open EyeNewz and finish today's ritual."
+            "EyeNewz · ClearTake — news made clear in under a minute.\n\n" +
+                "Open EyeNewz for today's briefs."
         },
         ctaLabel = ctaLabel.ifBlank { "Share on WhatsApp" },
         insertEveryN = insertEveryN.coerceIn(1, 50),

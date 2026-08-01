@@ -20,7 +20,7 @@ fun Article.isWeakSummary(): Boolean {
 }
 
 /**
- * ~100-word brief for feed/detail UI, or null when the story is link-only metadata.
+ * ~75-word ClearTake brief for feed/detail UI, or null when the story is link-only metadata.
  */
 fun Article.feedSummaryText(): String? {
     if (isMetadataOnly() || isWeakSummary()) return null
@@ -28,8 +28,8 @@ fun Article.feedSummaryText(): String? {
 }
 
 /**
- * Normalized feed body: every card targets ~100 words using summary,
- * headline, and light context — no depth layers.
+ * Normalized feed body: every card targets ~75 words using ClearTake summary,
+ * why-it-matters, headline, and light context.
  */
 fun Article.feedBodyText(): String {
     if (isMetadataOnly()) {
@@ -45,8 +45,8 @@ fun Article.feedBodyText(): String {
 
     return buildFeedBodyText(
         headline = headline,
-        summary = summary,
-        whyItMatters = null,
+        summary = lede?.takeIf { it.isNotBlank() } ?: summary,
+        whyItMatters = whyItMatters,
         tags = tags,
         publisherName = publisher.name,
         categoryName = category.displayName,

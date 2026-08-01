@@ -73,6 +73,10 @@ class InMemoryArticleRepository(
         }
     }
 
+    override fun protectArticle(articleId: String) = Unit
+
+    override fun unprotectArticle(articleId: String) = Unit
+
     override fun hasMoreFeed(): Boolean = hasMoreFeed
 
     override suspend fun refresh(
@@ -196,6 +200,12 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
         )
     }
 
+    override suspend fun setFavoriteTopics(topics: Set<String>) {
+        mutablePreferences.value = mutablePreferences.value.copy(
+            favoriteTopics = topics.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+        )
+    }
+
     override suspend fun setLanguage(language: AppLanguage) {
         mutablePreferences.value = mutablePreferences.value.copy(language = language)
     }
@@ -218,6 +228,12 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
 
     override suspend fun setRegion(region: NewsRegion) {
         mutablePreferences.value = mutablePreferences.value.copy(region = region)
+    }
+
+    override suspend fun setCity(city: String?) {
+        mutablePreferences.value = mutablePreferences.value.copy(
+            city = city?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+        )
     }
 
     override suspend fun setNotificationsEnabled(enabled: Boolean) {

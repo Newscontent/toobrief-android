@@ -16,6 +16,8 @@ data class AppStrings(
     val share: String,
     val articleUnavailable: String,
     val showMore: String,
+    val clearTake: String,
+    val clearTakeBadge: String,
 )
 
 object LocalizedStrings {
@@ -35,6 +37,8 @@ object LocalizedStrings {
                 share = "शेयर",
                 articleUnavailable = "लेख ऑफ़लाइन उपलब्ध नहीं है।",
                 showMore = "और दिखाएँ",
+                clearTake = "ClearTake",
+                clearTakeBadge = "ClearTake",
             )
             AppLanguage.Marathi -> AppStrings(
                 feed = "फीड",
@@ -50,6 +54,8 @@ object LocalizedStrings {
                 share = "शेअर",
                 articleUnavailable = "लेख ऑफलाइन उपलब्ध नाही.",
                 showMore = "अधिक दाखवा",
+                clearTake = "ClearTake",
+                clearTakeBadge = "ClearTake",
             )
             else -> AppStrings(
                 feed = "Feed",
@@ -65,6 +71,8 @@ object LocalizedStrings {
                 share = "Share",
                 articleUnavailable = "Article unavailable offline.",
                 showMore = "Show more",
+                clearTake = "ClearTake",
+                clearTakeBadge = "ClearTake",
             )
         }
 }

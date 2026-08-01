@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.AppLanguage
-import com.prod.contentnews.core.model.FeedHub
+import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.NewsRegion
 import kotlinx.coroutines.launch
 
@@ -25,12 +25,17 @@ class OnboardingViewModel(
         }
     }
 
-    fun completeOnboarding(selectedTopics: Set<String>) {
+    fun setCity(city: String?) {
         viewModelScope.launch {
-            val expanded = FeedHub.expandFavoriteLabels(selectedTopics)
-            expanded.forEach { topic ->
-                preferencesRepository.setFavoriteTopic(topic, favorite = true)
-            }
+            preferencesRepository.setCity(city)
+        }
+    }
+
+    fun completeOnboarding(selectedInterestLabels: Set<String>, city: String? = null) {
+        viewModelScope.launch {
+            preferencesRepository.setCity(city)
+            val expanded = InterestCard.expandFavoriteLabels(selectedInterestLabels)
+            preferencesRepository.setFavoriteTopics(expanded)
             preferencesRepository.setOnboardingCompleted(completed = true)
         }
     }

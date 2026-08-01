@@ -144,6 +144,8 @@ enum class FeedHub(
 
     companion object {
         const val ALL_LABEL = "All"
+        /** Home strip display label for the personalized For You mix (same query as All). */
+        const val FOR_YOU_LABEL = "For You"
         const val VIDEOS_LABEL = "Videos"
 
         val defaultOnboardingSelection: Set<String> = setOf(
@@ -169,7 +171,8 @@ enum class FeedHub(
 
         fun stripLabelsForFeed(favoriteTopics: Set<String>): List<String> {
             val selectedHubs = entries.filter { hub ->
-                hub != DailyRitual && (
+                hub != DailyRitual &&
+                    hub != NewAiModels && (
                     hub.displayName in favoriteTopics ||
                         hub.categories.any { it.displayName in favoriteTopics }
                     )
@@ -181,15 +184,13 @@ enum class FeedHub(
                     ForEveryone,
                     ExamAndCurrentAffairs,
                     HowToUseAi,
-                    NewAiModels,
                     CuriosityCivic,
                 )
             }
             return buildList {
-                add(ALL_LABEL)
+                add(FOR_YOU_LABEL)
                 add(DailyRitual.displayName)
                 addAll(hubs.map { it.displayName })
-                add(VIDEOS_LABEL)
             }
         }
     }

@@ -34,6 +34,14 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON" | base64 -d > androidApp/google-services.json
           fi
 
+      - name: Inject Google Web Client ID when provided
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          if [ -n "$GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID" >> local.properties
+          fi
+
       - name: Run shared module unit tests
         run: ./gradlew :shared:testAndroidHostTest --stacktrace
 
@@ -74,6 +82,14 @@ jobs:
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "$GOOGLE_SERVICES_JSON" | base64 -d > androidApp/google-services.json
+          fi
+
+      - name: Inject Google Web Client ID when provided
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          if [ -n "$GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID" >> local.properties
           fi
 
       - name: Set up JDK 17

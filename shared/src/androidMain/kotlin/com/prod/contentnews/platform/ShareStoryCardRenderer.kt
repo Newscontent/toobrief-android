@@ -30,9 +30,9 @@ internal object ShareStoryCardRenderer {
     private const val CARD_WIDTH = 1080
     private const val HERO_HEIGHT = 607
     private const val HORIZONTAL_PAD = 56
-    private const val BRAND_RED = 0xFFE53935.toInt()
-    private const val INK = 0xFF111111.toInt()
-    private const val MUTED = 0xFF666666.toInt()
+    private const val BRAND_TEAL = 0xFF0F766E.toInt()
+    private const val INK = 0xFF0F1419.toInt()
+    private const val MUTED = 0xFF5B6570.toInt()
     private const val WHITE = 0xFFFFFFFF.toInt()
 
     suspend fun renderToCache(article: Article, apiBaseUrl: String): String? =
@@ -126,14 +126,14 @@ internal object ShareStoryCardRenderer {
             canvas.drawBitmap(hero, null, RectF(left, top, left + scaledW, top + scaledH), null)
             canvas.restore()
         } else {
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_RED }
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_TEAL }
             canvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), HERO_HEIGHT.toFloat(), fill)
         }
 
         // Brand row: red square + eyenewz
         var y = brandBlockTop.toFloat()
         val chipSize = 44f
-        val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_RED }
+        val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_TEAL }
         val chipRect = RectF(
             contentLeft.toFloat(),
             y,

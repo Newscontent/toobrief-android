@@ -13,10 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
@@ -42,19 +41,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.ImeAction
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.AppLanguage
-import com.prod.contentnews.core.model.FeedHub
+import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.ui.components.InterestCardGrid
 import com.prod.contentnews.ui.theme.BrandRed
 import com.prod.contentnews.ui.theme.BrandRedSoft
-
+import com.prod.contentnews.ui.theme.feedAccentColor
 private enum class OnboardingStep {
     Landing,
     Language,
     Region,
     Topics,
+    City,
 }
 
 @Composable
@@ -68,13 +72,14 @@ fun OnboardingRoute(
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
     var step by remember { mutableStateOf(OnboardingStep.Landing) }
-    var selectedTopics by remember {
-        mutableStateOf(
-            preferences.favoriteTopics
-                .mapNotNull { FeedHub.fromDisplayName(it)?.displayName }
-                .toSet()
-                .ifEmpty { FeedHub.defaultOnboardingSelection },
-        )
+    var selectedInterests by remember {
+        mutableStateOf(InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics))
+    }
+    var cityDraft by remember { mutableStateOf(preferences.city.orEmpty()) }
+
+    fun finishOnboarding(interests: Set<String>, city: String?) {
+        viewModel.completeOnboarding(interests, city)
+        onComplete()
     }
 
     Surface(
@@ -95,26 +100,34 @@ fun OnboardingRoute(
                 onSelect = viewModel::setRegion,
                 onNext = { step = OnboardingStep.Topics },
             )
-            OnboardingStep.Topics -> TopicsStep(
-                hubs = FeedHub.entries,
-                selectedTopics = selectedTopics,
-                onToggleTopic = { topic ->
-                    selectedTopics = if (topic in selectedTopics) {
-                        selectedTopics - topic
-                    } else {
-                        selectedTopics + topic
+            OnboardingStep.Topics -> InterestsStep(
+                selectedLabels = selectedInterests,
+                onToggle = { label ->
+                    selectedInterests = when {
+                        label in selectedInterests -> selectedInterests - label
+                        selectedInterests.size >= InterestCard.MAX_SELECTION -> selectedInterests
+                        else -> selectedInterests + label
                     }
                 },
-                onSelectAll = {
-                    selectedTopics = FeedHub.entries.map { it.displayName }.toSet()
+                onDone = { step = OnboardingStep.City },
+                onSkip = {
+                    finishOnboarding(InterestCard.defaultSkipSelection, cityDraft.trim().ifBlank { null })
                 },
+            )
+            OnboardingStep.City -> CityStep(
+                city = cityDraft,
+                onCityChange = { cityDraft = it },
                 onDone = {
-                    viewModel.completeOnboarding(selectedTopics)
-                    onComplete()
+                    finishOnboarding(
+                        selectedInterests.ifEmpty { InterestCard.defaultSkipSelection },
+                        cityDraft.trim().ifBlank { null },
+                    )
                 },
                 onSkip = {
-                    viewModel.completeOnboarding(FeedHub.defaultOnboardingSelection)
-                    onComplete()
+                    finishOnboarding(
+                        selectedInterests.ifEmpty { InterestCard.defaultSkipSelection },
+                        null,
+                    )
                 },
             )
         }
@@ -229,94 +242,46 @@ private fun RegionStep(
 }
 
 @Composable
-private fun TopicsStep(
-    hubs: List<FeedHub>,
-    selectedTopics: Set<String>,
-    onToggleTopic: (String) -> Unit,
-    onSelectAll: () -> Unit,
+private fun InterestsStep(
+    selectedLabels: Set<String>,
+    onToggle: (String) -> Unit,
     onDone: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    val accent = feedAccentColor()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
     ) {
         Spacer(modifier = Modifier.height(24.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "What do you want updates on?",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                )
-                Text(
-                    text = "Pick hubs — you get all stories in each one.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TextButton(onClick = onSelectAll) {
-                Text("Select all")
-            }
-        }
+        Text(
+            text = "What are you into?",
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        )
+        Text(
+            text = "Pick 3–8 interests for your For You feed.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(modifier = Modifier.height(12.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f),
+        val scroll = rememberScrollState()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(scroll),
         ) {
-            items(hubs) { hub ->
-                val selected = hub.displayName in selectedTopics
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (selected) BrandRed else MaterialTheme.colorScheme.surfaceVariant,
-                        )
-                        .border(
-                            width = if (selected) 0.dp else 1.dp,
-                            color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outline,
-                            shape = RoundedCornerShape(14.dp),
-                        )
-                        .clickable { onToggleTopic(hub.displayName) }
-                        .padding(12.dp),
-                ) {
-                    Column {
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        Text(
-                            text = hub.displayName,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = hub.subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) {
-                                Color.White.copy(alpha = 0.85f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 2,
-                        )
-                    }
-                }
-            }
+            InterestCardGrid(
+                selectedLabels = selectedLabels,
+                onToggle = onToggle,
+            )
         }
+        Text(
+            text = "${selectedLabels.size} selected · min ${InterestCard.MIN_SELECTION}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -329,12 +294,41 @@ private fun TopicsStep(
             Button(
                 onClick = onDone,
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
-                enabled = selectedTopics.size >= 2,
+                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                enabled = selectedLabels.size >= InterestCard.MIN_SELECTION,
             ) {
-                Text("Done")
+                Text("Continue")
             }
         }
+    }
+}
+
+@Composable
+private fun CityStep(
+    city: String,
+    onCityChange: (String) -> Unit,
+    onDone: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    val accent = feedAccentColor()
+    OnboardingScaffold(
+        title = "Your city (optional)",
+        subtitle = "Helps Local News in For You. No GPS — type a city or district.",
+        actionLabel = "Start reading",
+        onAction = onDone,
+        enabled = true,
+        secondaryLabel = "Skip",
+        onSecondary = onSkip,
+    ) {
+        OutlinedTextField(
+            value = city,
+            onValueChange = onCityChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("e.g. Chennai, Pune, Austin") },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            shape = RoundedCornerShape(12.dp),
+        )
     }
 }
 
@@ -345,6 +339,8 @@ private fun OnboardingScaffold(
     actionLabel: String,
     onAction: () -> Unit,
     enabled: Boolean,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(
@@ -369,16 +365,27 @@ private fun OnboardingScaffold(
             Spacer(modifier = Modifier.height(24.dp))
             content()
         }
-        Button(
-            onClick = onAction,
-            enabled = enabled,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
-        ) {
-            Text(actionLabel, fontWeight = FontWeight.SemiBold)
+        Column {
+            if (secondaryLabel != null && onSecondary != null) {
+                TextButton(
+                    onClick = onSecondary,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(secondaryLabel)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            Button(
+                onClick = onAction,
+                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
+            ) {
+                Text(actionLabel, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

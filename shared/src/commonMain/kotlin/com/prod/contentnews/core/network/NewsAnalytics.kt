@@ -28,6 +28,13 @@ interface NewsAnalytics {
     suspend fun recordShare(articleId: String) = Unit
     suspend fun recordBookmark(articleId: String, saved: Boolean) = Unit
     suspend fun recordLearned(articleId: String) = Unit
+    suspend fun recordSkip(articleId: String, dwellMs: Long = 0) = Unit
+    suspend fun recordFeedImpression(
+        articleId: String,
+        position: Int,
+        dwellMs: Long = 0,
+        rankingVariant: String = "for_you",
+    ) = Unit
     suspend fun recordPushOpen(
         articleId: String = "",
         notificationId: String? = null,
@@ -73,6 +80,43 @@ class KtorNewsAnalytics(
 
     override suspend fun recordLearned(articleId: String) {
         postEvent("learned", articleId)
+    }
+
+    override suspend fun recordSkip(articleId: String, dwellMs: Long) {
+        postEvent(
+            "skip",
+            articleId,
+            metadata = mapOf("dwellMs" to dwellMs.coerceAtLeast(0).toString()),
+        )
+    }
+
+    override suspend fun recordFeedImpression(
+        articleId: String,
+        position: Int,
+        dwellMs: Long,
+        rankingVariant: String,
+    ) {
+        val normalizedBase = baseUrl.trimEnd('/')
+        if (normalizedBase.isBlank() || articleId.isBlank()) return
+        runCatching {
+            httpClient.post("$normalizedBase/api/v1/feed/impression") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                contentType(ContentType.Application.Json)
+                setBody(
+                    AnalyticsEventPayload(
+                        articleId = articleId,
+                        deviceId = deviceIdProvider(),
+                        metadata = mapOf(
+                            "position" to position.toString(),
+                            "dwellMs" to dwellMs.coerceAtLeast(0).toString(),
+                            "rankingVariant" to rankingVariant,
+                        ),
+                    ),
+                )
+            }
+        }
     }
 
     override suspend fun recordPushOpen(

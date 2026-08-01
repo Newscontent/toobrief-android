@@ -6,6 +6,7 @@ import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
+import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.LaunchCatalog
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.NewsCategory
@@ -62,6 +63,19 @@ class SettingsViewModel(
     fun setFavoriteTopic(topic: String, favorite: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setFavoriteTopic(topic, favorite)
+        }
+    }
+
+    fun setFavoriteInterests(labels: Set<String>) {
+        viewModelScope.launch {
+            val expanded = InterestCard.expandFavoriteLabels(labels)
+            preferencesRepository.setFavoriteTopics(expanded)
+        }
+    }
+
+    fun setCity(city: String?) {
+        viewModelScope.launch {
+            preferencesRepository.setCity(city)
         }
     }
 

@@ -51,6 +51,10 @@ private class FakeArticleRepository(
 
     override suspend fun ensureArticle(id: String): Article? = articles.firstOrNull { it.id == id }
 
+    override fun protectArticle(articleId: String) = Unit
+
+    override fun unprotectArticle(articleId: String) = Unit
+
     override suspend fun refresh(
         preferences: UserNewsPreferences,
         query: com.prod.contentnews.core.domain.FeedQuery,
@@ -78,12 +82,14 @@ private class FakePreferencesRepository(
     override suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean) = Unit
     override suspend fun setKeywordBlocked(keyword: String, blocked: Boolean) = Unit
     override suspend fun setFavoriteTopic(topic: String, favorite: Boolean) = Unit
+    override suspend fun setFavoriteTopics(topics: Set<String>) = Unit
     override suspend fun setLanguage(language: AppLanguage) = Unit
     override suspend fun setThemeMode(themeMode: AppThemeMode) = Unit
     override suspend fun setTextSize(textSize: TextSizePreference) = Unit
     override suspend fun setVideoWifiOnly(enabled: Boolean) = Unit
     override suspend fun setOnboardingCompleted(completed: Boolean) = Unit
     override suspend fun setRegion(region: com.prod.contentnews.core.model.NewsRegion) = Unit
+    override suspend fun setCity(city: String?) = Unit
     override suspend fun setNotificationsEnabled(enabled: Boolean) = Unit
     override suspend fun setNotificationTopic(topic: String, enabled: Boolean) = Unit
     override suspend fun addRecentSearch(query: String) = Unit

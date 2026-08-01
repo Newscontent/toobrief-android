@@ -57,7 +57,7 @@ import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.ui.theme.Dimens
-import com.prod.contentnews.ui.theme.FeedAccent
+import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.util.heroImageModel
@@ -177,7 +177,7 @@ fun SearchRoute(
                 value = query,
                 onValueChange = viewModel::setQuery,
                 leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = FeedAccent)
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = feedAccentColor())
                 },
                 placeholder = { Text("Search news…") },
                 singleLine = true,
@@ -194,7 +194,7 @@ fun SearchRoute(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = cardSurface,
                     unfocusedContainerColor = cardSurface,
-                    focusedBorderColor = FeedAccent,
+                    focusedBorderColor = feedAccentColor(),
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
             )
@@ -521,7 +521,7 @@ private fun TopicChipRow(
                     onTopic(if (isSelected) "" else topic)
                 },
                 shape = RoundedCornerShape(999.dp),
-                color = if (isSelected) FeedAccent else feedCardSurfaceColor(),
+                color = if (isSelected) feedAccentColor() else feedCardSurfaceColor(),
             ) {
                 Text(
                     text = topic,
@@ -631,7 +631,7 @@ private fun FeaturedStoryCard(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp)
-                        .background(FeedAccent, RoundedCornerShape(8.dp))
+                        .background(feedAccentColor(), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
@@ -677,7 +677,7 @@ private fun FeaturedStoryCard(
                                 Icons.Outlined.BookmarkBorder
                             },
                             contentDescription = if (article.isSaved) "Remove bookmark" else "Save",
-                            tint = if (article.isSaved) FeedAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (article.isSaved) feedAccentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -756,7 +756,7 @@ private fun DiscoverStoryRow(
                         Icons.Outlined.BookmarkBorder
                     },
                     contentDescription = if (article.isSaved) "Remove bookmark" else "Save",
-                    tint = if (article.isSaved) FeedAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (article.isSaved) feedAccentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

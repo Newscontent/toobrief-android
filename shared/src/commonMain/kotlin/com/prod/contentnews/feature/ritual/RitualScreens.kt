@@ -99,9 +99,9 @@ private val RitualCanvasMid = Color(0xFF2A1814)
 private val RitualCanvasBottom = Color(0xFF1C1412)
 private val RitualAmber = Color(0xFFFFC857)
 private val RitualAmberSoft = Color(0xFFFFE082)
-private val RitualEmberStart = Color(0xFFFF6A45)
-private val RitualEmberMid = Color(0xFFE53935)
-private val RitualEmberEnd = Color(0xFF9B1F1A)
+private val RitualEmberStart = Color(0xFF14B8A6)
+private val RitualEmberMid = Color(0xFF0F766E)
+private val RitualEmberEnd = Color(0xFF134E4A)
 
 private val RitualCanvasBrush = Brush.verticalGradient(
     colors = listOf(RitualCanvasTop, RitualCanvasMid, RitualCanvasBottom),
@@ -457,7 +457,7 @@ fun RitualDashboardScreen(
                 .fillMaxWidth()
                 .background(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFFFF6A45), Color(0xFFE53935), Color(0xFF9B1F1A)),
+                        colors = listOf(Color(0xFF14B8A6), Color(0xFF0F766E), Color(0xFF134E4A)),
                     ),
                 )
                 .padding(horizontal = 22.dp, vertical = 28.dp),

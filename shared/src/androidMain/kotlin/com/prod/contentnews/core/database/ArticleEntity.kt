@@ -38,6 +38,8 @@ data class ArticleEntity(
     val videoMimeType: String? = null,
     val videoDurationMs: Long? = null,
     val posterUrl: String? = null,
+    val summaryOrigin: String? = null,
+    val lede: String? = null,
 )
 
 fun ArticleEntity.asExternalModel(): Article =
@@ -71,6 +73,8 @@ fun ArticleEntity.asExternalModel(): Article =
         videoMimeType = videoMimeType,
         videoDurationMs = videoDurationMs,
         posterUrl = posterUrl ?: imageUrl,
+        summaryOrigin = summaryOrigin,
+        lede = lede?.sanitizeNewsText(),
     )
 
 fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.feedRank ?: 0): ArticleEntity =
@@ -103,6 +107,8 @@ fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.
         videoMimeType = videoMimeType,
         videoDurationMs = videoDurationMs,
         posterUrl = posterUrl ?: imageUrl,
+        summaryOrigin = summaryOrigin,
+        lede = lede,
     )
 
 private fun List<TrustSignal>.toStorageString(): String =

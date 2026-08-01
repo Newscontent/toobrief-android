@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class ArticleViewModel(
-    articleId: String,
+    private val articleId: String,
     observeArticle: ObserveArticleUseCase,
     private val ensureArticle: EnsureArticleUseCase,
     private val markArticleRead: MarkArticleReadUseCase,
@@ -33,6 +33,9 @@ class ArticleViewModel(
 ) : ViewModel() {
     val article = observeArticle(articleId)
 
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading = _isLoading.asStateFlow()
+
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking = _isSpeaking.asStateFlow()
 
@@ -40,8 +43,12 @@ class ArticleViewModel(
 
     init {
         viewModelScope.launch {
-            ensureArticle(articleId)
-            markArticleRead(articleId)
+            _isLoading.value = true
+            val loaded = ensureArticle(articleId)
+            if (loaded != null) {
+                markArticleRead(articleId)
+            }
+            _isLoading.value = false
         }
     }
 
@@ -102,6 +109,7 @@ class ArticleViewModel(
     }
 
     override fun onCleared() {
+        ensureArticle.releaseProtection(articleId)
         stopSpeaking()
         super.onCleared()
     }

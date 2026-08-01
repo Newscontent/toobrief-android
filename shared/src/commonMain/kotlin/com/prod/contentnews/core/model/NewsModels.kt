@@ -28,7 +28,24 @@ data class Article(
     val videoMimeType: String? = null,
     val videoDurationMs: Long? = null,
     val posterUrl: String? = null,
-)
+    /** Backend ClearTake origin, e.g. "bart". */
+    val summaryOrigin: String? = null,
+    val lede: String? = null,
+    val recommendationReason: String? = null,
+    val recommendationLabel: String? = null,
+) {
+    val isClearTake: Boolean
+        get() {
+            val origin = summaryOrigin?.trim()?.lowercase().orEmpty()
+            return origin == "bart" || origin == "cleartake" || origin == "clear_take"
+        }
+
+    val showRecommendationExplain: Boolean
+        get() {
+            val reason = recommendationReason?.trim()?.lowercase().orEmpty()
+            return reason == "interest" || reason == "local"
+        }
+}
 
 data class Publisher(
     val id: String,
@@ -99,6 +116,8 @@ data class UserNewsPreferences(
     val videoWifiOnly: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val region: NewsRegion = NewsRegion.India,
+    /** Optional city/district for local For You pool (no GPS). */
+    val city: String? = null,
     val notificationsEnabled: Boolean = true,
     val notificationTopics: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),

@@ -30,6 +30,8 @@ class RoomArticleRepository(
 ) : ArticleRepository {
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
+    private val protectedArticleIds =
+        java.util.Collections.synchronizedSet(linkedSetOf<String>())
 
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> =
         articleDao.feedArticles().map { entities ->
@@ -96,6 +98,17 @@ class RoomArticleRepository(
         )
     }
 
+    override fun protectArticle(articleId: String) {
+        val trimmed = articleId.trim()
+        if (trimmed.isNotEmpty()) {
+            protectedArticleIds.add(trimmed)
+        }
+    }
+
+    override fun unprotectArticle(articleId: String) {
+        protectedArticleIds.remove(articleId.trim())
+    }
+
     override fun hasMoreFeed(): Boolean = hasMore
 
     override suspend fun refresh(
@@ -128,16 +141,19 @@ class RoomArticleRepository(
             entity.asExternalModel().hasFeedVisual()
         }
 
+        val keepIds = protectedArticleIds.toList()
         // Always rebuild the unsaved queue from unread candidates (skip already-seen).
         if (remoteEntities.isNotEmpty()) {
             articleDao.replaceFeedFromRemote(
                 remoteArticles = remoteEntities,
                 categoryNames = categoryNames,
+                keepArticleIds = keepIds,
             )
         } else if (existingIds.isEmpty()) {
             articleDao.replaceFeedFromRemote(
                 remoteArticles = emptyList(),
                 categoryNames = categoryNames,
+                keepArticleIds = keepIds,
             )
         }
 

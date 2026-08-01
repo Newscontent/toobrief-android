@@ -233,6 +233,7 @@ class UserProfileRow(Base):
     blocked_keywords = Column(Text, nullable=True)
     language = Column(String, nullable=False, default="en")
     region = Column(String, nullable=False, default="global")
+    city = Column(String, nullable=True)
     updated_at_epoch_millis = Column(BigInteger, nullable=False)
 
 
@@ -359,25 +360,30 @@ def _ensure_article_metadata_columns(engine) -> None:
 
 def _ensure_user_profiles_table(engine) -> None:
     inspector = inspect(engine)
-    if "user_profiles" in inspector.get_table_names():
-        return
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                """
-                CREATE TABLE IF NOT EXISTS user_profiles (
-                    device_id VARCHAR PRIMARY KEY,
-                    favorite_topics TEXT,
-                    hidden_categories TEXT,
-                    blocked_publisher_ids TEXT,
-                    blocked_keywords TEXT,
-                    language VARCHAR NOT NULL DEFAULT 'en',
-                    region VARCHAR NOT NULL DEFAULT 'global',
-                    updated_at_epoch_millis BIGINT NOT NULL
+    if "user_profiles" not in inspector.get_table_names():
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS user_profiles (
+                        device_id VARCHAR PRIMARY KEY,
+                        favorite_topics TEXT,
+                        hidden_categories TEXT,
+                        blocked_publisher_ids TEXT,
+                        blocked_keywords TEXT,
+                        language VARCHAR NOT NULL DEFAULT 'en',
+                        region VARCHAR NOT NULL DEFAULT 'global',
+                        city VARCHAR,
+                        updated_at_epoch_millis BIGINT NOT NULL
+                    )
+                    """
                 )
-                """
             )
-        )
+        return
+    existing = {column["name"] for column in inspector.get_columns("user_profiles")}
+    if "city" not in existing:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE user_profiles ADD COLUMN city VARCHAR"))
 
 
 def _ensure_feed_impressions_table(engine) -> None:

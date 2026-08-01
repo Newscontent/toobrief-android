@@ -2,6 +2,7 @@ package com.prod.contentnews.feature.article
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +47,7 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.ui.components.ArticleTrustPanel
-import com.prod.contentnews.ui.theme.FeedAccent
+import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.util.absolutePublishedDate
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
@@ -73,6 +75,7 @@ fun ArticleRoute(
         )
     }
     val article by viewModel.article.collectAsState(initial = null)
+    val isLoading by viewModel.isLoading.collectAsState()
     val isSpeaking by viewModel.isSpeaking.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
@@ -120,7 +123,7 @@ fun ArticleRoute(
                         Icon(
                             imageVector = if (isSpeaking) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
                             contentDescription = if (isSpeaking) strings.stopListening else strings.listen,
-                            tint = if (isSpeaking) FeedAccent else colors.onSurface,
+                            tint = if (isSpeaking) feedAccentColor() else colors.onSurface,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -148,12 +151,23 @@ fun ArticleRoute(
 
         val currentArticle = article
         if (currentArticle == null) {
-            Text(
-                text = strings.articleUnavailable,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurface,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = feedAccentColor())
+                }
+            } else {
+                Text(
+                    text = strings.articleUnavailable,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
             return@Column
         }
 

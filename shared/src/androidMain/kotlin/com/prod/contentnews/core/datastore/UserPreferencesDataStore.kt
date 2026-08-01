@@ -60,6 +60,7 @@ class DataStoreUserPreferencesRepository(
                     videoWifiOnly = preferences[PreferenceKeys.videoWifiOnly] ?: false,
                     hasCompletedOnboarding = preferences[PreferenceKeys.hasCompletedOnboarding] ?: false,
                     region = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.India),
+                    city = preferences[PreferenceKeys.city]?.trim()?.takeIf { it.isNotEmpty() },
                     notificationsEnabled = preferences[PreferenceKeys.notificationsEnabled] ?: true,
                     notificationTopics = preferences[PreferenceKeys.notificationTopics].orEmpty(),
                     recentSearches = preferences[PreferenceKeys.recentSearches]
@@ -107,6 +108,15 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setFavoriteTopics(topics: Set<String>) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.favoriteTopics] = topics
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }
+    }
+
     override suspend fun setLanguage(language: AppLanguage) {
         dataStore.edit { preferences ->
             preferences[PreferenceKeys.language] = language.name
@@ -140,6 +150,17 @@ class DataStoreUserPreferencesRepository(
     override suspend fun setRegion(region: NewsRegion) {
         dataStore.edit { preferences ->
             preferences[PreferenceKeys.region] = region.name
+        }
+    }
+
+    override suspend fun setCity(city: String?) {
+        dataStore.edit { preferences ->
+            val normalized = city?.trim().orEmpty()
+            if (normalized.isEmpty()) {
+                preferences.remove(PreferenceKeys.city)
+            } else {
+                preferences[PreferenceKeys.city] = normalized.take(80)
+            }
         }
     }
 
@@ -241,6 +262,7 @@ private object PreferenceKeys {
     val videoWifiOnly = booleanPreferencesKey("video_wifi_only")
     val hasCompletedOnboarding = booleanPreferencesKey("has_completed_onboarding")
     val region = stringPreferencesKey("region")
+    val city = stringPreferencesKey("city")
     val notificationsEnabled = booleanPreferencesKey("notifications_enabled")
     val notificationTopics = stringSetPreferencesKey("notification_topics")
     val recentSearches = stringPreferencesKey("recent_searches")
