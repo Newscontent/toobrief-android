@@ -38,7 +38,7 @@ internal object ShareStoryCardRenderer {
     suspend fun renderToCache(article: Article, apiBaseUrl: String): String? =
         withContext(Dispatchers.IO) {
             val context = AndroidAppContext.application ?: return@withContext null
-            val heroUrl = article.heroImageModel(apiBaseUrl)
+            val heroUrl = article.heroImageModel(apiBaseUrl, widthPx = CARD_WIDTH)
             val hero = heroUrl?.let { downloadBitmap(it) }
             val summary = article.feedSummaryText()
                 ?: article.feedBodyText().toSixtyWordSummary()

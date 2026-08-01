@@ -16,14 +16,23 @@ fun rememberHeroImageRequest(
     imageUrl: String?,
     widthPx: Int = rememberHeroImageWidthPx(),
     heightPx: Int = (widthPx * 2) / 3,
+    placeholderUrl: String? = null,
 ): ImageRequest? {
     if (imageUrl.isNullOrBlank()) return null
     val context = LocalPlatformContext.current
-    return ImageRequest.Builder(context)
+    val builder = ImageRequest.Builder(context)
         .data(imageUrl)
         .size(Size(widthPx, heightPx))
         .crossfade(120)
-        .build()
+    val thumb = placeholderUrl?.takeIf {
+        it.isNotBlank() && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
+    }
+    if (thumb != null) {
+        // Progressive: show cached/low-res thumb while full hero downloads.
+        builder.placeholderMemoryCacheKey(thumb)
+        builder.memoryCacheKey(imageUrl)
+    }
+    return builder.build()
 }
 
 /**

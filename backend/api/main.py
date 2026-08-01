@@ -1277,6 +1277,17 @@ def article_image(
                             except Exception:
                                 pass
                         set_cached_image(article_id, w, body, format_name)
+                        # Warm sibling feed widths so next swipe hits Redis.
+                        try:
+                            from hero_image import warm_hero_image_cache
+
+                            warm_hero_image_cache(
+                                article_id,
+                                image_response.content,
+                                content_type,
+                            )
+                        except Exception:
+                            pass
                         return _article_image_response(body, media_type)
                     except Exception:
                         continue

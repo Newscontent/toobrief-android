@@ -32,6 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 
@@ -93,8 +94,12 @@ private fun SavedArticleRow(
     onOpen: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val imageModel = article.heroImageModel(apiBaseUrl)
-    val imageRequest = rememberHeroImageRequest(imageModel)
+    val imageModel = article.heroImageModel(apiBaseUrl, widthPx = 480)
+    val imageRequest = rememberHeroImageRequest(
+        imageModel,
+        widthPx = 480,
+        placeholderUrl = article.heroThumbnailUrl(),
+    )
 
     Card(
         modifier = Modifier

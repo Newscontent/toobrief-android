@@ -247,6 +247,29 @@ def mirror_hero_bytes(article_id: str, body: bytes, content_type: str = "image/j
     return upload_bytes(webp, key, content_type="image/webp")
 
 
+def warm_hero_image_cache(
+    article_id: str,
+    body: bytes,
+    content_type: str = "image/jpeg",
+    widths: tuple[int, ...] = (720, 1080),
+) -> int:
+    """Pre-encode common feed widths into Redis so first swipe avoids PIL cold path."""
+    if not body or not article_id:
+        return 0
+    from image_cache import set_cached_image
+
+    warmed = 0
+    for width in widths:
+        try:
+            encoded = to_webp_bytes(body, content_type, width=width)
+            if encoded:
+                set_cached_image(article_id, width, encoded, "webp")
+                warmed += 1
+        except Exception:
+            continue
+    return warmed
+
+
 def apply_hero_to_article(
     article,
     best: VerifiedImage,
@@ -271,6 +294,10 @@ def apply_hero_to_article(
         hosted = mirror_hero_bytes(article.id, best.body, best.content_type)
         if hosted:
             article.hosted_image_url = hosted
+        try:
+            warm_hero_image_cache(article.id, best.body, best.content_type)
+        except Exception:
+            pass
     return hosted
 
 
