@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import random
 from typing import Any
 
@@ -60,16 +61,22 @@ LANE_DEFINITIONS: dict[str, dict[str, Any]] = {
         "topic": "breaking",
         "why_prefix": "Breaking",
         "titles_a": [
-            "Breaking: {headline}",
+            "{headline}",
             "Just in: {headline}",
         ],
         "titles_b": [
-            "Breaking: {headline}",
+            "{headline}",
             "Flash: {headline}",
         ],
         "body": "{summary}",
     },
 }
+
+# TOI-style tray limits: short punchy title + one complete subtitle line.
+TOI_TITLE_LIMIT = 42
+TOI_BODY_LIMIT = 110
+
+_HOOK_SPLIT = re.compile(r"\s*[:|]\s*|\s+[-–—]\s+")
 
 
 def list_lane_templates() -> list[dict[str, Any]]:
@@ -87,10 +94,71 @@ def list_lane_templates() -> list[dict[str, Any]]:
 
 
 def _clip(text: str, limit: int) -> str:
+    """Clip at a word boundary when possible (no mid-word ellipsis)."""
     cleaned = " ".join((text or "").split())
     if len(cleaned) <= limit:
         return cleaned
-    return cleaned[: max(0, limit - 1)].rstrip() + "…"
+    if limit <= 1:
+        return "…"
+    budget = limit - 1  # room for …
+    window = cleaned[:budget]
+    # Prefer last space so we don't cut mid-word.
+    cut = window.rfind(" ")
+    if cut >= max(8, budget // 3):
+        window = window[:cut]
+    else:
+        window = window.rstrip(".,;:!?-–—")
+    return window.rstrip() + "…"
+
+
+def _hook_from_headline(headline: str) -> str:
+    """Prefer the punchy clause before :, |, or dash — else the start of the headline."""
+    cleaned = " ".join((headline or "").split())
+    if not cleaned:
+        return ""
+    parts = _HOOK_SPLIT.split(cleaned, maxsplit=1)
+    hook = (parts[0] or cleaned).strip()
+    # If the hook is tiny (e.g. "Delhi"), keep more of the headline.
+    if len(hook) < 12 and len(cleaned) > len(hook):
+        return cleaned
+    return hook
+
+
+def format_toi_push_copy(
+    headline: str,
+    summary: str = "",
+    why: str = "",
+    *,
+    title_limit: int = TOI_TITLE_LIMIT,
+    body_limit: int = TOI_BODY_LIMIT,
+) -> dict[str, str]:
+    """Build a short title + readable body for Android BigPicture tray UI."""
+    cleaned_headline = " ".join((headline or "").split())
+    title = _clip(_hook_from_headline(cleaned_headline), title_limit)
+
+    why_clean = " ".join((why or "").split())
+    summary_clean = " ".join((summary or "").split())
+
+    body_source = why_clean or summary_clean
+    if not body_source:
+        # Use remainder after hook, or full headline as fallback.
+        hook = _hook_from_headline(cleaned_headline)
+        remainder = cleaned_headline
+        if hook and cleaned_headline.startswith(hook) and len(cleaned_headline) > len(hook):
+            remainder = cleaned_headline[len(hook) :].lstrip(" :|-–—")
+        body_source = remainder or cleaned_headline
+
+    # Avoid duplicating the title in the body when summary equals headline.
+    if body_source == cleaned_headline and title and not title.endswith("…"):
+        if cleaned_headline.startswith(title.rstrip("…")):
+            rest = cleaned_headline[len(title.rstrip("…")) :].lstrip(" :|-–—")
+            if rest:
+                body_source = rest
+
+    body = _clip(body_source, body_limit)
+    if not title and body:
+        title = _clip(body, title_limit)
+    return {"title": title, "body": body}
 
 
 def render_lane_push(
@@ -111,16 +179,31 @@ def render_lane_push(
     if chosen not in {"a", "b"}:
         chosen = random.choice(["a", "b"])
 
+    # Base TOI copy from headline/summary (short title, fitting body).
+    toi = format_toi_push_copy(
+        headline,
+        summary=summary,
+        why=why_it_matters,
+    )
+
     titles = meta["titles_a"] if chosen == "a" else meta["titles_b"]
     template = random.choice(titles)
-    short_headline = _clip(headline, 72)
-    title = template.format(headline=short_headline)
-    title = _clip(title, 80)
+    # Templates that don't embed {headline} keep their fixed short phrase;
+    # those that do get the already-short TOI hook.
+    if "{headline}" in template:
+        title = template.format(headline=toi["title"])
+        title = _clip(title, TOI_TITLE_LIMIT)
+    else:
+        title = _clip(template, TOI_TITLE_LIMIT)
 
     why = _clip(why_it_matters or meta["why_prefix"], 60)
-    summary_short = _clip(summary or headline, 100)
-    body = meta["body"].format(why=why, summary=summary_short, headline=short_headline)
-    body = _clip(body, 140)
+    summary_short = toi["body"] or _clip(summary or headline, TOI_BODY_LIMIT)
+    body = meta["body"].format(
+        why=why,
+        summary=summary_short,
+        headline=toi["title"],
+    )
+    body = _clip(body, TOI_BODY_LIMIT)
 
     return {
         "title": title,

@@ -11,6 +11,7 @@ Growth loop extras:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -307,6 +308,17 @@ def _get_access_token(sa: dict[str, Any]) -> str:
     return access_token
 
 
+def _collapse_key_for(payload_data: dict[str, str], title: str) -> str:
+    """Stable Android tray key so accidental double-sends replace instead of stack."""
+    for key in ("notificationId", "articleId"):
+        value = str(payload_data.get(key) or "").strip()
+        if value:
+            # FCM collapse_key max length is 64.
+            return f"eyenewz-{key}-{value}"[:64]
+    digest = hashlib.sha1((title or "eyenewz").encode("utf-8")).hexdigest()[:16]
+    return f"eyenewz-title-{digest}"
+
+
 def _message_envelope(
     *,
     title: str,
@@ -315,28 +327,22 @@ def _message_envelope(
     topic: str | None = None,
     token: str | None = None,
 ) -> dict[str, Any]:
+    """Build a data-only FCM message so the app always owns BigPicture + actions."""
     payload_data = _build_data_payload(title, body, data)
+    collapse_key = _collapse_key_for(payload_data, title)
     message: dict[str, Any] = {
-        "notification": {
-            "title": title,
-            "body": body,
-        },
         "data": payload_data,
         "android": {
             "priority": "high",
-            "notification": {
-                "channel_id": "breaking_news",
-                "sound": "default",
-            },
+            "collapse_key": collapse_key,
+            # Direct boot / data message; client posts the tray notification.
+            "direct_boot_ok": True,
         },
     }
     if topic:
         message["topic"] = sanitize_fcm_topic(topic)
     if token:
         message["token"] = token.strip()
-    if payload_data.get("imageUrl"):
-        message["notification"]["image"] = payload_data["imageUrl"]
-        message["android"]["notification"]["image"] = payload_data["imageUrl"]
     return {"message": message}
 
 
@@ -375,20 +381,15 @@ def _send_fcm_legacy(
         return False
     safe_topic = sanitize_fcm_topic(topic)
     payload_data = _build_data_payload(title, body, data)
+    collapse_key = _collapse_key_for(payload_data, title)
+    # Data-only: no top-level notification block (app builds BigPicture + actions).
     payload = {
         "to": f"/topics/{safe_topic}",
         "priority": "high",
         "content_available": True,
-        "notification": {
-            "title": title,
-            "body": body,
-            "sound": "default",
-            "android_channel_id": "breaking_news",
-        },
+        "collapse_key": collapse_key,
         "data": payload_data,
     }
-    if payload_data.get("imageUrl"):
-        payload["notification"]["image"] = payload_data["imageUrl"]
     response = httpx.post(
         "https://fcm.googleapis.com/fcm/send",
         headers={
@@ -405,7 +406,7 @@ def _send_fcm_legacy(
 def send_fcm_to_topic(
     topic: str, title: str, body: str, data: dict | None = None
 ) -> bool:
-    """Send FCM to a topic with tray notification + data payload for deep links."""
+    """Send data-only FCM to a topic; client builds the tray notification."""
     if not FCM_ENABLED:
         logger.info("FCM disabled; would notify topic=%s title=%s", topic, title)
         return False
@@ -421,7 +422,7 @@ def send_fcm_to_topic(
 def send_fcm_to_token(
     token: str, title: str, body: str, data: dict | None = None
 ) -> bool:
-    """Send a tray-visible FCM message to one device registration token."""
+    """Send a data-only FCM message to one device registration token."""
     token = (token or "").strip()
     if not FCM_ENABLED or not token:
         return False
@@ -430,23 +431,18 @@ def send_fcm_to_token(
             return _send_fcm_http_v1_message(
                 _message_envelope(title=title, body=body, data=data, token=token)
             )
-        # Legacy fallback: direct device token.
+        # Legacy fallback: direct device token (data-only).
         if not FCM_SERVER_KEY:
             return False
         payload_data = _build_data_payload(title, body, data)
+        collapse_key = _collapse_key_for(payload_data, title)
         payload = {
             "to": token,
             "priority": "high",
-            "notification": {
-                "title": title,
-                "body": body,
-                "sound": "default",
-                "android_channel_id": "breaking_news",
-            },
+            "content_available": True,
+            "collapse_key": collapse_key,
             "data": payload_data,
         }
-        if payload_data.get("imageUrl"):
-            payload["notification"]["image"] = payload_data["imageUrl"]
         response = httpx.post(
             "https://fcm.googleapis.com/fcm/send",
             headers={
@@ -495,3 +491,23 @@ def send_fcm_to_registered_devices(
             sent += 1
     logger.info("FCM device fan-out sent=%s unique=%s", sent, len(seen))
     return sent
+
+
+def send_fcm_prefer_devices(
+    session,
+    topic: str,
+    title: str,
+    body: str,
+    data: dict | None = None,
+) -> tuple[bool, int]:
+    """Send a push once — registered devices first, topic only if none delivered.
+
+    Registered Android installs subscribe to topics *and* register tokens.
+    Sending both caused duplicate tray notifications at the same timestamp.
+    Returns (topic_sent, device_sent).
+    """
+    device_sent = send_fcm_to_registered_devices(session, title, body, data)
+    topic_sent = False
+    if device_sent == 0:
+        topic_sent = send_fcm_to_topic(topic, title, body, data)
+    return bool(topic_sent), int(device_sent)

@@ -16,10 +16,10 @@ from notification_service import (
     check_send_allowed,
     queue_notification,
     resolve_push_image_url,
-    send_fcm_to_registered_devices,
+    send_fcm_prefer_devices,
     send_fcm_to_topic,
 )
-from notification_templates import LANE_DEFINITIONS, _clip
+from notification_templates import LANE_DEFINITIONS, format_toi_push_copy
 
 logger = logging.getLogger("trusted_news.push_digest")
 
@@ -433,9 +433,13 @@ def _send_digest(
 
     headline = article.headline or "Today’s brief"
     heading = (heading or "").strip()
-    title = _clip(f"{heading}: {headline}" if heading else headline, 80)
-    summary = (getattr(article, "why_it_matters", None) or article.summary or headline).strip()
-    body = _clip(summary, 140)
+    why = (getattr(article, "why_it_matters", None) or "").strip()
+    summary = (article.summary or "").strip()
+    # Optional interval heading prefixes the TOI hook without burning the whole title budget.
+    source_headline = f"{heading}: {headline}" if heading else headline
+    toi = format_toi_push_copy(source_headline, summary=summary, why=why)
+    title = toi["title"]
+    body = toi["body"]
 
     image_url = resolve_push_image_url(session, article=article)
     row = queue_notification(
@@ -457,8 +461,9 @@ def _send_digest(
     if image_url:
         fcm_data["imageUrl"] = image_url
 
-    topic_sent = send_fcm_to_topic(topic, title, body, fcm_data)
-    device_sent = send_fcm_to_registered_devices(session, title, body, fcm_data)
+    topic_sent, device_sent = send_fcm_prefer_devices(
+        session, topic, title, body, fcm_data
+    )
     sent = bool(topic_sent or device_sent > 0)
     sent_at = now_ms()
     if sent:

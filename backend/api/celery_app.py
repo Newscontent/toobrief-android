@@ -52,4 +52,16 @@ celery_app.conf.beat_schedule = {
         "task": "tasks.send_scheduled_digests",
         "schedule": 60.0,
     },
+    "publish-scheduled-editorial": {
+        "task": "tasks.publish_scheduled_editorial",
+        "schedule": 60.0,
+    },
+    "editorial-performance-digest": {
+        "task": "tasks.editorial_performance_digest",
+        "schedule": 604800.0,  # weekly
+    },
+    "rescue-low-quality-heroes": {
+        "task": "tasks.rescue_low_quality_heroes",
+        "schedule": 600.0,  # every 10 minutes
+    },
 }

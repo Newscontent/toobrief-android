@@ -1,4 +1,4 @@
-"""Tests for Inshorts-style summary clamping and rewrite gates."""
+"""Tests for EyeNewz 80-word summary clamping and rewrite gates."""
 
 from __future__ import annotations
 

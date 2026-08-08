@@ -1,8 +1,14 @@
-"""Unit tests for FCM topic sanitization and data-only payload helpers."""
+"""Unit tests for FCM topic sanitization and payload helpers."""
 
 from unittest.mock import MagicMock, patch
 
-from notification_service import sanitize_fcm_topic, send_fcm_to_topic
+from notification_service import (
+    _collapse_key_for,
+    _message_envelope,
+    sanitize_fcm_topic,
+    send_fcm_prefer_devices,
+    send_fcm_to_topic,
+)
 
 
 def test_sanitize_fcm_topic_spaces():
@@ -21,12 +27,62 @@ def test_sanitize_fcm_topic_breaking_passthrough():
     assert sanitize_fcm_topic("breaking") == "breaking"
 
 
+def test_collapse_key_prefers_notification_id():
+    key = _collapse_key_for(
+        {"notificationId": "42", "articleId": "abc"},
+        "Headline",
+    )
+    assert key == "eyenewz-notificationId-42"
+
+
+def test_message_envelope_is_data_only_with_collapse_key():
+    envelope = _message_envelope(
+        title="J-K",
+        body="Flash floods…",
+        data={"notificationId": "99", "articleId": "abc123"},
+        topic="breaking",
+    )
+    message = envelope["message"]
+    assert "notification" not in message
+    android = message["android"]
+    assert android["collapse_key"] == "eyenewz-notificationId-99"
+    assert android["priority"] == "high"
+    assert message["data"]["title"] == "J-K"
+    assert message["data"]["body"] == "Flash floods…"
+    assert message["data"]["notificationId"] == "99"
+
+
+@patch("notification_service.send_fcm_to_topic", return_value=True)
+@patch("notification_service.send_fcm_to_registered_devices", return_value=2)
+def test_send_fcm_prefer_devices_skips_topic_when_devices_succeed(mock_devices, mock_topic):
+    session = MagicMock()
+    topic_sent, device_sent = send_fcm_prefer_devices(
+        session, "breaking", "Title", "Body", {"notificationId": "1"}
+    )
+    assert topic_sent is False
+    assert device_sent == 2
+    mock_devices.assert_called_once()
+    mock_topic.assert_not_called()
+
+
+@patch("notification_service.send_fcm_to_topic", return_value=True)
+@patch("notification_service.send_fcm_to_registered_devices", return_value=0)
+def test_send_fcm_prefer_devices_falls_back_to_topic(mock_devices, mock_topic):
+    session = MagicMock()
+    topic_sent, device_sent = send_fcm_prefer_devices(
+        session, "breaking", "Title", "Body", {"notificationId": "1"}
+    )
+    assert topic_sent is True
+    assert device_sent == 0
+    mock_topic.assert_called_once()
+
+
 @patch("notification_service.FCM_ENABLED", True)
 @patch("notification_service._load_service_account", return_value=None)
 @patch("notification_service._project_id", return_value="")
 @patch("notification_service.FCM_SERVER_KEY", "test-key")
 @patch("notification_service.httpx.post")
-def test_send_fcm_to_topic_legacy_is_data_only(mock_post):
+def test_send_fcm_to_topic_legacy_is_data_only(mock_post, _mock_project, _mock_sa):
     mock_response = MagicMock()
     mock_response.raise_for_status = MagicMock()
     mock_post.return_value = mock_response
@@ -46,8 +102,10 @@ def test_send_fcm_to_topic_legacy_is_data_only(mock_post):
 
     body = json.loads(payload)
     assert body["to"] == "/topics/breaking"
-    assert body["notification"]["title"] == "J-K"
-    assert body["notification"]["body"] == "Flash floods…"
+    assert "notification" not in body
+    assert body["collapse_key"] == "eyenewz-articleId-abc123"
+    assert body["data"]["title"] == "J-K"
+    assert body["data"]["body"] == "Flash floods…"
     assert body["data"]["articleId"] == "abc123"
     assert body["data"]["imageUrl"] == "https://cdn.example/hero.jpg"
 
@@ -69,7 +127,9 @@ def test_send_fcm_to_topic_legacy_is_data_only(mock_post):
     },
 )
 @patch("notification_service.httpx.post")
-def test_send_fcm_to_topic_http_v1_is_data_only(mock_post):
+def test_send_fcm_to_topic_http_v1_is_data_only(
+    mock_post, _mock_sa, _mock_project, _mock_token
+):
     mock_response = MagicMock()
     mock_response.raise_for_status = MagicMock()
     mock_post.return_value = mock_response
@@ -89,9 +149,10 @@ def test_send_fcm_to_topic_http_v1_is_data_only(mock_post):
 
     body = json.loads(payload)
     assert body["message"]["topic"] == "breaking"
-    assert body["message"]["notification"]["title"] == "J-K"
-    assert body["message"]["notification"]["body"] == "Flash floods…"
-    assert body["message"]["notification"]["image"] == "https://cdn.example/hero.jpg"
+    assert "notification" not in body["message"]
+    assert body["message"]["android"]["collapse_key"] == "eyenewz-articleId-abc123"
+    assert body["message"]["data"]["title"] == "J-K"
+    assert body["message"]["data"]["body"] == "Flash floods…"
     assert body["message"]["data"]["articleId"] == "abc123"
     assert body["message"]["data"]["imageUrl"] == "https://cdn.example/hero.jpg"
     assert mock_post.call_args.kwargs["headers"]["Authorization"] == "Bearer ya29.test"
@@ -100,7 +161,6 @@ def test_send_fcm_to_topic_http_v1_is_data_only(mock_post):
 def test_resolve_push_image_url_prefers_explicit_https():
     from notification_service import resolve_push_image_url
     from types import SimpleNamespace
-    from unittest.mock import patch
 
     article = SimpleNamespace(
         id="a1",
@@ -116,17 +176,16 @@ def test_resolve_push_image_url_prefers_explicit_https():
         )
         == "https://cdn.example/override.jpg"
     )
-    assert resolve_push_image_url(article=article) == "https://cdn.example/hosted.jpg"
-    article.hosted_image_url = None
+    # Prefer JPEG/PNG publisher URL over hosted WebP-style assets when proxy is off.
     with patch("media_config.public_api_configured", return_value=False):
         assert resolve_push_image_url(article=article) == "https://cdn.example/raw.jpg"
     with patch("media_config.public_api_configured", return_value=True), patch(
         "media_config.article_image_public_url",
-        return_value="https://api.example/v1/articles/a1/image?w=720",
+        return_value="https://api.example/v1/articles/a1/image?w=720&fmt=jpeg",
     ):
         assert (
             resolve_push_image_url(article=article)
-            == "https://api.example/v1/articles/a1/image?w=720"
+            == "https://api.example/v1/articles/a1/image?w=720&fmt=jpeg"
         )
     assert resolve_push_image_url(explicit_url="not-a-url") is None
     assert (

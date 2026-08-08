@@ -39,8 +39,7 @@ def test_interval_bucket_half_hour():
     assert interval_bucket(now, 30) == 20
 
 
-@patch("push_digest_service.send_fcm_to_registered_devices", return_value=3)
-@patch("push_digest_service.send_fcm_to_topic", return_value=True)
+@patch("push_digest_service.send_fcm_prefer_devices", return_value=(False, 3))
 @patch("push_digest_service.resolve_push_image_url", return_value="https://img.test/a.jpg")
 @patch("push_digest_service.queue_notification")
 @patch("push_digest_service.pick_digest_article")
@@ -54,8 +53,7 @@ def test_send_interval_digest_bypasses_daily_cap(
     mock_pick_article,
     mock_queue,
     _resolve,
-    _topic,
-    _devices,
+    mock_prefer,
 ):
     article = MagicMock()
     article.id = "a1"
@@ -91,8 +89,56 @@ def test_send_interval_digest_bypasses_daily_cap(
     )
     mock_pick_article.assert_called_once()
     assert mock_pick_article.call_args.kwargs.get("require_unpushed") is True
+    mock_prefer.assert_called_once()
     assert result["sent"] is True
     assert result["mode"] == "interval"
+    assert result["topicSent"] is False
+    assert result["deviceSent"] == 3
+
+
+@patch("push_digest_service.send_fcm_prefer_devices", return_value=(True, 0))
+@patch("push_digest_service.resolve_push_image_url", return_value=None)
+@patch("push_digest_service.queue_notification")
+@patch("push_digest_service.pick_digest_article")
+@patch("push_digest_service.get_push_digest_settings")
+@patch("push_digest_service.interval_sent_for_bucket", return_value=False)
+@patch("push_digest_service._persist_last_interval_sent")
+def test_send_interval_digest_topic_fallback_when_no_devices(
+    _persist,
+    _sent_bucket,
+    mock_get_settings,
+    mock_pick_article,
+    mock_queue,
+    _resolve,
+    mock_prefer,
+):
+    article = MagicMock()
+    article.id = "a2"
+    article.headline = "Topic fallback"
+    article.summary = "Summary"
+    article.why_it_matters = None
+    mock_pick_article.return_value = article
+    row = MagicMock()
+    row.id = 100
+    mock_queue.return_value = row
+    mock_get_settings.return_value = {
+        "enabled": True,
+        "mode": "interval",
+        "intervalMinutes": 30,
+        "intervalHeading": "Mind Fuel",
+        "intervalLane": "rotate",
+        "lastIntervalSentEpochMillis": 0,
+    }
+    session = MagicMock()
+    with patch(
+        "push_digest_service.check_send_allowed",
+        return_value=(True, None),
+    ):
+        result = send_interval_digest(session, force=False)
+    assert result["sent"] is True
+    assert result["topicSent"] is True
+    assert result["deviceSent"] == 0
+    mock_prefer.assert_called_once()
 
 
 def test_pick_digest_skips_when_require_unpushed_and_none():

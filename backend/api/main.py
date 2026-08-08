@@ -17,6 +17,8 @@ from sqlalchemy import desc, func, or_, text
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from admin_routes import router as admin_router
+from editorial_routes import router as editorial_router
+from staff_routes import router as staff_router
 
 from ingest import OG_USER_AGENT, ingest_all_feeds
 from video_processor import (
@@ -183,12 +185,14 @@ app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
     allow_credentials=_CORS_ALLOW_CREDENTIALS,
 )
 
 app.include_router(admin_router)
+app.include_router(staff_router)
+app.include_router(editorial_router)
 
 
 class ArticleDto(BaseModel):
@@ -221,6 +225,7 @@ class ArticleDto(BaseModel):
     posterUrl: Optional[str] = None
     recommendationReason: Optional[str] = None
     recommendationLabel: Optional[str] = None
+    publisherLogoUrl: Optional[str] = None
 
 
 class FeedResponse(BaseModel):
@@ -290,6 +295,7 @@ def _row_to_dto(
 ) -> ArticleDto:
     from feed_quality import has_real_hero_image
     from media_config import article_image_public_url, public_api_configured
+    from publisher_logo import domain_from_home_url, publisher_logo_public_path
 
     raw_image = row.image_url
     raw_thumb = getattr(row, "thumbnail_url", None) or raw_image
@@ -315,6 +321,18 @@ def _row_to_dto(
         image_url = None
         thumbnail_url = None
         poster_url = None
+
+    logo_domain = domain_from_home_url(getattr(row, "publisher_home_url", None) or "")
+    logo_path = publisher_logo_public_path(logo_domain) if logo_domain else ""
+    # Prefer absolute API URL when configured so mobile clients can load logos too.
+    if logo_path and public_api_configured():
+        from media_config import PUBLIC_API_BASE_URL
+
+        logo_url = f"{PUBLIC_API_BASE_URL.rstrip('/')}{logo_path}"
+    elif logo_path:
+        logo_url = logo_path
+    else:
+        logo_url = None
 
     return ArticleDto(
         id=row.id,
@@ -346,6 +364,7 @@ def _row_to_dto(
         posterUrl=poster_url,
         recommendationReason=recommendation_reason,
         recommendationLabel=recommendation_label,
+        publisherLogoUrl=logo_url,
     )
 
 
@@ -1157,6 +1176,21 @@ def _article_image_response(body: bytes, media_type: str | None = None) -> Respo
     )
 
 
+@app.get("/v1/publishers/logo")
+def publisher_logo(domain: str = Query(..., min_length=3, max_length=253)):
+    """Public publisher logo resolver (favicon / apple-touch-icon → 64px WebP)."""
+    from publisher_logo import resolve_publisher_logo
+
+    body = resolve_publisher_logo(domain)
+    if not body:
+        raise HTTPException(status_code=404, detail="Logo not found")
+    return Response(
+        content=body,
+        media_type="image/webp",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
+
+
 @app.get("/v1/articles/{article_id}/image")
 def article_image(
     article_id: str,
@@ -1205,11 +1239,13 @@ def article_image(
         add_candidate(row.image_url)
         add_candidate(getattr(row, "poster_url", None))
         add_candidate(getattr(row, "thumbnail_url", None))
-        # Also try upgraded CDN variants (e.g. BBC /240/ â†’ /976/).
-        from image_resolver import upgrade_image_url
+        # Universal: try original + upgraded variants for every stored URL so a
+        # bad rewrite can never hide a working publisher image.
+        from image_resolver import image_url_variants
 
         for url in list(image_candidates):
-            add_candidate(upgrade_image_url(url))
+            for variant in image_url_variants(url, original_url):
+                add_candidate(variant)
 
     # Browser UA â€” bot UAs are blocked by many news CDNs from this host IP.
     _IMAGE_FETCH_UA = (
@@ -1226,6 +1262,11 @@ def article_image(
                     logger.warning("Blocked unsafe image URL for article %s", article_id)
                     continue
                 header_variants = [
+                    {
+                        "User-Agent": _IMAGE_FETCH_UA,
+                        "Accept": "image/webp,image/apng,image/jpeg,image/png,image/*,*/*;q=0.8",
+                        "Referer": original_url or image_url,
+                    },
                     {
                         "User-Agent": _IMAGE_FETCH_UA,
                         "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
@@ -1418,6 +1459,11 @@ def record_bookmark(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("bookmark", payload)
 
 
+@app.post("/api/v1/events/like", response_model=EventResponse)
+def record_like(payload: EventRequest, _: None = Depends(require_api_key)):
+    return _record_event("like", payload)
+
+
 @app.post("/api/v1/events/hide", response_model=EventResponse)
 def record_hide(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("hide", payload)
@@ -1551,6 +1597,26 @@ def serve_postcard_media(filename: str):
     if safe != filename or ".." in filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
     path = POSTCARD_UPLOAD_DIR / safe
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Not found")
+    suffix = path.suffix.lower()
+    media_type = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+    }.get(suffix, "application/octet-stream")
+    return FileResponse(path, media_type=media_type)
+
+
+@app.get("/v1/media/editorial/{filename}")
+def serve_editorial_media(filename: str):
+    from editorial_service import EDITORIAL_UPLOAD_DIR
+
+    safe = Path(filename).name
+    if safe != filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    path = EDITORIAL_UPLOAD_DIR / safe
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Not found")
     suffix = path.suffix.lower()

@@ -1,4 +1,4 @@
-"""Download, trim, and host short in-feed video clips (Inshorts-style)."""
+"""Download, trim, and host short in-feed video clips (EyeNewz shorts)."""
 
 from __future__ import annotations
 

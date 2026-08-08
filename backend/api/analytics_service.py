@@ -49,7 +49,7 @@ def user_interest_by_device(session: Session, device_id: str) -> dict[str, float
         .filter(UserEventRow.recorded_at_epoch_millis >= cutoff)
         .filter(
             UserEventRow.event_type.in_(
-                ["view", "bookmark", "share", "video_view", "learned", "skip", "hide"]
+                ["view", "bookmark", "share", "video_view", "learned", "skip", "hide", "like"]
             )
         )
         .all()
@@ -59,6 +59,7 @@ def user_interest_by_device(session: Session, device_id: str) -> dict[str, float
     weights = {
         "view": 1.0,
         "bookmark": 2.0,
+        "like": 1.75,
         "share": 2.5,
         "video_view": 1.5,
         "learned": 3.0,

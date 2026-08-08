@@ -1,4 +1,4 @@
-"""Feed quality gates: real hero images + freshness (Inshorts-style card UX)."""
+"""Feed quality gates: real hero images + freshness (EyeNewz card UX)."""
 
 from __future__ import annotations
 

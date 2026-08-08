@@ -8,6 +8,15 @@ The web admin UI lives in a **separate repository**:
 - The EyeNewz API repo keeps backend routes, auth, and data logic only.
 - On deploy, build the dashboard locally and bake `dist/` into the API image (no GitHub clone required).
 
+## Newsroom CMS + RBAC
+
+See [docs/newsroom-cms.md](../docs/newsroom-cms.md) and
+[docs/github-org-setup.md](../docs/github-org-setup.md).
+
+- Multi-user roles: owner / admin / editor / reviewer / analyst / developer
+- Editorial compose → review → publish into the same app feed (`origin=editorial`)
+- Staging stack: `docker compose -f docker-compose.staging.yml up -d`
+
 ## Rebuild after dashboard or API changes
 
 ```bash

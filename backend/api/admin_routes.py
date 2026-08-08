@@ -17,11 +17,13 @@ from pydantic import BaseModel
 from sqlalchemy import desc, func
 
 from admin_auth import (
-    authenticate,
+    authenticate_staff,
     clear_session_cookie,
     create_session_token,
     require_admin,
+    require_staff,
     set_session_cookie,
+    StaffPrincipal,
 )
 from admin_ops import (
     get_ops_health,
@@ -163,12 +165,26 @@ def _get_session_factory(request: Request):
 
 
 @router.post("/login")
-def admin_login(body: AdminLoginRequest, response: Response):
-    if not authenticate(body.username, body.password):
+def admin_login(body: AdminLoginRequest, response: Response, request: Request):
+    SessionLocal = _get_session_factory(request)
+    with SessionLocal() as session:
+        principal = authenticate_staff(session, body.username, body.password)
+    if not principal:
         raise HTTPException(status_code=401, detail="Invalid username or password")
-    token = create_session_token(body.username)
+    token = create_session_token(
+        principal.username,
+        role=principal.role,
+        user_id=principal.id,
+        email=principal.email,
+    )
     set_session_cookie(response, token)
-    return {"accepted": True, "username": body.username}
+    return {
+        "accepted": True,
+        "username": principal.username,
+        "role": principal.role,
+        "displayName": principal.display_name,
+        "policyAcknowledged": principal.policy_acknowledged,
+    }
 
 
 @router.post("/logout")
@@ -178,8 +194,27 @@ def admin_logout(response: Response, _: str = Depends(require_admin)):
 
 
 @router.get("/me")
-def admin_me(actor: str = Depends(require_admin)):
-    return {"username": actor, "role": "admin"}
+def admin_me(
+    response: Response,
+    principal: StaffPrincipal = Depends(require_staff),
+):
+    # Re-issue cookie with uid after enrichment so legacy sessions get a staff id.
+    if principal.id and principal.username != "api-key":
+        token = create_session_token(
+            principal.username,
+            role=principal.role,
+            user_id=principal.id,
+            email=principal.email,
+        )
+        set_session_cookie(response, token)
+    return {
+        "username": principal.username,
+        "role": principal.role,
+        "id": principal.id,
+        "email": principal.email,
+        "displayName": principal.display_name,
+        "policyAcknowledged": principal.policy_acknowledged,
+    }
 
 
 @router.get("/health")
@@ -474,8 +509,7 @@ def admin_test_notification(
     from notification_service import (
         queue_notification,
         resolve_push_image_url,
-        send_fcm_to_registered_devices,
-        send_fcm_to_topic,
+        send_fcm_prefer_devices,
     )
 
     title = (body.title or "EyeNewz test").strip() or "EyeNewz test"
@@ -516,8 +550,9 @@ def admin_test_notification(
             fcm_data["articleId"] = body.articleId
         if image_url:
             fcm_data["imageUrl"] = image_url
-        topic_sent = send_fcm_to_topic("breaking", title, push_body, fcm_data)
-        device_sent = send_fcm_to_registered_devices(session, title, push_body, fcm_data)
+        topic_sent, device_sent = send_fcm_prefer_devices(
+            session, "breaking", title, push_body, fcm_data
+        )
         if topic_sent or device_sent > 0:
             row.sent = True
         session.add(
@@ -769,13 +804,13 @@ def admin_send_notification(
         check_send_allowed,
         queue_notification,
         resolve_push_image_url,
-        send_fcm_to_registered_devices,
-        send_fcm_to_topic,
+        send_fcm_prefer_devices,
     )
     from notification_templates import render_lane_push
 
     SessionLocal = _get_session_factory(request)
     sent = False
+    topic_sent = False
     device_sent = 0
     notification_id = None
     title = ""
@@ -846,27 +881,23 @@ def admin_send_notification(
             fcm_data["articleId"] = body.articleId
         if image_url:
             fcm_data["imageUrl"] = image_url
-        # Topic for subscribed users + direct fan-out to registered tokens
-        # (Play Store installs often miss topic-only delivery).
-        sent = send_fcm_to_topic(
+        # Prefer registered device tokens; fall back to topic only when none
+        # delivered — dual topic+token send caused duplicate tray notifications.
+        topic_sent, device_sent = send_fcm_prefer_devices(
+            session,
             topic,
             title,
             push_body,
             fcm_data,
         )
-        device_sent = send_fcm_to_registered_devices(
-            session,
-            title,
-            push_body,
-            fcm_data,
-        )
-        if sent or device_sent > 0:
+        sent = bool(topic_sent or device_sent > 0)
+        if sent:
             row.sent = True
             session.commit()
     return {
         "accepted": True,
-        "sent": bool(sent or device_sent > 0),
-        "topicSent": bool(sent),
+        "sent": bool(sent),
+        "topicSent": bool(topic_sent),
         "deviceSent": device_sent,
         "title": title,
         "body": push_body,

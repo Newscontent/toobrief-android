@@ -52,6 +52,13 @@ def save_raw_article(
 ) -> RawArticleRow:
     canonical = canonicalize_url(article.original_url)
     raw_id = article.id
+    existing = session.get(RawArticleRow, raw_id)
+    if existing is not None:
+        # Already staged — keep first row; still attach ids on the ArticleRow.
+        article.canonical_url = existing.canonical_url or canonical
+        article.source_id = existing.source_id or source_id
+        return existing
+
     row = RawArticleRow(
         id=raw_id,
         source_id=source_id,
@@ -81,7 +88,7 @@ def save_raw_article(
         processed=False,
         fetched_at_epoch_millis=now_ms(),
     )
-    session.merge(row)
+    session.add(row)
     article.canonical_url = canonical
     article.source_id = source_id
     return row
@@ -154,6 +161,18 @@ def publish_raw_articles(
                 og_backfill_remaining = result["og_backfill_remaining"]
                 if result.get("headline"):
                     compare_headlines.append(result["headline"])
+                # Notify after the savepoint exits — queue_notification commits
+                # and must not run inside begin_nested().
+                notify_article = result.get("notify_article")
+                if notify_article is not None:
+                    try:
+                        maybe_notify_breaking_story(session, notify_article)
+                    except Exception as notify_exc:
+                        logger.warning(
+                            "Breaking notify failed for %s: %s",
+                            getattr(notify_article, "id", None),
+                            notify_exc,
+                        )
             except Exception as exc:
                 skipped += 1
                 logger.warning(
@@ -167,6 +186,12 @@ def publish_raw_articles(
                         raw.processed = True
                 except Exception:
                     session.expire(raw)
+
+            # Persist in chunks so long AI enrichment runs don't hold 500 rows
+            # uncommitted (and so progress survives worker restarts).
+            done = published + pending_review + skipped
+            if done and done % 10 == 0:
+                session.commit()
 
         session.commit()
         _prune_old_raw(session)
@@ -202,6 +227,7 @@ def _publish_one_raw(
             "status": "duplicate",
             "og_backfill_remaining": og_backfill_remaining,
             "headline": None,
+            "notify_article": None,
         }
 
     words = len((raw.summary or raw.headline).split())
@@ -241,6 +267,7 @@ def _publish_one_raw(
             "status": "duplicate",
             "og_backfill_remaining": og_backfill_remaining,
             "headline": raw.headline,
+            "notify_article": None,
         }
 
     from image_resolver import is_generic_publisher_image_url
@@ -340,10 +367,12 @@ def _publish_one_raw(
                 recorded_at_epoch_millis=now_ms(),
             )
         )
+        notify_article = None
     elif article.publish_status == "published" and existing is None:
         importance = (article.importance_score or 0.0) * 100
-        if importance >= 90:
-            maybe_notify_breaking_story(session, article)
+        notify_article = article if importance >= 90 else None
+    else:
+        notify_article = None
 
     raw.processed = True
     try:
@@ -367,6 +396,7 @@ def _publish_one_raw(
         "status": status if status in {"published", "pending_review"} else status,
         "og_backfill_remaining": og_backfill_remaining,
         "headline": raw.headline,
+        "notify_article": notify_article,
     }
 
 
