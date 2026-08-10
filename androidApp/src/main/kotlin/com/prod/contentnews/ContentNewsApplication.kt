@@ -10,6 +10,7 @@ import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.prod.contentnews.core.network.createImageHttpClient
 import com.prod.contentnews.push.PushTokenRegistrar
@@ -38,24 +39,28 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
     }
 
     private fun initializeFirebase() {
-        if (FirebaseApp.getApps(this).isNotEmpty()) return
-
-        if (BuildConfig.FIREBASE_APP_ID.isNotBlank()) {
-            FirebaseApp.initializeApp(
-                this,
-                FirebaseOptions.Builder()
-                    .setApplicationId(BuildConfig.FIREBASE_APP_ID)
-                    .setApiKey(BuildConfig.FIREBASE_API_KEY)
-                    .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
-                    .build(),
-            )
-        } else {
-            FirebaseApp.initializeApp(this)
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            if (BuildConfig.FIREBASE_APP_ID.isNotBlank()) {
+                FirebaseApp.initializeApp(
+                    this,
+                    FirebaseOptions.Builder()
+                        .setApplicationId(BuildConfig.FIREBASE_APP_ID)
+                        .setApiKey(BuildConfig.FIREBASE_API_KEY)
+                        .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
+                        .build(),
+                )
+            } else {
+                FirebaseApp.initializeApp(this)
+            }
         }
 
         if (BuildConfig.ENABLE_FIREBASE) {
             applicationScope.launch {
                 runCatching { PushTokenRegistrar.registerIfAvailable(this@ContentNewsApplication) }
+            }
+            // Auto events (first_open, session_start) flow to the linked GA4 Android stream.
+            runCatching {
+                FirebaseAnalytics.getInstance(this).setAnalyticsCollectionEnabled(true)
             }
         }
         if (BuildConfig.ENABLE_CRASHLYTICS) {

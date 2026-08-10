@@ -125,6 +125,25 @@ private fun GoogleIcon(modifier: Modifier = Modifier) {
     }
 }
 
+private fun resolveWebClientId(context: Context): String? {
+    // Prefer BuildConfig so release resource shrinking cannot hide the ID.
+    runCatching {
+        val clazz = Class.forName("com.prod.contentnews.BuildConfig")
+        val value = clazz.getField("GOOGLE_WEB_CLIENT_ID").get(null) as? String
+        value?.trim()?.takeIf { it.isNotBlank() }
+    }.getOrNull()?.let { return it }
+
+    val resId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName,
+    )
+    if (resId != 0) {
+        return context.getString(resId).trim().takeIf { it.isNotBlank() }
+    }
+    return null
+}
+
 @Composable
 actual fun GoogleSignInButton(
     authRepository: AuthRepository,
@@ -135,19 +154,19 @@ actual fun GoogleSignInButton(
     val activity = context.findActivity()
     val coroutineScope = rememberCoroutineScope()
 
-    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    val webClientId = if (resId != 0) context.getString(resId).trim().takeIf { it.isNotBlank() } else null
+    val webClientId = resolveWebClientId(context)
     val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val setupHint = if (isDebuggable) {
         "Set up Google Sign-In: add androidApp/google-services.json from Firebase Console " +
             "(enable Authentication → Google), or add GOOGLE_WEB_CLIENT_ID and FIREBASE_* keys to local.properties."
     } else {
-        "Sign-in needs Firebase SHA-1 setup (Play App Signing). Update coming soon — you can keep reading."
+        "Google Sign-In needs Firebase SHA-1 (Play App Signing) registered in the Firebase Console. " +
+            "You can keep reading without an account."
     }
 
     if (webClientId.isNullOrBlank() && !isDebuggable) {
         Text(
-            text = "Sign-in coming soon — you can keep reading without an account.",
+            text = "Sign-in isn’t available in this build — you can keep reading without an account.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),

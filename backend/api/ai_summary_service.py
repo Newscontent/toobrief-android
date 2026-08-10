@@ -145,7 +145,10 @@ def enrich_article_metadata(
         data = _ai_json(client, prompt)
         if not data:
             return None, None, [], 0.0
-        summary = str(data.get("summary") or "").strip() or None
+        from summarize import to_sixty_words
+
+        summary_raw = str(data.get("summary") or "").strip() or None
+        summary = to_sixty_words(summary_raw) if summary_raw else None
         why = str(data.get("why_it_matters") or "").strip() or None
         tags = [str(t) for t in (data.get("tags") or [])][:8]
         confidence = float(data.get("confidence") or 0.75)
