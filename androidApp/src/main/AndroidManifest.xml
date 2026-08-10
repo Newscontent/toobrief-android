@@ -36,6 +36,14 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".push.NotificationActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.prod.contentnews.BOOKMARK_ARTICLE" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

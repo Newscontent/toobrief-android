@@ -1,0 +1,138 @@
+# Staging stack — isolated Postgres/Redis so production data is never touched.
+# Usage:
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+# Optional restore from a production backup (into staging only):
+#   ./scripts/restore-backup-to-staging.sh /var/backups/trusted-news/trusted_news-YYYYMMDD.sql.gz
+
+name: eyenewz-staging
+
+services:
+  postgres-staging:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: news
+      POSTGRES_PASSWORD: ${STAGING_POSTGRES_PASSWORD:-news_staging}
+      POSTGRES_DB: trusted_news_staging
+    volumes:
+      - postgres_staging_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U news -d trusted_news_staging"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-staging:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_staging_data:/data
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api-staging:
+    env_file:
+      - path: admin-secrets.env
+        required: false
+      - path: .env.staging
+        required: false
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      args:
+        ADMIN_UI_DIR: admin-ui-dist
+    restart: unless-stopped
+    depends_on:
+      postgres-staging:
+        condition: service_healthy
+      redis-staging:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://news:${STAGING_POSTGRES_PASSWORD:-news_staging}@postgres-staging:5432/trusted_news_staging
+      REDIS_URL: redis://redis-staging:6379/0
+      CELERY_BROKER_URL: redis://redis-staging:6379/0
+      CELERY_RESULT_BACKEND: redis://redis-staging:6379/0
+      USE_CELERY_INGEST: ${USE_CELERY_INGEST:-false}
+      FEED_CACHE_ENABLED: "true"
+      ALLOWED_ORIGINS: ${STAGING_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:8001}
+      API_KEY: ${STAGING_API_KEY:-staging-api-key}
+      REQUIRE_API_KEY: "false"
+      ENABLE_API_DOCS: "true"
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      ADMIN_JWT_SECRET: ${STAGING_ADMIN_JWT_SECRET:-staging-jwt-secret-change-me-24chars}
+      ADMIN_SESSION_HOURS: "12"
+      ADMIN_COOKIE_SECURE: "false"
+      ADMIN_API_KEY: ${STAGING_ADMIN_API_KEY:-}
+      LOG_LEVEL: DEBUG
+      MEDIA_STORAGE_DIR: /var/lib/trusted_news/media
+      PUBLIC_API_BASE_URL: ${STAGING_PUBLIC_API_BASE_URL:-http://127.0.0.1:8001}
+      AI_ENRICHMENT_ENABLED: ${AI_ENRICHMENT_ENABLED:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - media_staging_data:/var/lib/trusted_news/media
+    ports:
+      - "127.0.0.1:8001:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  worker-staging:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      args:
+        ADMIN_UI_DIR: admin-ui-dist
+    restart: unless-stopped
+    working_dir: /app
+    command: celery -A celery_app.celery_app worker --loglevel=info --concurrency=1 --pool=threads
+    depends_on:
+      postgres-staging:
+        condition: service_healthy
+      redis-staging:
+        condition: service_healthy
+    environment:
+      PYTHONPATH: /app
+      DATABASE_URL: postgresql://news:${STAGING_POSTGRES_PASSWORD:-news_staging}@postgres-staging:5432/trusted_news_staging
+      REDIS_URL: redis://redis-staging:6379/0
+      CELERY_BROKER_URL: redis://redis-staging:6379/0
+      CELERY_RESULT_BACKEND: redis://redis-staging:6379/0
+      MEDIA_STORAGE_DIR: /var/lib/trusted_news/media
+      AI_ENRICHMENT_ENABLED: "false"
+    volumes:
+      - media_staging_data:/var/lib/trusted_news/media
+
+  beat-staging:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      args:
+        ADMIN_UI_DIR: admin-ui-dist
+    restart: unless-stopped
+    working_dir: /app
+    command: celery -A celery_app.celery_app beat --loglevel=info
+    depends_on:
+      redis-staging:
+        condition: service_healthy
+    environment:
+      PYTHONPATH: /app
+      DATABASE_URL: postgresql://news:${STAGING_POSTGRES_PASSWORD:-news_staging}@postgres-staging:5432/trusted_news_staging
+      REDIS_URL: redis://redis-staging:6379/0
+      CELERY_BROKER_URL: redis://redis-staging:6379/0
+      CELERY_RESULT_BACKEND: redis://redis-staging:6379/0
+
+volumes:
+  postgres_staging_data:
+  redis_staging_data:
+  media_staging_data:

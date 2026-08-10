@@ -51,8 +51,10 @@ import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.util.absolutePublishedDate
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.heroThumbnailUrl
 import kotlinx.coroutines.launch
 import com.prod.contentnews.util.rememberHeroImageRequest
+import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.relativePublishedTime
 
 @Composable
@@ -171,8 +173,13 @@ fun ArticleRoute(
             return@Column
         }
 
-        val heroImage = currentArticle.heroImageModel(dependencies.apiBaseUrl)
-        val heroImageRequest = rememberHeroImageRequest(heroImage)
+        val heroWidthPx = rememberHeroImageWidthPx()
+        val heroImage = currentArticle.heroImageModel(dependencies.apiBaseUrl, widthPx = heroWidthPx)
+        val heroImageRequest = rememberHeroImageRequest(
+            imageUrl = heroImage,
+            widthPx = heroWidthPx,
+            placeholderUrl = currentArticle.heroThumbnailUrl(),
+        )
         if (heroImageRequest != null) {
             AsyncImage(
                 model = heroImageRequest,

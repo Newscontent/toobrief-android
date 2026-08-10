@@ -9,6 +9,7 @@ import coil3.size.Size
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.util.LocalCategoryImagePool
 import com.prod.contentnews.util.heroImageCandidatesWithRelated
+import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.isYouTubeVideoUrl
 import com.prod.contentnews.util.playbackVideoUrl
 import com.prod.contentnews.util.rememberHeroImageWidthPx
@@ -78,5 +79,6 @@ actual fun ArticleHeroMedia(
         publisherName = article.publisher.name,
         modifier = modifier,
         onHeroUnavailable = onHeroUnavailable,
+        placeholderUrl = article.heroThumbnailUrl(),
     )
 }

@@ -13,6 +13,7 @@ import httpx
 from image_resolver import (
     IMAGE_FETCH_USER_AGENT,
     fetch_page_media,
+    image_url_variants,
     is_generic_publisher_image_url,
     normalize_image_url,
     score_image_url,
@@ -23,7 +24,7 @@ from media_storage import storage_enabled, upload_bytes
 logger = logging.getLogger("trusted_news.hero_image")
 
 MIN_IMAGE_BYTES = 8_000
-MIN_WIDTH = 320
+MIN_WIDTH = 480
 MAX_VERIFY_CANDIDATES = max(3, int(os.getenv("HERO_VERIFY_MAX_CANDIDATES", "6")))
 HERO_RESCUE_ENABLED = os.getenv("HERO_RESCUE_ENABLED", "1").strip().lower() not in {
     "0",
@@ -92,32 +93,52 @@ def verify_image_url(
     if not url or is_generic_publisher_image_url(url):
         return None
     upgraded = upgrade_image_url(url.strip())
-    headers = {
-        "User-Agent": IMAGE_FETCH_USER_AGENT,
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        "Referer": referer or upgraded,
-    }
-    try:
-        response = client.get(upgraded, headers=headers, timeout=12.0)
-    except Exception:
-        return None
-
-    if response.status_code in (401, 403):
-        return VerifiedImage(
-            url=upgraded,
-            score=score_image_url(upgraded),
-            downloadable=False,
-        )
-    if response.status_code >= 400:
-        return None
-
-    body = response.content or b""
-    content_type = _sniff_image_type(
-        upgraded, body, response.headers.get("content-type", "")
+    # Prefer webp/jpeg/png. Listing avif first makes some CDNs return tiny AVIF
+    # variants (<8KB) that fail our size bar even when a full PNG/JPEG exists.
+    accept_variants = (
+        "image/webp,image/apng,image/jpeg,image/png,image/*,*/*;q=0.8",
+        "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
     )
+    body = b""
+    content_type = None
+    final_url = upgraded
+    for accept in accept_variants:
+        headers = {
+            "User-Agent": IMAGE_FETCH_USER_AGENT,
+            "Accept": accept,
+            "Referer": referer or upgraded,
+        }
+        try:
+            response = client.get(upgraded, headers=headers, timeout=12.0)
+        except Exception:
+            continue
+
+        if response.status_code in (401, 403):
+            return VerifiedImage(
+                url=upgraded,
+                score=score_image_url(upgraded),
+                downloadable=False,
+            )
+        if response.status_code >= 400:
+            continue
+
+        candidate_body = response.content or b""
+        sniffed = _sniff_image_type(
+            upgraded, candidate_body, response.headers.get("content-type", "")
+        )
+        if not sniffed:
+            continue
+        # Keep the largest successful decodeable body across Accept variants.
+        if len(candidate_body) >= len(body):
+            body = candidate_body
+            content_type = sniffed
+            final_url = str(response.url) if response.url else upgraded
+        if len(body) >= MIN_IMAGE_BYTES:
+            break
+
     if not content_type or len(body) < MIN_IMAGE_BYTES:
         return None
-    if upgraded.lower().endswith((".ico", ".svg", ".gif")):
+    if final_url.lower().endswith((".ico", ".svg", ".gif")):
         return None
 
     width, height = _read_dimensions(body)
@@ -129,9 +150,9 @@ def verify_image_url(
         if aspect > 4.5 or aspect < 0.35:
             return None
 
-    score = score_image_url(upgraded, width=width, height=height)
+    score = score_image_url(final_url, width=width, height=height)
     return VerifiedImage(
-        url=upgraded,
+        url=final_url,
         width=width,
         height=height,
         content_type=content_type,
@@ -152,13 +173,11 @@ def pick_best_images(
     seen: set[str] = set()
     ordered: list[str] = []
     for raw in candidates:
-        normalized = normalize_image_url(raw or "", referer) or (
-            upgrade_image_url(raw.strip()) if raw and raw.strip().startswith("http") else None
-        )
-        if not normalized or normalized in seen or is_generic_publisher_image_url(normalized):
-            continue
-        seen.add(normalized)
-        ordered.append(normalized)
+        for variant in image_url_variants(raw or "", referer):
+            if variant in seen or is_generic_publisher_image_url(variant):
+                continue
+            seen.add(variant)
+            ordered.append(variant)
 
     # Prefer higher URL-heuristic scores first to save verify budget.
     ordered.sort(key=lambda u: score_image_url(u), reverse=True)
@@ -197,15 +216,11 @@ def collect_page_candidates(
     def add(url: Optional[str]) -> None:
         if not url:
             return
-        normalized = normalize_image_url(url, page_url) or (
-            upgrade_image_url(url.strip()) if url.strip().startswith("http") else None
-        )
-        if not normalized or normalized in seen:
-            return
-        if is_generic_publisher_image_url(normalized):
-            return
-        seen.add(normalized)
-        candidates.append(normalized)
+        for variant in image_url_variants(url, page_url):
+            if variant in seen or is_generic_publisher_image_url(variant):
+                continue
+            seen.add(variant)
+            candidates.append(variant)
 
     for seed in seed_urls or []:
         add(seed)
@@ -247,6 +262,29 @@ def mirror_hero_bytes(article_id: str, body: bytes, content_type: str = "image/j
     return upload_bytes(webp, key, content_type="image/webp")
 
 
+def warm_hero_image_cache(
+    article_id: str,
+    body: bytes,
+    content_type: str = "image/jpeg",
+    widths: tuple[int, ...] = (720, 1080),
+) -> int:
+    """Pre-encode common feed widths into Redis so first swipe avoids PIL cold path."""
+    if not body or not article_id:
+        return 0
+    from image_cache import set_cached_image
+
+    warmed = 0
+    for width in widths:
+        try:
+            encoded = to_webp_bytes(body, content_type, width=width)
+            if encoded:
+                set_cached_image(article_id, width, encoded, "webp")
+                warmed += 1
+        except Exception:
+            continue
+    return warmed
+
+
 def apply_hero_to_article(
     article,
     best: VerifiedImage,
@@ -271,6 +309,10 @@ def apply_hero_to_article(
         hosted = mirror_hero_bytes(article.id, best.body, best.content_type)
         if hosted:
             article.hosted_image_url = hosted
+        try:
+            warm_hero_image_cache(article.id, best.body, best.content_type)
+        except Exception:
+            pass
     return hosted
 
 

@@ -8,7 +8,7 @@ import com.prod.contentnews.core.model.Article
 expect fun shareText(title: String, text: String)
 
 /**
- * Opens the share sheet with an image file plus caption text (Inshorts-style WhatsApp card).
+ * Opens the share sheet with an image file plus caption text (EyeNewz WhatsApp card).
  * [imagePath] is an absolute filesystem path to a PNG/JPEG the app wrote to cache.
  */
 expect fun shareImageWithText(title: String, text: String, imagePath: String)

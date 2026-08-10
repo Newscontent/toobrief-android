@@ -49,12 +49,14 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         Log.d(TAG, "Push received from=${message.from} data=$data")
-        val title = data["title"].orEmpty().ifBlank {
+        val rawTitle = data["title"].orEmpty().ifBlank {
             message.notification?.title.orEmpty()
-        }.trim().take(40)
-        val body = data["body"].orEmpty().ifBlank {
+        }
+        val rawBody = data["body"].orEmpty().ifBlank {
             message.notification?.body.orEmpty()
-        }.trim().take(120)
+        }
+        val title = clipAtWordBoundary(rawTitle.trim(), PushIntents.DISPLAY_TITLE_LIMIT)
+        val body = clipAtWordBoundary(rawBody.trim(), PushIntents.DISPLAY_BODY_LIMIT)
         if (title.isBlank() && body.isBlank()) {
             Log.w(TAG, "Ignoring empty FCM payload")
             return
@@ -107,21 +109,20 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             return
         }
         ensureChannel()
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            action = PushIntents.ACTION_OPEN_ARTICLE
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            if (articleId.isNotBlank()) {
-                putExtra(PushIntents.EXTRA_ARTICLE_ID, articleId)
-            }
-            if (notificationId.isNotBlank()) {
-                putExtra(PushIntents.EXTRA_NOTIFICATION_ID, notificationId)
-            }
+        val trayId = when {
+            notificationId.isNotBlank() -> notificationId.hashCode()
+            articleId.isNotBlank() -> articleId.hashCode()
+            else -> (title + body).hashCode()
         }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            trayRequestCode(articleId, notificationId),
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        val openPendingIntent = activityPendingIntent(
+            articleId = articleId,
+            notificationId = notificationId,
+            requestCode = trayRequestCode(articleId, notificationId),
+        )
+        val bookmarkPendingIntent = bookmarkPendingIntent(
+            articleId = articleId,
+            trayId = trayId,
+            requestCode = trayRequestCode(articleId, notificationId) + 1,
         )
         val style =
             if (image != null) {
@@ -137,24 +138,70 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(style)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(openPendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(
+                0,
+                getString(R.string.notification_action_bookmark),
+                bookmarkPendingIntent,
+            )
+            .addAction(
+                0,
+                getString(R.string.notification_action_open),
+                openPendingIntent,
+            )
         if (image != null) {
             builder.setLargeIcon(image)
         }
         // Prefer server notificationId so each push is a distinct tray entry
         // (articleId alone collapsed repeats of the same story).
-        val trayId = when {
-            notificationId.isNotBlank() -> notificationId.hashCode()
-            articleId.isNotBlank() -> articleId.hashCode()
-            else -> (title + body).hashCode()
-        }
         runCatching {
             NotificationManagerCompat.from(this).notify(trayId, builder.build())
         }.onFailure { error ->
             Log.w(TAG, "Failed to post notification", error)
         }
+    }
+
+    private fun activityPendingIntent(
+        articleId: String,
+        notificationId: String,
+        requestCode: Int,
+    ): PendingIntent {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            action = PushIntents.ACTION_OPEN_ARTICLE
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (articleId.isNotBlank()) {
+                putExtra(PushIntents.EXTRA_ARTICLE_ID, articleId)
+            }
+            if (notificationId.isNotBlank()) {
+                putExtra(PushIntents.EXTRA_NOTIFICATION_ID, notificationId)
+            }
+        }
+        return PendingIntent.getActivity(
+            this,
+            requestCode,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun bookmarkPendingIntent(
+        articleId: String,
+        trayId: Int,
+        requestCode: Int,
+    ): PendingIntent {
+        val intent = Intent(this, NotificationActionReceiver::class.java).apply {
+            action = PushIntents.ACTION_BOOKMARK_ARTICLE
+            putExtra(PushIntents.EXTRA_ARTICLE_ID, articleId)
+            putExtra(PushIntents.EXTRA_TRAY_ID, trayId)
+        }
+        return PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun trayRequestCode(articleId: String, notificationId: String): Int {

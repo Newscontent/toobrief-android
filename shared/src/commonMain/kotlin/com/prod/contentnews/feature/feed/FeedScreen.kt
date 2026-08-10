@@ -115,6 +115,7 @@ import com.prod.contentnews.util.buildCategoryImagePool
 import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.LocalCategoryImagePool
+import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.rememberVideoAutoplayEnabled
 import com.prod.contentnews.util.relativePublishedTime
@@ -408,6 +409,7 @@ fun FeedRoute(
                                         // with every fallback candidate during swipe prefetch.
                                         val primary = feedPage.article.heroImageModel(
                                             apiBaseUrl = dependencies.apiBaseUrl,
+                                            widthPx = heroWidthPx,
                                         )
                                         if (primary != null) {
                                             imageLoader.enqueue(
@@ -510,7 +512,10 @@ fun FeedRoute(
                                                         ?: articles.last()
                                                     LumenBriefCard(
                                                         article = article,
-                                                        imageModel = article.heroImageModel(dependencies.apiBaseUrl),
+                                                        imageModel = article.heroImageModel(
+                                                            dependencies.apiBaseUrl,
+                                                            widthPx = heroWidthPx,
+                                                        ),
                                                         apiBaseUrl = dependencies.apiBaseUrl,
                                                         isActive = pagerState.settledPage == page,
                                                         videoAutoplayEnabled = videoAutoplayEnabled,
@@ -863,6 +868,7 @@ private fun SharePostcardCard(
     feedCardSurface: Color,
     modifier: Modifier = Modifier,
 ) {
+    val postcardRequest = rememberHeroImageRequest(postcard.imageUrl)
     Card(
         modifier = modifier.fillMaxSize(),
         shape = RoundedCornerShape(Dimens.CardRadius),
@@ -870,12 +876,21 @@ private fun SharePostcardCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = postcard.imageUrl,
-                contentDescription = postcard.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (postcardRequest != null) {
+                AsyncImage(
+                    model = postcardRequest,
+                    contentDescription = postcard.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                AsyncImage(
+                    model = postcard.imageUrl,
+                    contentDescription = postcard.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

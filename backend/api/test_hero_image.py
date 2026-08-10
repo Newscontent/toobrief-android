@@ -3,8 +3,56 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from image_resolver import is_generic_publisher_image_url, score_image_url
+from image_resolver import (
+    image_url_variants,
+    is_generic_publisher_image_url,
+    normalize_image_url,
+    score_image_url,
+    upgrade_image_url,
+)
 from hero_image import VerifiedImage, apply_hero_to_article, pick_best_images
+
+
+def test_toiimg_upgrade_keeps_thumb_path():
+    """TOI CDN needs /thumb/; stripping it causes 404s on static.toiimg.com."""
+    with_thumb = (
+        "https://static.toiimg.com/thumb/msid-132917507,width-1280,height-720,"
+        "resizemode-6,overlay-toi_sw,pt-32,y_pad-600/photo.jpg"
+    )
+    without_thumb = (
+        "https://static.toiimg.com/msid-132917507,width-1280,height-720,"
+        "resizemode-6,overlay-toi_sw,pt-32,y_pad-600/photo.jpg"
+    )
+    assert upgrade_image_url(with_thumb) == with_thumb
+    assert "/thumb/msid-" in upgrade_image_url(without_thumb)
+    assert normalize_image_url(with_thumb) == with_thumb
+    variants = image_url_variants(without_thumb)
+    assert with_thumb in variants or any("/thumb/msid-" in v for v in variants)
+
+
+def test_upgrade_does_not_strip_bare_thumb():
+    """Universal rule: never destroy /thumb/ paths used by publisher CDNs."""
+    url = "https://cdn.example.com/thumb/story-hero.jpg"
+    assert upgrade_image_url(url) == url
+
+
+def test_toi_default_placeholder_is_generic():
+    assert is_generic_publisher_image_url(
+        "https://static.toiimg.com/photo/msid-47529300/47529300.jpg"
+    )
+
+
+def test_image_url_variants_keeps_original_and_upgrade():
+    raw = "https://static.toiimg.com/msid-1,width-800/photo.jpg"
+    variants = image_url_variants(raw)
+    assert raw in variants
+    assert any("/thumb/msid-" in v for v in variants)
+
+
+def test_toiimg_photo_cms_left_alone():
+    photo = "https://static.toiimg.com/photo/92222747.cms"
+    assert upgrade_image_url(photo) == photo
+    assert normalize_image_url(photo) == photo
 
 
 def test_score_prefers_story_photo_over_logo():

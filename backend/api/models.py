@@ -62,6 +62,12 @@ class ArticleRow(Base):
     poster_url = Column(String, nullable=True)
     thumbnail_url = Column(String, nullable=True)
     image_aspect_ratio = Column(Float, nullable=True)
+    # Editorial CMS (additive; pipeline rows keep origin='pipeline')
+    origin = Column(String, nullable=False, default="pipeline")
+    image_rights = Column(String, nullable=True)
+    authored_by = Column(String, nullable=True)
+    editorial_draft_id = Column(String, nullable=True)
+    source_name = Column(String, nullable=True)
 
     __table_args__ = (
         Index("ix_articles_published_at", "published_at_epoch_millis"),
@@ -70,6 +76,7 @@ class ArticleRow(Base):
         Index("ix_articles_publish_status", "publish_status"),
         Index("ix_articles_rank_score", "rank_score"),
         Index("ix_articles_cluster_id", "cluster_id"),
+        Index("ix_articles_origin", "origin"),
     )
 
 
@@ -182,6 +189,81 @@ class AdminActionRow(Base):
     actor = Column(String, nullable=False, default="system")
     note = Column(Text, nullable=True)
     recorded_at_epoch_millis = Column(BigInteger, nullable=False)
+    staff_user_id = Column(String, nullable=True)
+
+
+class StaffUserRow(Base):
+    """Multi-user dashboard identity (owner/admin/editor/reviewer/analyst/developer)."""
+
+    __tablename__ = "staff_users"
+
+    id = Column(String, primary_key=True)
+    email = Column(String, nullable=False, unique=True)
+    username = Column(String, nullable=False, unique=True)
+    display_name = Column(String, nullable=False)
+    password_hash = Column(String, nullable=False)
+    role = Column(String, nullable=False, default="editor")
+    status = Column(String, nullable=False, default="active")
+    invited_by = Column(String, nullable=True)
+    policy_acknowledged_at_epoch_millis = Column(BigInteger, nullable=True)
+    last_login_at_epoch_millis = Column(BigInteger, nullable=True)
+    created_at_epoch_millis = Column(BigInteger, nullable=False)
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (
+        Index("ix_staff_users_role", "role"),
+        Index("ix_staff_users_status", "status"),
+    )
+
+
+class StaffInviteRow(Base):
+    __tablename__ = "staff_invites"
+
+    id = Column(String, primary_key=True)
+    email = Column(String, nullable=False)
+    role = Column(String, nullable=False, default="editor")
+    token_hash = Column(String, nullable=False, unique=True)
+    invited_by = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="pending")
+    expires_at_epoch_millis = Column(BigInteger, nullable=False)
+    accepted_at_epoch_millis = Column(BigInteger, nullable=True)
+    created_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (Index("ix_staff_invites_email", "email"),)
+
+
+class EditorialDraftRow(Base):
+    """EyeNewz editorial draft kept out of articles until published."""
+
+    __tablename__ = "editorial_drafts"
+
+    id = Column(String, primary_key=True)
+    headline = Column(String, nullable=False, default="")
+    summary = Column(Text, nullable=False, default="")
+    category = Column(String, nullable=False, default="general")
+    tags = Column(Text, nullable=True)
+    source_url = Column(String, nullable=False, default="")
+    source_name = Column(String, nullable=False, default="")
+    image_url = Column(String, nullable=True)
+    image_rights = Column(String, nullable=False, default="uploaded")
+    status = Column(String, nullable=False, default="draft")
+    review_note = Column(Text, nullable=True)
+    scheduled_at_epoch_millis = Column(BigInteger, nullable=True)
+    published_article_id = Column(String, nullable=True)
+    authored_by = Column(String, nullable=False)
+    reviewed_by = Column(String, nullable=True)
+    language = Column(String, nullable=False, default="en")
+    region = Column(String, nullable=False, default="in")
+    created_at_epoch_millis = Column(BigInteger, nullable=False)
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+    submitted_at_epoch_millis = Column(BigInteger, nullable=True)
+    published_at_epoch_millis = Column(BigInteger, nullable=True)
+
+    __table_args__ = (
+        Index("ix_editorial_drafts_status", "status"),
+        Index("ix_editorial_drafts_authored_by", "authored_by"),
+        Index("ix_editorial_drafts_scheduled", "scheduled_at_epoch_millis"),
+    )
 
 
 class NotificationRow(Base):
@@ -201,7 +283,7 @@ class NotificationRow(Base):
 
 
 class PostcardRow(Base):
-    """In-feed share postcard creatives (Inshorts-style interstitial)."""
+    """In-feed share postcard creatives (EyeNewz interstitial)."""
 
     __tablename__ = "postcards"
 
@@ -283,6 +365,8 @@ def create_session_factory(database_url: str):
     engine = create_engine(database_url, pool_pre_ping=True)
     Base.metadata.create_all(engine)
     _ensure_article_metadata_columns(engine)
+    _ensure_editorial_article_columns(engine)
+    _ensure_admin_action_columns(engine)
     _ensure_user_profiles_table(engine)
     _ensure_feed_impressions_table(engine)
     _ensure_device_token_columns(engine)
@@ -290,6 +374,48 @@ def create_session_factory(database_url: str):
     _ensure_indexes(engine)
     _ensure_search_vector(engine)
     return sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+def _ensure_editorial_article_columns(engine) -> None:
+    additions = {
+        "origin": "VARCHAR NOT NULL DEFAULT 'pipeline'",
+        "image_rights": "VARCHAR",
+        "authored_by": "VARCHAR",
+        "editorial_draft_id": "VARCHAR",
+        "source_name": "VARCHAR",
+    }
+    inspector = inspect(engine)
+    if "articles" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("articles")}
+    with engine.begin() as connection:
+        for name, ddl in additions.items():
+            if name not in existing:
+                connection.execute(
+                    text(
+                        f"ALTER TABLE articles ADD COLUMN IF NOT EXISTS {name} {ddl}"
+                    )
+                )
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_articles_origin ON articles (origin)"
+            )
+        )
+
+
+def _ensure_admin_action_columns(engine) -> None:
+    inspector = inspect(engine)
+    if "admin_actions" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("admin_actions")}
+    if "staff_user_id" not in existing:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE admin_actions "
+                    "ADD COLUMN IF NOT EXISTS staff_user_id VARCHAR"
+                )
+            )
 
 
 def _ensure_notification_columns(engine) -> None:

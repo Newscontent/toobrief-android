@@ -82,6 +82,7 @@ def main() -> int:
                 continue
 
             if after != before or after_hosted != before_hosted:
+                session.commit()
                 invalidate_article_image(row.id)
                 updated += 1
                 print(

@@ -35,6 +35,7 @@ from summarize import (
     to_sixty_words,
 )
 from content_language import detect_content_language, normalize_language_code
+from provider_cooldown import is_provider_on_cooldown, set_provider_cooldown
 
 WORD_RE = re.compile(r"\w+")
 OG_FETCH_BUDGET = 120
@@ -48,6 +49,69 @@ RSS_FETCH_HEADERS = {
     "User-Agent": RSS_USER_AGENT,
     "Accept": "application/rss+xml, application/xml, text/xml, */*",
 }
+
+
+class ProviderRateLimited(Exception):
+    """Raised when an upstream news provider returns HTTP 429 / quota exhaustion."""
+
+    def __init__(self, provider: str, retry_after_seconds: int = 900):
+        self.provider = provider
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(
+            f"Provider {provider} rate limited; cooldown {retry_after_seconds}s"
+        )
+
+
+def _parse_retry_after_seconds(response: httpx.Response) -> int:
+    header = (response.headers.get("Retry-After") or "").strip()
+    if header.isdigit():
+        return max(30, min(3600, int(header)))
+    return max(
+        60, min(3600, int(os.getenv("PROVIDER_RATE_LIMIT_COOLDOWN_SECONDS", "900")))
+    )
+
+
+def _provider_response_ok(response: httpx.Response, provider: str) -> None:
+    """Raise ProviderRateLimited on 429 (and set cooldown); else raise_for_status."""
+    if response.status_code == 429:
+        retry_after = _parse_retry_after_seconds(response)
+        set_provider_cooldown(provider, retry_after)
+        raise ProviderRateLimited(provider, retry_after)
+    # Some providers return 403/402 with quota wording — treat as soft rate limit.
+    if response.status_code in (402, 403):
+        body = (response.text or "")[:400].lower()
+        if any(
+            token in body
+            for token in (
+                "rate limit",
+                "too many requests",
+                "quota",
+                "limit exceeded",
+                "usage limit",
+            )
+        ):
+            retry_after = _parse_retry_after_seconds(response)
+            set_provider_cooldown(provider, retry_after)
+            raise ProviderRateLimited(provider, retry_after)
+    response.raise_for_status()
+
+
+def _looks_like_rate_limit(exc: BaseException) -> bool:
+    if isinstance(exc, ProviderRateLimited):
+        return True
+    text = str(exc).lower()
+    return any(
+        token in text
+        for token in (
+            "429",
+            "rate limit",
+            "too many requests",
+            "quota",
+            "limit exceeded",
+        )
+    )
+
+
 IMG_SRC_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.IGNORECASE)
 VIDEO_SRC_RE = re.compile(
     r"""<(?:video|source)[^>]+src=["']([^"']+)["']""", re.IGNORECASE
@@ -924,7 +988,7 @@ def _fetch_newsdata(
         if next_page:
             params["page"] = next_page
         response = client.get("https://newsdata.io/api/1/latest", params=params)
-        response.raise_for_status()
+        _provider_response_ok(response, "newsdata")
         payload = response.json()
         for item in payload.get("results") or []:
             article = _api_article(
@@ -968,7 +1032,7 @@ def _fetch_currents(
                 "page": page,
             },
         )
-        response.raise_for_status()
+        _provider_response_ok(response, "currents")
         payload = response.json()
         batch = payload.get("news") or []
         for item in batch:
@@ -1008,7 +1072,7 @@ def _fetch_gnews(
             "page": 1,
         },
     )
-    response.raise_for_status()
+    _provider_response_ok(response, "gnews")
     payload = response.json()
     for item in payload.get("articles") or []:
         source = item.get("source") or {}
@@ -1047,7 +1111,7 @@ def _fetch_mediastack(
                 "offset": offset,
             },
         )
-        response.raise_for_status()
+        _provider_response_ok(response, "mediastack")
         payload = response.json()
         batch = payload.get("data") or []
         for item in batch:
@@ -1111,7 +1175,7 @@ def _fetch_newsapi(
                     "page": page,
                 },
             )
-            response.raise_for_status()
+            _provider_response_ok(response, "newsapi")
             batch = (response.json().get("articles") or [])
             _append_batch(batch)
             if not batch or len(articles) >= limit:
@@ -1134,7 +1198,7 @@ def _fetch_newsapi(
                 "page": page,
             },
         )
-        response.raise_for_status()
+        _provider_response_ok(response, "newsapi")
         batch = (response.json().get("articles") or [])
         _append_batch(batch)
         if not batch or len(articles) >= limit:
@@ -1171,7 +1235,7 @@ def _fetch_thenewsapi(
                 "page": page,
             },
         )
-        response.raise_for_status()
+        _provider_response_ok(response, "thenewsapi")
         payload = response.json()
         batch = payload.get("data") or []
         for item in batch:
@@ -1212,7 +1276,7 @@ def _fetch_guardian(
                 "order-by": "newest",
             },
         )
-        response.raise_for_status()
+        _provider_response_ok(response, "guardian")
         payload = response.json()
         response_body = payload.get("response") or {}
         batch = response_body.get("results") or []
@@ -1250,7 +1314,7 @@ def _fetch_nyt(
         "https://api.nytimes.com/svc/topstories/v2/home.json",
         params={"api-key": api_key},
     )
-    response.raise_for_status()
+    _provider_response_ok(response, "nyt")
     payload = response.json()
     for item in payload.get("results") or []:
         multimedia = item.get("multimedia") or []
@@ -1301,13 +1365,11 @@ def _fetch_gdelt(
             },
         )
         if response.status_code == 429:
-            last_error = httpx.HTTPStatusError(
-                f"GDELT rate limited: {response.status_code}",
-                request=response.request,
-                response=response,
-            )
+            retry_after = _parse_retry_after_seconds(response)
+            set_provider_cooldown("gdelt", retry_after)
+            last_error = ProviderRateLimited("gdelt", retry_after)
             continue
-        response.raise_for_status()
+        _provider_response_ok(response, "gdelt")
         payload = response.json()
         for item in payload.get("articles") or []:
             domain = (item.get("domain") or "").strip()
@@ -1353,7 +1415,7 @@ def _fetch_bingnews(
                 "freshness": "Day",
             },
         )
-        response.raise_for_status()
+        _provider_response_ok(response, "bingnews")
         payload = response.json()
         batch = payload.get("value") or []
         for item in batch:
@@ -1610,6 +1672,9 @@ def resolve_article_image_url(
     if article.license == "MetadataOnly":
         return None
 
+    # Flush only — never commit here. publish_raw_articles wraps each row in
+    # begin_nested(); committing would close that savepoint and break the
+    # remainder of the publish path ("closed transaction inside context manager").
     current = (article.image_url or "").strip() or None
     # Clear generic publisher defaults so we can replace with a real story photo.
     if current and is_generic_publisher_image_url(current):
@@ -1618,14 +1683,14 @@ def resolve_article_image_url(
             article.thumbnail_url = None
         if article.poster_url and is_generic_publisher_image_url(article.poster_url):
             article.poster_url = None
-        session.commit()
+        session.flush()
         current = None
 
     needs_scrape = not current
     if needs_scrape:
         resolved = resolve_and_apply_hero(client, article)
         if resolved:
-            session.commit()
+            session.flush()
             return article.image_url
         return None
 
@@ -1635,7 +1700,7 @@ def resolve_article_image_url(
     verified = verify_image_url(client, upgraded, referer=article.original_url)
     if verified and verified.downloadable:
         apply_hero_to_article(article, verified)
-        session.commit()
+        session.flush()
         return article.image_url
     if verified and not verified.downloadable:
         # CDN blocked our server; keep URL for phone hotlink.
@@ -1644,7 +1709,7 @@ def resolve_article_image_url(
             article.thumbnail_url = verified.url
         if not article.poster_url:
             article.poster_url = verified.url
-        session.commit()
+        session.flush()
         return article.image_url
 
     # Stored URL is dead — scrape page for replacements.
@@ -1655,13 +1720,13 @@ def resolve_article_image_url(
             seeds.append(str(value))
     resolved = resolve_and_apply_hero(client, article, seed_urls=seeds)
     if resolved:
-        session.commit()
+        session.flush()
         return article.image_url
 
     # Last resort: keep upgraded URL if it still looks non-generic.
     if upgraded and not is_generic_publisher_image_url(upgraded):
         article.image_url = upgraded
-        session.commit()
+        session.flush()
         return article.image_url
     return None
 
@@ -1694,6 +1759,7 @@ def backfill_missing_images(
             resolved = resolve_article_image_url(session, http, row)
             if resolved and resolved != before:
                 updated += 1
+                session.commit()
     finally:
         if own_client:
             http.close()
@@ -1949,6 +2015,12 @@ def ingest_all_feeds(session: Session) -> int:
             if not is_api_provider_enabled(session, provider_name):
                 logger.info("Skipping disabled API provider: %s", provider_name)
                 continue
+            if is_provider_on_cooldown(provider_name):
+                logger.info(
+                    "Skipping API provider %s — rate-limit cooldown active",
+                    provider_name,
+                )
+                continue
             provider = API_PROVIDERS.get(provider_name)
             fetcher = PROVIDER_FETCHERS.get(provider_name)
             source_id = f"api:{provider_name}"
@@ -1987,7 +2059,7 @@ def ingest_all_feeds(session: Session) -> int:
                     provider.label,
                     len(provider_articles),
                 )
-            except Exception as exc:
+            except ProviderRateLimited as exc:
                 feeds_failed += 1
                 latency = int((time.time() - started) * 1000)
                 log_api_usage(
@@ -1998,10 +2070,51 @@ def ingest_all_feeds(session: Session) -> int:
                     error_message=str(exc),
                     latency_ms=latency,
                 )
-                record_source_error(session, source_id)
-                logger.warning("Provider %s failed: %s", provider.label, exc)
+                # Cooldown already set — do not auto-disable on quota/429.
+                logger.warning(
+                    "Provider %s rate limited — cooling down %ss: %s",
+                    provider.label,
+                    exc.retry_after_seconds,
+                    exc,
+                )
+            except Exception as exc:
+                feeds_failed += 1
+                latency = int((time.time() - started) * 1000)
+                if _looks_like_rate_limit(exc):
+                    set_provider_cooldown(provider_name)
+                    log_api_usage(
+                        session,
+                        source_id=source_id,
+                        provider=provider_name,
+                        success=False,
+                        error_message=str(exc),
+                        latency_ms=latency,
+                    )
+                    # Soft fail: cooldown only, do not auto-disable on 429/quota.
+                    logger.warning(
+                        "Provider %s rate-limited (soft): %s",
+                        provider.label,
+                        exc,
+                    )
+                else:
+                    log_api_usage(
+                        session,
+                        source_id=source_id,
+                        provider=provider_name,
+                        success=False,
+                        error_message=str(exc),
+                        latency_ms=latency,
+                    )
+                    record_source_error(session, source_id)
+                    logger.warning("Provider %s failed: %s", provider.label, exc)
 
+        # Dedupe by article id so the same URL/hash cannot be inserted twice
+        # in one flush (headline-level dedupe can still leave duplicate ids).
+        by_article_id: dict[str, ArticleRow] = {}
         for article in deduped.values():
+            if article.id:
+                by_article_id[article.id] = article
+        for article in by_article_id.values():
             source_id = article.source_id or f"rss:{article.publisher_id}"
             provider = (
                 "rss" if source_id.startswith("rss:") else source_id.split(":", 1)[1]
@@ -2012,7 +2125,18 @@ def ingest_all_feeds(session: Session) -> int:
                 source_id=source_id,
                 provider=provider,
             )
-        session.commit()
+        try:
+            session.commit()
+        except Exception as exc:
+            session.rollback()
+            # Last-resort: skip already-staged rows and continue publish.
+            if "UniqueViolation" in str(exc) or "unique constraint" in str(exc).lower():
+                logger.warning(
+                    "Raw article upsert collision during commit; continuing publish: %s",
+                    str(exc)[:200],
+                )
+            else:
+                raise
         publish_result = publish_raw_articles(session, client)
         published = (
             publish_result.get("published", 0)

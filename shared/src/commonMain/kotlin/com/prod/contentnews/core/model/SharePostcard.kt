@@ -1,7 +1,7 @@
 package com.prod.contentnews.core.model
 
 /**
- * In-feed share postcard creative (Inshorts-style interstitial).
+ * In-feed share postcard creative (EyeNewz interstitial).
  * Image is designed outside the app; CTA uses [shareText] + [shareUrl].
  */
 data class SharePostcard(

@@ -4,7 +4,14 @@ from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 from notification_service import check_send_allowed, is_quiet_hours
-from notification_templates import list_lane_templates, render_lane_push
+from notification_templates import (
+    TOI_BODY_LIMIT,
+    TOI_TITLE_LIMIT,
+    _clip,
+    format_toi_push_copy,
+    list_lane_templates,
+    render_lane_push,
+)
 
 
 def test_list_lane_templates_includes_exam_ai_civic():
@@ -25,12 +32,43 @@ def test_render_lane_push_respects_variant_a():
     assert rendered["topic"] == "Exam_Current_Affairs"
     assert rendered["title"]
     assert rendered["body"]
+    assert len(rendered["title"]) <= TOI_TITLE_LIMIT
+    assert len(rendered["body"]) <= TOI_BODY_LIMIT
 
 
 def test_render_lane_push_unknown_lane_falls_back_to_breaking():
     rendered = render_lane_push("nope", headline="Flash", summary="Body", variant="b")
     assert rendered["lane"] == "breaking"
     assert rendered["variant"] == "b"
+
+
+def test_format_toi_push_copy_uses_hook_before_colon():
+    long_headline = (
+        "Delhi To Noida Airport Bus Service Soon: Route, Stops, Launch Date - All Details"
+    )
+    summary = (
+        "The Delhi government intends to launch direct bus services to the Noida "
+        "International Airport with multiple stops across the city."
+    )
+    copy = format_toi_push_copy(long_headline, summary=summary)
+    assert copy["title"] == "Delhi To Noida Airport Bus Service Soon"
+    assert len(copy["title"]) <= TOI_TITLE_LIMIT
+    assert "…" not in copy["title"]
+    assert len(copy["body"]) <= TOI_BODY_LIMIT
+    assert copy["body"].startswith("The Delhi government")
+    # Body should not end mid-word when clipped.
+    if copy["body"].endswith("…"):
+        last_token = copy["body"][:-1].rstrip().split()[-1]
+        assert last_token.isalpha() or last_token.replace("'", "").isalnum()
+
+
+def test_format_toi_push_copy_word_boundary_clip():
+    text = "alpha bravo charlie delta echo foxtrot golf hotel india juliet"
+    clipped = _clip(text, 28)
+    assert clipped.endswith("…")
+    # Last visible token should be a full word from the source.
+    last = clipped[:-1].rstrip()
+    assert last.split()[-1] in text.split()
 
 
 def test_is_quiet_hours_wraps_midnight():

@@ -61,6 +61,7 @@ import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.launch
@@ -585,8 +586,13 @@ private fun FeaturedStoryCard(
     onOpen: () -> Unit,
     onSavedChange: () -> Unit,
 ) {
-    val imageModel = article.heroImageModel(apiBaseUrl)
-    val imageRequest = rememberHeroImageRequest(imageModel, widthPx = 720, heightPx = 420)
+    val imageModel = article.heroImageModel(apiBaseUrl, widthPx = 360)
+    val imageRequest = rememberHeroImageRequest(
+        imageModel,
+        widthPx = 360,
+        heightPx = 210,
+        placeholderUrl = article.heroThumbnailUrl(),
+    )
 
     Surface(
         modifier = Modifier
@@ -694,7 +700,7 @@ private fun DiscoverStoryRow(
     onOpen: () -> Unit,
     onSavedChange: () -> Unit,
 ) {
-    val imageModel = article.heroImageModel(apiBaseUrl)
+    val imageModel = article.heroImageModel(apiBaseUrl, widthPx = 240)
     val imageRequest = rememberHeroImageRequest(imageModel, widthPx = 240, heightPx = 240)
 
     Surface(

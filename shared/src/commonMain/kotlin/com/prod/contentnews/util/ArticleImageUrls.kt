@@ -49,12 +49,18 @@ fun Article.hasRealCoverImage(): Boolean =
 /**
  * Ordered image sources for feed heroes.
  *
- * Publisher URLs first (phone IPs usually work when our server IP is CDN-blocked),
- * then the backend proxy as backup. Never invents a proxy when there is no cover.
+ * Screen-sized API WebP proxy first (small download), then publisher/R2 URLs as
+ * fallback when the proxy fails (CDN blocks, cold miss). Never invents a proxy
+ * when there is no cover photo to back it.
  */
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
+    val clampedWidth = widthPx.coerceIn(240, 1440)
     val base = apiBaseUrl.trimEnd('/')
-    val proxy = if (base.isNotBlank()) "$base/v1/articles/$id/image?w=$widthPx" else null
+    val proxy = if (base.isNotBlank() && hasRealCoverImage()) {
+        "$base/v1/articles/$id/image?w=$clampedWidth&fmt=webp"
+    } else {
+        null
+    }
 
     fun isOurProxy(url: String): Boolean {
         if (proxy != null && url == proxy) return true
@@ -73,10 +79,12 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
         // Allow an already-proxied imageUrl left in old cache, otherwise hide.
         val proxied = listOfNotNull(
             imageUrl?.takeIf { isHttpUrl(it) && isOurProxy(it) },
+            proxy,
         )
-        return proxied
+        return proxied.distinct()
     }
-    return (publisherUrls + listOfNotNull(proxy)).distinct()
+    // Proxy first for fast downloads; publisher URLs remain fallbacks.
+    return (listOfNotNull(proxy) + publisherUrls).distinct()
 }
 
 /**
@@ -90,6 +98,17 @@ fun Article.directImageUrls(): List<String> =
             isHttpUrl(it) && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
         },
     ).distinct()
+
+/**
+ * Best small URL for progressive placeholder (thumb before full hero).
+ */
+fun Article.heroThumbnailUrl(): String? =
+    thumbnailUrl?.takeIf {
+        isHttpUrl(it) &&
+            !isPlaceholderOrGenericImageUrl(it) &&
+            it != imageUrl &&
+            it != posterUrl
+    }
 
 /**
  * Map of category → up to a few working image URLs from other articles in the feed.
@@ -126,8 +145,8 @@ fun Article.heroImageCandidatesWithRelated(
 /**
  * Backend proxy resolves OG/full-size images and upgrades common thumbnail URLs.
  */
-fun Article.heroImageModel(apiBaseUrl: String): String? =
-    heroImageCandidates(apiBaseUrl).firstOrNull()
+fun Article.heroImageModel(apiBaseUrl: String, widthPx: Int = 720): String? =
+    heroImageCandidates(apiBaseUrl, widthPx).firstOrNull()
 
 fun isHttpUrl(url: String): Boolean =
     url.startsWith("https://") || url.startsWith("http://")

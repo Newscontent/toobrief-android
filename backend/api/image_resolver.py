@@ -45,7 +45,34 @@ OG_VIDEO_RE = re.compile(
     r'|content=["\']([^"\']+)["\'][^>]+property=["\']og:video(?::secure_url)?["\'])',
     re.IGNORECASE,
 )
-IMG_SRC_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.IGNORECASE)
+OG_IMAGE_WIDTH_RE = re.compile(
+    r'<meta[^>]+(?:property=["\']og:image:width["\'][^>]+content=["\'](\d+)["\']'
+    r'|content=["\'](\d+)["\'][^>]+property=["\']og:image:width["\'])',
+    re.IGNORECASE,
+)
+OG_IMAGE_HEIGHT_RE = re.compile(
+    r'<meta[^>]+(?:property=["\']og:image:height["\'][^>]+content=["\'](\d+)["\']'
+    r'|content=["\'](\d+)["\'][^>]+property=["\']og:image:height["\'])',
+    re.IGNORECASE,
+)
+IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
+SRCSET_ATTR_RE = re.compile(
+    r"""(?:srcset|data-srcset)\s*=\s*["']([^"']+)["']""", re.IGNORECASE
+)
+SRC_ATTR_RE = re.compile(
+    r"""(?:src|data-src|data-lazy-src|data-original)\s*=\s*["']([^"']+)["']""",
+    re.IGNORECASE,
+)
+WIDTH_ATTR_RE = re.compile(r"""\bwidth=["']?(\d+)""", re.IGNORECASE)
+HEIGHT_ATTR_RE = re.compile(r"""\bheight=["']?(\d+)""", re.IGNORECASE)
+PENALTY_CONTAINER_RE = re.compile(
+    r"(related|recommend|promo|sidebar|widget|comment|author|newsletter|aside|footer|nav)",
+    re.IGNORECASE,
+)
+BOOST_CONTAINER_RE = re.compile(
+    r"(article|figure|articlebody|story|content-body|entry-content)",
+    re.IGNORECASE,
+)
 YOUTUBE_RE = re.compile(
     r"(?:youtube\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{6,})",
     re.IGNORECASE,
@@ -96,6 +123,8 @@ GENERIC_IMAGE_HINTS = (
     "fallback-image",
     "apple-touch-icon",
     "favicon",
+    # Times of India default social/share placeholder (not a story photo).
+    "msid-47529300",
 )
 
 
@@ -140,12 +169,13 @@ def score_image_url(
     *,
     width: int = 0,
     height: int = 0,
+    context_boost: float = 0.0,
 ) -> float:
     """Higher = better story photo. Used to rank candidates before/after verify."""
     if not url or is_generic_publisher_image_url(url):
         return -100.0
     lowered = url.lower()
-    score = 0.0
+    score = 0.0 + float(context_boost or 0.0)
 
     if width >= 1200:
         score += 40.0
@@ -153,8 +183,10 @@ def score_image_url(
         score += 30.0
     elif width >= 640:
         score += 20.0
+    elif width >= 480:
+        score += 12.0
     elif width >= 320:
-        score += 8.0
+        score += 4.0
 
     if width and height:
         aspect = width / max(height, 1)
@@ -175,6 +207,51 @@ def score_image_url(
     if any(lowered.endswith(ext) for ext in (".jpg", ".jpeg", ".webp", ".png")):
         score += 5.0
     return score
+
+
+def _best_srcset_url(srcset: str, base_url: str) -> Optional[str]:
+    """Pick the highest width descriptor from a srcset string."""
+    best_url = None
+    best_w = -1.0
+    for part in (srcset or "").split(","):
+        chunk = part.strip()
+        if not chunk:
+            continue
+        bits = chunk.split()
+        candidate = bits[0]
+        descriptor = bits[1] if len(bits) > 1 else ""
+        weight = 1.0
+        if descriptor.endswith("w"):
+            try:
+                weight = float(descriptor[:-1])
+            except ValueError:
+                weight = 1.0
+        elif descriptor.endswith("x"):
+            try:
+                weight = float(descriptor[:-1]) * 1000
+            except ValueError:
+                weight = 1.0
+        if weight >= best_w:
+            best_w = weight
+            best_url = candidate
+    return normalize_image_url(best_url or "", base_url) if best_url else None
+
+
+@dataclass
+class ImageCandidate:
+    url: str
+    width: int = 0
+    height: int = 0
+    context_boost: float = 0.0
+
+    @property
+    def score(self) -> float:
+        return score_image_url(
+            self.url,
+            width=self.width,
+            height=self.height,
+            context_boost=self.context_boost,
+        )
 
 
 @dataclass
@@ -201,6 +278,13 @@ def normalize_image_url(url: str, base_url: Optional[str] = None) -> Optional[st
 
 
 def upgrade_image_url(url: str) -> str:
+    """Normalize CDN quirks without destroying working publisher paths.
+
+    Important: do NOT strip bare `/thumb/` or `/thumbnail/` path segments.
+    Several major Indian CDNs (TOI, Times Now, ET) require `/thumb/` — removing
+    it turns valid og:image URLs into 404s. WordPress-sized variants are handled
+    by the `-NxN.` filename strip below instead.
+    """
     upgraded = url.strip()
     upgraded = re.sub(
         r"-\d+x\d+(?=\.(?:jpg|jpeg|png|webp)(?:\?|$))",
@@ -208,8 +292,13 @@ def upgrade_image_url(url: str) -> str:
         upgraded,
         flags=re.IGNORECASE,
     )
-    upgraded = re.sub(r"/thumbs?/", "/", upgraded, flags=re.IGNORECASE)
-    upgraded = re.sub(r"/thumbnail/", "/", upgraded, flags=re.IGNORECASE)
+    # Only strip WP-style *sized* thumb folders, e.g. /thumb/300x200/ — not /thumb/.
+    upgraded = re.sub(
+        r"/thumbs?/\d+x\d+/",
+        "/",
+        upgraded,
+        flags=re.IGNORECASE,
+    )
     upgraded = re.sub(r"/resize/\d+x\d+/", "/", upgraded, flags=re.IGNORECASE)
 
     # BBC iChef often ships tiny /240/ thumbs in RSS — bump to a feed-usable width.
@@ -220,22 +309,17 @@ def upgrade_image_url(url: str) -> str:
         flags=re.IGNORECASE,
     )
 
-    # Publisher CDN URL repairs (RSS often omits /thumb/ which returns 404).
-    timesnow = re.match(
-        r"^(https://(?:images\.timesnownews\.com|static\.tnn\.in))/msid-([^/]+)/(.+)$",
+    # Times group CDNs: msid- paths need /thumb/ or they 404.
+    times_msid = re.match(
+        r"^(https://(?:images\.timesnownews\.com|static\.tnn\.in|static\.toiimg\.com|img\.etimg\.com))"
+        r"/(?!thumb/)(msid-[^/]+)/(.+)$",
         upgraded,
         flags=re.IGNORECASE,
     )
-    if timesnow:
-        upgraded = f"{timesnow.group(1)}/thumb/msid-{timesnow.group(2)}/{timesnow.group(3)}"
-
-    etimg = re.match(
-        r"^(https://img\.etimg\.com)/msid-([^/]+)/(.+)$",
-        upgraded,
-        flags=re.IGNORECASE,
-    )
-    if etimg:
-        upgraded = f"{etimg.group(1)}/thumb/msid-{etimg.group(2)}/{etimg.group(3)}"
+    if times_msid:
+        upgraded = (
+            f"{times_msid.group(1)}/thumb/{times_msid.group(2)}/{times_msid.group(3)}"
+        )
 
     et_photo = re.match(
         r"^(https://img\.etimg\.com)/photo/(?:msid-)?(\d+)(?:\.cms)?$",
@@ -246,6 +330,50 @@ def upgrade_image_url(url: str) -> str:
         upgraded = f"{et_photo.group(1)}/photo/{et_photo.group(2)}.cms"
 
     return upgraded
+
+
+def image_url_variants(url: str, base_url: Optional[str] = None) -> list[str]:
+    """Return unique fetch candidates for one URL (original + upgraded + normalized).
+
+    Universal rule: never discard the publisher's original URL when an upgrade
+    changes it — try both so a bad rewrite cannot hide a working image.
+    """
+    raw = (url or "").strip()
+    if not raw or raw.startswith("data:"):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def add(candidate: Optional[str]) -> None:
+        if not candidate:
+            return
+        cleaned = candidate.strip()
+        if not cleaned or cleaned in seen:
+            return
+        if cleaned.startswith("http://"):
+            cleaned = "https://" + cleaned[7:]
+        if not cleaned.startswith("https://"):
+            return
+        if is_generic_publisher_image_url(cleaned):
+            return
+        seen.add(cleaned)
+        out.append(cleaned)
+
+    if base_url and raw.startswith("/"):
+        add(urljoin(base_url, raw))
+    else:
+        add(raw)
+
+    if out:
+        add(upgrade_image_url(out[0]))
+    elif raw.startswith("http"):
+        add(upgrade_image_url(raw))
+
+    normalized = normalize_image_url(raw, base_url)
+    add(normalized)
+    if normalized:
+        add(upgrade_image_url(normalized))
+    return out
 
 
 def fetch_page_html(client: httpx.Client, page_url: str) -> Optional[str]:
@@ -285,10 +413,16 @@ def _extract_amp_url(html_text: str, page_url: str) -> Optional[str]:
 
 
 def _parse_media_from_html(html_text: str, page_url: str) -> PageMedia:
-    image_urls: list[str] = []
+    candidates: list[ImageCandidate] = []
     seen: set[str] = set()
 
-    def add_image(url: Optional[str]) -> None:
+    def add_candidate(
+        url: Optional[str],
+        *,
+        width: int = 0,
+        height: int = 0,
+        context_boost: float = 0.0,
+    ) -> None:
         normalized = normalize_image_url(url or "", page_url)
         if not normalized or normalized in seen:
             return
@@ -298,15 +432,31 @@ def _parse_media_from_html(html_text: str, page_url: str) -> PageMedia:
         if is_generic_publisher_image_url(normalized):
             return
         seen.add(normalized)
-        image_urls.append(normalized)
+        candidates.append(
+            ImageCandidate(
+                url=normalized,
+                width=int(width or 0),
+                height=int(height or 0),
+                context_boost=float(context_boost or 0.0),
+            )
+        )
+
+    og_width = 0
+    og_height = 0
+    width_match = OG_IMAGE_WIDTH_RE.search(html_text or "")
+    height_match = OG_IMAGE_HEIGHT_RE.search(html_text or "")
+    if width_match:
+        og_width = int(next(g for g in width_match.groups() if g))
+    if height_match:
+        og_height = int(next(g for g in height_match.groups() if g))
 
     for pattern in (OG_IMAGE_RE, TWITTER_IMAGE_RE):
         for match in pattern.finditer(html_text):
             raw = next(group for group in match.groups() if group)
-            add_image(raw)
+            add_candidate(raw, width=og_width, height=og_height, context_boost=18.0)
 
     for url in _json_ld_image_urls(html_text, page_url):
-        add_image(url)
+        add_candidate(url, context_boost=12.0)
 
     for pattern in (
         re.compile(r'"og:image"\s*:\s*"([^"]+)"', re.IGNORECASE),
@@ -316,17 +466,22 @@ def _parse_media_from_html(html_text: str, page_url: str) -> PageMedia:
         ),
     ):
         for match in pattern.finditer(html_text):
-            add_image(match.group(1))
+            add_candidate(match.group(1), context_boost=8.0)
 
-    for url in _article_body_image_urls(html_text, page_url):
-        add_image(url)
+    for candidate in _article_body_image_candidates(html_text, page_url):
+        add_candidate(
+            candidate.url,
+            width=candidate.width,
+            height=candidate.height,
+            context_boost=candidate.context_boost,
+        )
 
     video_url, poster_url = _extract_video(html_text, page_url)
     if poster_url:
-        image_urls.insert(0, poster_url)
+        add_candidate(poster_url, width=1280, height=720, context_boost=10.0)
 
-    # Rank by URL heuristic so callers get the best-looking candidate first.
-    image_urls.sort(key=lambda u: score_image_url(u), reverse=True)
+    candidates.sort(key=lambda item: item.score, reverse=True)
+    image_urls = [item.url for item in candidates]
 
     return PageMedia(
         image_urls=image_urls,
@@ -419,14 +574,43 @@ def _image_values(value: Any, page_url: str) -> list[str]:
     return []
 
 
-def _article_body_image_urls(html_text: str, page_url: str) -> list[str]:
-    urls: list[str] = []
-    for match in IMG_SRC_RE.finditer(html_text):
-        normalized = normalize_image_url(match.group(1), page_url)
-        if not normalized or is_generic_publisher_image_url(normalized):
+def _surrounding_context(html_text: str, start: int, end: int) -> str:
+    left = max(0, start - 500)
+    right = min(len(html_text), end + 200)
+    return html_text[left:right]
+
+
+def _article_body_image_candidates(html_text: str, page_url: str) -> list[ImageCandidate]:
+    candidates: list[ImageCandidate] = []
+    total_tags = len(list(IMG_TAG_RE.finditer(html_text or "")))
+    for index, match in enumerate(IMG_TAG_RE.finditer(html_text or "")):
+        tag = match.group(0)
+        srcset_match = SRCSET_ATTR_RE.search(tag)
+        url = None
+        if srcset_match:
+            url = _best_srcset_url(srcset_match.group(1), page_url)
+        if not url:
+            src_match = SRC_ATTR_RE.search(tag)
+            if src_match:
+                url = normalize_image_url(src_match.group(1), page_url)
+        if not url or is_generic_publisher_image_url(url):
             continue
-        # Prefer CDN / content hosts over same-origin chrome/UI assets.
-        lowered = normalized.lower()
+
+        width = int(WIDTH_ATTR_RE.search(tag).group(1)) if WIDTH_ATTR_RE.search(tag) else 0
+        height = (
+            int(HEIGHT_ATTR_RE.search(tag).group(1)) if HEIGHT_ATTR_RE.search(tag) else 0
+        )
+        context = _surrounding_context(html_text, match.start(), match.end())
+        boost = 0.0
+        if BOOST_CONTAINER_RE.search(context):
+            boost += 20.0
+        if PENALTY_CONTAINER_RE.search(context):
+            boost -= 35.0
+        # Prefer earlier images in the article body.
+        if total_tags:
+            boost += max(0.0, 12.0 * (1.0 - (index / max(total_tags, 1))))
+
+        lowered = url.lower()
         if any(
             host in lowered
             for host in (
@@ -449,10 +633,18 @@ def _article_body_image_urls(html_text: str, page_url: str) -> list[str]:
                 ".webp",
             )
         ):
-            urls.append(normalized)
-        if len(urls) >= 8:
+            boost += 5.0
+
+        candidates.append(
+            ImageCandidate(url=url, width=width, height=height, context_boost=boost)
+        )
+        if len(candidates) >= 16:
             break
-    return urls
+    return candidates
+
+
+def _article_body_image_urls(html_text: str, page_url: str) -> list[str]:
+    return [item.url for item in _article_body_image_candidates(html_text, page_url)]
 
 
 def _extract_video(
