@@ -51,6 +51,7 @@ import com.prod.contentnews.feature.onboarding.OnboardingRoute
 import com.prod.contentnews.feature.saved.SavedRoute
 import com.prod.contentnews.feature.search.SearchRoute
 import com.prod.contentnews.feature.settings.SettingsRoute
+import com.prod.contentnews.ui.components.StartupLoadingScreen
 import com.prod.contentnews.ui.theme.ContentTheme
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
@@ -79,19 +80,23 @@ fun App(
         textScale = preferences.textSize.scale,
     ) {
         var prefsReady by remember { mutableStateOf(false) }
+        var splashDone by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
             runCatching { dependencies.preferencesRepository.preferences.first() }
             prefsReady = true
         }
 
-        if (!prefsReady) {
-            // Brief blank frame while DataStore loads — no branded splash spinner.
-            Box(modifier = modifier.fillMaxSize())
+        if (!prefsReady || !splashDone) {
+            StartupLoadingScreen(
+                onFinished = { splashDone = true },
+                modifier = modifier.fillMaxSize(),
+            )
         } else {
             ContentApp(
                 dependencies = dependencies,
                 appStrings = LocalizedStrings.forLanguage(preferences.language),
+                initialPreferences = preferences,
                 modifier = modifier.fillMaxSize(),
                 deepLinkArticleId = deepLinkArticleId,
                 onDeepLinkConsumed = onDeepLinkConsumed,
@@ -106,13 +111,14 @@ fun App(
 fun ContentApp(
     dependencies: AppDependencies,
     appStrings: AppStrings,
+    initialPreferences: UserNewsPreferences,
     modifier: Modifier = Modifier,
     deepLinkArticleId: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
     openMindFuel: Boolean = false,
     onOpenMindFuelConsumed: () -> Unit = {},
 ) {
-    val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
+    val preferences by dependencies.preferencesRepository.preferences.collectAsState(initialPreferences)
     var overlayArticleId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
