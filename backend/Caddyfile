@@ -30,6 +30,27 @@ docs.eyenewz.com {
 	reverse_proxy api:8000
 }
 
+# Prefer nginx for the tech static site (nginx-tech.eyenewz.conf.example).
+tech.eyenewz.com {
+	encode gzip
+	handle /web-api/* {
+		uri strip_prefix /web-api
+		reverse_proxy api:8000
+	}
+	handle /story/* {
+		rewrite * /v1/tech/pages{uri}
+		reverse_proxy api:8000
+	}
+	handle /v1/tech/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		root * /var/www/eyenewz-tech
+		try_files {path} {path}.html {path}/ /index.html
+		file_server
+	}
+}
+
 eyenewz.com, www.eyenewz.com {
 	encode gzip
 	handle /api/* {

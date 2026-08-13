@@ -51,6 +51,7 @@ Serve the file at **exactly**:
 
 - `https://eyenewz.com/.well-known/assetlinks.json`
 - Prefer also `https://www.eyenewz.com/.well-known/assetlinks.json` (or redirect `www` → apex and host once)
+- Also `https://tech.eyenewz.com/.well-known/assetlinks.json` for `/story/{id}` App Links.
 
 Requirements:
 
@@ -81,7 +82,7 @@ location = /.well-known/assetlinks.json {
 adb shell pm get-app-links com.prod.contentnews
 ```
 
-Look for `eyenewz.com` → **verified**.
+Look for `eyenewz.com` and `tech.eyenewz.com` → **verified**.
 
 4. Test a link (with app installed):
 

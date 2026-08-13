@@ -47,6 +47,14 @@
                     android:scheme="https"
                     android:host="www.eyenewz.com"
                     android:pathPrefix="/a/" />
+                <data
+                    android:scheme="https"
+                    android:host="tech.eyenewz.com"
+                    android:pathPrefix="/a/" />
+                <data
+                    android:scheme="https"
+                    android:host="tech.eyenewz.com"
+                    android:pathPrefix="/story/" />
             </intent-filter>
         </activity>
 

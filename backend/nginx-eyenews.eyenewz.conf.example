@@ -1,0 +1,13 @@
+# Typo alias: eyenews.eyenewz.com → https://eyenewz.com
+# DNS: CNAME eyenews → eyenewz.com   (or A eyenews → 76.13.25.110)
+# After DNS: certbot --nginx -d eyenews.eyenewz.com
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name eyenews.eyenewz.com;
+
+    location / {
+        return 301 https://eyenewz.com$request_uri;
+    }
+}

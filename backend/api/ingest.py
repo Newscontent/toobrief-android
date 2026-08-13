@@ -590,6 +590,38 @@ FEED_SOURCES: list[FeedSource] = [
         publisher_home_url="https://www.nasa.gov/",
         category="Space",
     ),
+    FeedSource(
+        url="https://www.androidauthority.com/feed/",
+        publisher_id="android-authority",
+        publisher_name="Android Authority",
+        publisher_home_url="https://www.androidauthority.com/",
+        category="Android",
+    ),
+    FeedSource(
+        url="https://www.gsmarena.com/rss-news-reviews.php3",
+        publisher_id="gsmarena-news",
+        publisher_name="GSMArena",
+        publisher_home_url="https://www.gsmarena.com/",
+        category="Technology",
+        license="MetadataOnly",
+    ),
+    FeedSource(
+        url="https://www.91mobiles.com/hub/feed/",
+        publisher_id="91mobiles-news",
+        publisher_name="91mobiles",
+        publisher_home_url="https://www.91mobiles.com/",
+        category="Technology",
+        license="MetadataOnly",
+        language="en",
+        region="in",
+    ),
+    FeedSource(
+        url="https://www.space.com/feeds/all",
+        publisher_id="space-com",
+        publisher_name="Space.com",
+        publisher_home_url="https://www.space.com/",
+        category="Space",
+    ),
     # --- Current affairs / exam / education ---
     FeedSource(
         url="https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",

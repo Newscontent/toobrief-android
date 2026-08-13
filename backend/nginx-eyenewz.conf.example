@@ -3,6 +3,8 @@
 #          ln -s /etc/nginx/sites-available/eyenewz /etc/nginx/sites-enabled/
 # SSL (API subdomains): certbot --nginx -d api.eyenewz.com -d admin.eyenewz.com -d cdn.eyenewz.com -d docs.eyenewz.com
 # SSL (main site, after DNS A record → VPS): certbot --nginx -d eyenewz.com -d www.eyenewz.com
+# Tech vertical: see nginx-tech.eyenewz.conf.example
+#   certbot --nginx -d tech.eyenewz.com -d technology.eyenewz.com
 
 server {
     listen 80;

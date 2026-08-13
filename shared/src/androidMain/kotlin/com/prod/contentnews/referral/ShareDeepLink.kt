@@ -4,6 +4,8 @@ package com.prod.contentnews.referral
  * Parses EyeNewz share / App Link URIs:
  * - https://eyenewz.com/a/{articleId}?ref=...
  * - https://www.eyenewz.com/a/{articleId}?ref=...
+ * - https://tech.eyenewz.com/a/{articleId}?ref=...
+ * - https://tech.eyenewz.com/story/{articleId}?ref=...
  * - eyenewz://a/{articleId}?ref=...
  * - eyenewz://article/{articleId}?ref=...
  */
@@ -22,12 +24,14 @@ fun parseShareDeepLink(uriString: String?): ShareDeepLink? {
         val path = (uri.path ?: "").trim('/')
         val segments = path.split('/').filter { it.isNotBlank() }
 
-        val isHttpHost = host == "eyenewz.com" || host == "www.eyenewz.com"
+        val isHttpHost = host == "eyenewz.com" || host == "www.eyenewz.com" || host == "tech.eyenewz.com"
         val isAppScheme = scheme == "eyenewz"
         if (!isHttpHost && !isAppScheme) return null
 
         val articleId = when {
             segments.size >= 2 && segments[0].equals("a", ignoreCase = true) ->
+                segments[1].trim().takeIf { it.isNotEmpty() && !it.equals("home", ignoreCase = true) }
+            segments.size >= 2 && segments[0].equals("story", ignoreCase = true) ->
                 segments[1].trim().takeIf { it.isNotEmpty() && !it.equals("home", ignoreCase = true) }
             segments.size >= 2 && segments[0].equals("article", ignoreCase = true) ->
                 segments[1].trim().takeIf { it.isNotEmpty() }

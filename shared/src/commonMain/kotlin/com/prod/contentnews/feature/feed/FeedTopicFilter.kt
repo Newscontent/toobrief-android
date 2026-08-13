@@ -88,26 +88,28 @@ internal fun topicCategories(topic: String): Set<NewsCategory> {
     }
 }
 
-/** Hubs shown in the feed strip / onboarding (excludes pinned Mind Fuel and removed New AI Models). */
+/** Hubs shown in the feed strip / onboarding (excludes pinned Mind Fuel). */
 internal val stripVisibleHubs: List<FeedHub> = FeedHub.entries.filter {
-    it != FeedHub.DailyRitual && it != FeedHub.NewAiModels
+    it != FeedHub.DailyRitual
 }
 
 internal val allFeedTopicLabels: List<String> = buildList {
     add(FeedHub.FOR_YOU_LABEL)
     add(FeedHub.DailyRitual.displayName)
+    add(FeedHub.VIDEOS_LABEL)
     addAll(stripVisibleHubs.map { it.displayName })
 }
 
-/** Personalized strip: For You + Daily Ritual + selected hubs (+ More for full list). */
+/** Personalized strip: For You + Daily Ritual + Videos + selected hubs (+ More for full list). */
 internal fun buildFeedTopicLabels(favoriteTopics: Set<String>, showAllTopics: Boolean): List<String> {
     if (showAllTopics) {
         return allFeedTopicLabels
     }
     val labels = FeedHub.stripLabelsForFeed(favoriteTopics)
-        .filter { it != FeedHub.NewAiModels.displayName && it != FeedHub.VIDEOS_LABEL }
     val hubCount = labels.count {
-        !isForYouHomeTopic(it) && it != FeedHub.DailyRitual.displayName
+        !isForYouHomeTopic(it) &&
+            it != FeedHub.DailyRitual.displayName &&
+            it != FeedHub.VIDEOS_LABEL
     }
     return if (hubCount < stripVisibleHubs.size) labels + "More" else labels
 }

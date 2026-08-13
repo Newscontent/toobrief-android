@@ -171,8 +171,7 @@ enum class FeedHub(
 
         fun stripLabelsForFeed(favoriteTopics: Set<String>): List<String> {
             val selectedHubs = entries.filter { hub ->
-                hub != DailyRitual &&
-                    hub != NewAiModels && (
+                hub != DailyRitual && (
                     hub.displayName in favoriteTopics ||
                         hub.categories.any { it.displayName in favoriteTopics }
                     )
@@ -190,7 +189,9 @@ enum class FeedHub(
             return buildList {
                 add(FOR_YOU_LABEL)
                 add(DailyRitual.displayName)
-                addAll(hubs.map { it.displayName })
+                add(VIDEOS_LABEL)
+                add(NewAiModels.displayName)
+                addAll(hubs.filter { it != NewAiModels }.map { it.displayName })
             }
         }
     }

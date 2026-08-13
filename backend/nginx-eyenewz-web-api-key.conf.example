@@ -1,0 +1,3 @@
+# Install: cp nginx-eyenewz-web-api-key.conf.example /etc/nginx/snippets/eyenewz-web-api-key.conf
+# Use the same API_KEY as the EyeNewz API / the main site /web-api proxy.
+proxy_set_header X-API-Key "REPLACE_WITH_API_KEY";

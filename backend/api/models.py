@@ -361,6 +361,86 @@ class AppSettingRow(Base):
     updated_at_epoch_millis = Column(BigInteger, nullable=False)
 
 
+class AiModelRow(Base):
+    """Editorial LLM / ModelWatch cards for tech.eyenewz.com."""
+
+    __tablename__ = "ai_models"
+
+    id = Column(String, primary_key=True)
+    slug = Column(String, nullable=False, unique=True)
+    name = Column(String, nullable=False)
+    vendor = Column(String, nullable=False)
+    released_at = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="ga")
+    pricing = Column(String, nullable=False, default="api")
+    context_window = Column(String, nullable=True)
+    modalities = Column(Text, nullable=True)
+    best_for = Column(Text, nullable=True)
+    simple_take = Column(Text, nullable=True)
+    pro_take = Column(Text, nullable=True)
+    website_url = Column(String, nullable=True)
+    related_categories = Column(Text, nullable=True)
+    published = Column(Boolean, nullable=False, default=True)
+    sort_order = Column(Integer, nullable=False, default=0)
+    created_at_epoch_millis = Column(BigInteger, nullable=False)
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (
+        Index("ix_ai_models_published_sort", "published", "sort_order"),
+        Index("ix_ai_models_vendor", "vendor"),
+    )
+
+
+class GadgetRow(Base):
+    """Phase 2 lite gadget catalog (phones / laptops)."""
+
+    __tablename__ = "gadgets"
+
+    id = Column(String, primary_key=True)
+    slug = Column(String, nullable=False, unique=True)
+    brand = Column(String, nullable=False)
+    name = Column(String, nullable=False)
+    category = Column(String, nullable=False, default="phone")
+    official_url = Column(String, nullable=True)
+    published = Column(Boolean, nullable=False, default=False)
+    created_at_epoch_millis = Column(BigInteger, nullable=False)
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (Index("ix_gadgets_category_published", "category", "published"),)
+
+
+class GadgetSpecRow(Base):
+    """Key spec fields for a gadget. Editorial only — no scraped dumps."""
+
+    __tablename__ = "gadget_specs"
+
+    id = Column(String, primary_key=True)
+    gadget_id = Column(String, nullable=False)
+    display = Column(String, nullable=True)
+    chip = Column(String, nullable=True)
+    ram = Column(String, nullable=True)
+    battery = Column(String, nullable=True)
+    price_inr = Column(String, nullable=True)
+    extra_json = Column(Text, nullable=True)
+    updated_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (Index("ix_gadget_specs_gadget_id", "gadget_id"),)
+
+
+class TechWaitlistRow(Base):
+    """iOS waitlist captured from tech.eyenewz.com/get."""
+
+    __tablename__ = "tech_waitlist"
+
+    id = Column(String, primary_key=True)
+    email = Column(String, nullable=False, unique=True)
+    platform = Column(String, nullable=False, default="ios")
+    user_agent = Column(String, nullable=True)
+    created_at_epoch_millis = Column(BigInteger, nullable=False)
+
+    __table_args__ = (Index("ix_tech_waitlist_created", "created_at_epoch_millis"),)
+
+
 def create_session_factory(database_url: str):
     engine = create_engine(database_url, pool_pre_ping=True)
     Base.metadata.create_all(engine)

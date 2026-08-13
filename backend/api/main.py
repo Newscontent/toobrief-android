@@ -19,6 +19,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from admin_routes import router as admin_router
 from editorial_routes import router as editorial_router
 from staff_routes import router as staff_router
+from tech_routes import router as tech_router
+from tech_admin_routes import router as tech_admin_router
 
 from ingest import OG_USER_AGENT, ingest_all_feeds
 from video_processor import (
@@ -199,6 +201,8 @@ app.add_middleware(
 app.include_router(admin_router)
 app.include_router(staff_router)
 app.include_router(editorial_router)
+app.include_router(tech_router)
+app.include_router(tech_admin_router)
 
 
 class ArticleDto(BaseModel):
@@ -593,6 +597,12 @@ def startup() -> None:
     )
     with SessionLocal() as session:
         sync_sources_from_config(session)
+        try:
+            from tech_service import seed_ai_models
+
+            seed_ai_models(session)
+        except Exception as exc:
+            logger.warning("Tech ModelWatch seed failed: %s", exc)
 
     if USE_CELERY_INGEST:
         logger.info("Ingest delegated to Celery (USE_CELERY_INGEST=true)")

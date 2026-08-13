@@ -54,7 +54,7 @@ services:
       FEED_MAX_AGE_HOURS: ${FEED_MAX_AGE_HOURS:-72}
       FEED_SEEN_DEMOTE_HOURS: ${FEED_SEEN_DEMOTE_HOURS:-24}
       INGEST_INTERVAL_MINUTES: ${INGEST_INTERVAL_MINUTES:-10}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://eyenewz.com,https://admin.eyenewz.com,https://www.eyenewz.com}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://eyenewz.com,https://admin.eyenewz.com,https://www.eyenewz.com,https://tech.eyenewz.com}
       API_KEY: ${API_KEY:-}
       # Prefer true in production .env; default false so empty API_KEY cannot brick boot.
       REQUIRE_API_KEY: ${REQUIRE_API_KEY:-false}

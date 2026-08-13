@@ -97,8 +97,15 @@ In your domain panel for `eyenewz.com`:
 | Type | Name | Value |
 |------|------|-------|
 | A | `api` | `76.13.25.110` |
+| A | `tech` | `76.13.25.110` |
+| CNAME | `technology` | `tech.eyenewz.com` |
+| CNAME | `eyenews` | `eyenewz.com` |
 
 Wait 5–30 minutes for propagation.
+
+Then enable the tech vhost from `backend/nginx-tech.eyenewz.conf.example` and run Certbot for `tech.eyenewz.com`. Add `https://tech.eyenewz.com` to `ALLOWED_ORIGINS` (already in `.env.example`).
+
+The `eyenews` CNAME is a spelling alias (`eyenews.eyenewz.com` → EyeNewz). It does **not** capture visits to `eyenews.com` — that is a separate domain you would have to buy. After DNS, enable `backend/nginx-eyenews.eyenewz.conf.example` and `certbot --nginx -d eyenews.eyenewz.com`.
 
 ### Deploy backend
 ```bash
