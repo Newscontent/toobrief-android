@@ -46,7 +46,50 @@ def test_interval_bucket_half_hour():
 @patch("push_digest_service.get_push_digest_settings")
 @patch("push_digest_service.interval_sent_for_bucket", return_value=False)
 @patch("push_digest_service._persist_last_interval_sent")
-def test_send_interval_digest_bypasses_daily_cap(
+def test_send_interval_digest_respects_quiet_hours_and_daily_cap(
+    _persist,
+    _sent_bucket,
+    mock_get_settings,
+    mock_pick_article,
+    mock_queue,
+    _resolve,
+    mock_prefer,
+):
+    mock_get_settings.return_value = {
+        "enabled": True,
+        "mode": "interval",
+        "intervalMinutes": 30,
+        "intervalHeading": "Mind Fuel",
+        "intervalLane": "rotate",
+        "lastIntervalSentEpochMillis": 0,
+    }
+
+    session = MagicMock()
+    with patch(
+        "push_digest_service.check_send_allowed",
+        return_value=(False, "quiet_hours"),
+    ) as mock_allowed:
+        result = send_interval_digest(session, force=False)
+
+    mock_allowed.assert_called_once_with(
+        session,
+        skip_daily_cap=False,
+        skip_quiet_hours=False,
+    )
+    mock_pick_article.assert_not_called()
+    mock_prefer.assert_not_called()
+    assert result["sent"] is False
+    assert result["reason"] == "quiet_hours"
+
+
+@patch("push_digest_service.send_fcm_prefer_devices", return_value=(False, 3))
+@patch("push_digest_service.resolve_push_image_url", return_value="https://img.test/a.jpg")
+@patch("push_digest_service.queue_notification")
+@patch("push_digest_service.pick_digest_article")
+@patch("push_digest_service.get_push_digest_settings")
+@patch("push_digest_service.interval_sent_for_bucket", return_value=False)
+@patch("push_digest_service._persist_last_interval_sent")
+def test_send_interval_digest_sends_when_allowed(
     _persist,
     _sent_bucket,
     mock_get_settings,
@@ -78,14 +121,14 @@ def test_send_interval_digest_bypasses_daily_cap(
     session = MagicMock()
     with patch(
         "push_digest_service.check_send_allowed",
-        return_value=(False, "quiet_hours"),
+        return_value=(True, ""),
     ) as mock_allowed:
         result = send_interval_digest(session, force=False)
 
     mock_allowed.assert_called_once_with(
         session,
-        skip_daily_cap=True,
-        skip_quiet_hours=True,
+        skip_daily_cap=False,
+        skip_quiet_hours=False,
     )
     mock_pick_article.assert_called_once()
     assert mock_pick_article.call_args.kwargs.get("require_unpushed") is True

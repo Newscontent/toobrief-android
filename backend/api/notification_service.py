@@ -11,7 +11,6 @@ Growth loop extras:
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -31,7 +30,12 @@ FCM_SERVER_KEY = os.getenv("FCM_SERVER_KEY", "").strip()
 FCM_SERVICE_ACCOUNT_FILE = os.getenv("FCM_SERVICE_ACCOUNT_FILE", "").strip()
 FCM_PROJECT_ID = os.getenv("FCM_PROJECT_ID", "").strip()
 
-# Max successful sends per UTC calendar day (dashboard + breaking combined).
+# Shared FCM collapse key so overnight queued digests replace instead of dump.
+DIGEST_COLLAPSE_KEY = os.getenv("DIGEST_COLLAPSE_KEY", "eyenewz-digest").strip() or "eyenewz-digest"
+# Drop undelivered FCM after 1 hour so a sleeping phone does not get a morning pile.
+FCM_TTL_SECONDS = int(os.getenv("FCM_TTL_SECONDS", "3600"))
+
+# Max successful sends per IST calendar day (dashboard + breaking combined).
 NOTIFICATION_MAX_PER_DAY = int(os.getenv("NOTIFICATION_MAX_PER_DAY", "6"))
 # Quiet hours in Asia/Kolkata (22:00–07:00). Set NOTIFICATION_QUIET_HOURS=0 to disable.
 NOTIFICATION_QUIET_HOURS = os.getenv("NOTIFICATION_QUIET_HOURS", "1").strip() not in {
@@ -309,14 +313,9 @@ def _get_access_token(sa: dict[str, Any]) -> str:
 
 
 def _collapse_key_for(payload_data: dict[str, str], title: str) -> str:
-    """Stable Android tray key so accidental double-sends replace instead of stack."""
-    for key in ("notificationId", "articleId"):
-        value = str(payload_data.get(key) or "").strip()
-        if value:
-            # FCM collapse_key max length is 64.
-            return f"eyenewz-{key}-{value}"[:64]
-    digest = hashlib.sha1((title or "eyenewz").encode("utf-8")).hexdigest()[:16]
-    return f"eyenewz-title-{digest}"
+    """One FCM collapse key for all digests so queued overnight messages replace."""
+    del payload_data, title
+    return DIGEST_COLLAPSE_KEY[:64]
 
 
 def _message_envelope(
@@ -330,11 +329,13 @@ def _message_envelope(
     """Build a data-only FCM message so the app always owns BigPicture + actions."""
     payload_data = _build_data_payload(title, body, data)
     collapse_key = _collapse_key_for(payload_data, title)
+    ttl_seconds = max(0, FCM_TTL_SECONDS)
     message: dict[str, Any] = {
         "data": payload_data,
         "android": {
             "priority": "high",
             "collapse_key": collapse_key,
+            "ttl": f"{ttl_seconds}s",
             # Direct boot / data message; client posts the tray notification.
             "direct_boot_ok": True,
         },
@@ -388,6 +389,7 @@ def _send_fcm_legacy(
         "priority": "high",
         "content_available": True,
         "collapse_key": collapse_key,
+        "time_to_live": max(0, FCM_TTL_SECONDS),
         "data": payload_data,
     }
     response = httpx.post(
@@ -441,6 +443,7 @@ def send_fcm_to_token(
             "priority": "high",
             "content_available": True,
             "collapse_key": collapse_key,
+            "time_to_live": max(0, FCM_TTL_SECONDS),
             "data": payload_data,
         }
         response = httpx.post(

@@ -109,9 +109,12 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             return
         }
         ensureChannel()
+        // Collapse by article (then headline) so the same story replaces instead of stacking.
+        // Unique server notificationIds used to create a new tray card on every digest.
         val trayId = when {
-            notificationId.isNotBlank() -> notificationId.hashCode()
             articleId.isNotBlank() -> articleId.hashCode()
+            title.isNotBlank() -> title.hashCode()
+            notificationId.isNotBlank() -> notificationId.hashCode()
             else -> (title + body).hashCode()
         }
         val openPendingIntent = activityPendingIntent(
@@ -154,8 +157,6 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         if (image != null) {
             builder.setLargeIcon(image)
         }
-        // Prefer server notificationId so each push is a distinct tray entry
-        // (articleId alone collapsed repeats of the same story).
         runCatching {
             NotificationManagerCompat.from(this).notify(trayId, builder.build())
         }.onFailure { error ->
@@ -206,8 +207,8 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
 
     private fun trayRequestCode(articleId: String, notificationId: String): Int {
         return when {
-            notificationId.isNotBlank() -> notificationId.hashCode()
             articleId.isNotBlank() -> articleId.hashCode()
+            notificationId.isNotBlank() -> notificationId.hashCode()
             else -> 0
         }
     }

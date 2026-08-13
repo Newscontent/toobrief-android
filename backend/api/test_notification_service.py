@@ -3,6 +3,8 @@
 from unittest.mock import MagicMock, patch
 
 from notification_service import (
+    DIGEST_COLLAPSE_KEY,
+    FCM_TTL_SECONDS,
     _collapse_key_for,
     _message_envelope,
     sanitize_fcm_topic,
@@ -27,12 +29,17 @@ def test_sanitize_fcm_topic_breaking_passthrough():
     assert sanitize_fcm_topic("breaking") == "breaking"
 
 
-def test_collapse_key_prefers_notification_id():
+def test_digest_collapse_constants():
+    assert DIGEST_COLLAPSE_KEY == "eyenewz-digest"
+    assert FCM_TTL_SECONDS == 3600
+
+
+def test_collapse_key_is_shared_digest_key():
     key = _collapse_key_for(
         {"notificationId": "42", "articleId": "abc"},
         "Headline",
     )
-    assert key == "eyenewz-notificationId-42"
+    assert key == "eyenewz-digest"
 
 
 def test_message_envelope_is_data_only_with_collapse_key():
@@ -45,7 +52,8 @@ def test_message_envelope_is_data_only_with_collapse_key():
     message = envelope["message"]
     assert "notification" not in message
     android = message["android"]
-    assert android["collapse_key"] == "eyenewz-notificationId-99"
+    assert android["collapse_key"] == "eyenewz-digest"
+    assert android["ttl"] == "3600s"
     assert android["priority"] == "high"
     assert message["data"]["title"] == "J-K"
     assert message["data"]["body"] == "Flash floods…"
@@ -103,7 +111,8 @@ def test_send_fcm_to_topic_legacy_is_data_only(mock_post, _mock_project, _mock_s
     body = json.loads(payload)
     assert body["to"] == "/topics/breaking"
     assert "notification" not in body
-    assert body["collapse_key"] == "eyenewz-articleId-abc123"
+    assert body["collapse_key"] == "eyenewz-digest"
+    assert body["time_to_live"] == 3600
     assert body["data"]["title"] == "J-K"
     assert body["data"]["body"] == "Flash floods…"
     assert body["data"]["articleId"] == "abc123"
@@ -150,7 +159,8 @@ def test_send_fcm_to_topic_http_v1_is_data_only(
     body = json.loads(payload)
     assert body["message"]["topic"] == "breaking"
     assert "notification" not in body["message"]
-    assert body["message"]["android"]["collapse_key"] == "eyenewz-articleId-abc123"
+    assert body["message"]["android"]["collapse_key"] == "eyenewz-digest"
+    assert body["message"]["android"]["ttl"] == "3600s"
     assert body["message"]["data"]["title"] == "J-K"
     assert body["message"]["data"]["body"] == "Flash floods…"
     assert body["message"]["data"]["articleId"] == "abc123"
