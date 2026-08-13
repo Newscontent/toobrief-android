@@ -42,6 +42,10 @@ NOTIFICATION_QUIET_HOURS = os.getenv("NOTIFICATION_QUIET_HOURS", "1").strip() no
 }
 NOTIFICATION_QUIET_START_HOUR = int(os.getenv("NOTIFICATION_QUIET_START_HOUR", "22"))
 NOTIFICATION_QUIET_END_HOUR = int(os.getenv("NOTIFICATION_QUIET_END_HOUR", "7"))
+# Expire queued FCM so overnight backlog does not dump when the device wakes.
+FCM_TTL_SECONDS = int(os.getenv("FCM_TTL_SECONDS", "3600"))
+DIGEST_COLLAPSE_KEY = "eyenewz-digest"
+_COLLAPSE_KEY_OVERRIDE = "collapseKey"
 _IST = timezone(timedelta(hours=5, minutes=30))
 
 _TOPIC_SAFE_RE = re.compile(r"[^a-zA-Z0-9._~%-]+")
@@ -139,6 +143,20 @@ def check_send_allowed(
         if sent >= NOTIFICATION_MAX_PER_DAY:
             return False, f"daily_limit:{sent}/{NOTIFICATION_MAX_PER_DAY}"
     return True, ""
+
+
+def article_already_notified(session, article_id: str) -> bool:
+    """True if this article already has a successfully sent push."""
+    article_id = (article_id or "").strip()
+    if not article_id:
+        return False
+    found = (
+        session.query(NotificationRow.id)
+        .filter(NotificationRow.article_id == article_id)
+        .filter(NotificationRow.sent.is_(True))
+        .first()
+    )
+    return found is not None
 
 
 def _https_url(url: Optional[str]) -> Optional[str]:
@@ -310,13 +328,23 @@ def _get_access_token(sa: dict[str, Any]) -> str:
 
 def _collapse_key_for(payload_data: dict[str, str], title: str) -> str:
     """Stable Android tray key so accidental double-sends replace instead of stack."""
-    for key in ("notificationId", "articleId"):
-        value = str(payload_data.get(key) or "").strip()
-        if value:
-            # FCM collapse_key max length is 64.
-            return f"eyenewz-{key}-{value}"[:64]
+    override = str(payload_data.get(_COLLAPSE_KEY_OVERRIDE) or "").strip()
+    if override:
+        return override[:64]
+    article_id = str(payload_data.get("articleId") or "").strip()
+    if article_id:
+        return f"eyenewz-articleId-{article_id}"[:64]
     digest = hashlib.sha1((title or "eyenewz").encode("utf-8")).hexdigest()[:16]
     return f"eyenewz-title-{digest}"
+
+
+def _prepare_fcm_data(
+    title: str, body: str, data: dict | None
+) -> tuple[dict[str, str], str]:
+    payload_data = _build_data_payload(title, body, data)
+    collapse_key = _collapse_key_for(payload_data, title)
+    payload_data.pop(_COLLAPSE_KEY_OVERRIDE, None)
+    return payload_data, collapse_key
 
 
 def _message_envelope(
@@ -328,13 +356,13 @@ def _message_envelope(
     token: str | None = None,
 ) -> dict[str, Any]:
     """Build a data-only FCM message so the app always owns BigPicture + actions."""
-    payload_data = _build_data_payload(title, body, data)
-    collapse_key = _collapse_key_for(payload_data, title)
+    payload_data, collapse_key = _prepare_fcm_data(title, body, data)
     message: dict[str, Any] = {
         "data": payload_data,
         "android": {
             "priority": "high",
             "collapse_key": collapse_key,
+            "ttl": f"{max(60, FCM_TTL_SECONDS)}s",
             # Direct boot / data message; client posts the tray notification.
             "direct_boot_ok": True,
         },
@@ -380,14 +408,14 @@ def _send_fcm_legacy(
     if not FCM_SERVER_KEY:
         return False
     safe_topic = sanitize_fcm_topic(topic)
-    payload_data = _build_data_payload(title, body, data)
-    collapse_key = _collapse_key_for(payload_data, title)
+    payload_data, collapse_key = _prepare_fcm_data(title, body, data)
     # Data-only: no top-level notification block (app builds BigPicture + actions).
     payload = {
         "to": f"/topics/{safe_topic}",
         "priority": "high",
         "content_available": True,
         "collapse_key": collapse_key,
+        "time_to_live": max(60, FCM_TTL_SECONDS),
         "data": payload_data,
     }
     response = httpx.post(
@@ -434,13 +462,13 @@ def send_fcm_to_token(
         # Legacy fallback: direct device token (data-only).
         if not FCM_SERVER_KEY:
             return False
-        payload_data = _build_data_payload(title, body, data)
-        collapse_key = _collapse_key_for(payload_data, title)
+        payload_data, collapse_key = _prepare_fcm_data(title, body, data)
         payload = {
             "to": token,
             "priority": "high",
             "content_available": True,
             "collapse_key": collapse_key,
+            "time_to_live": max(60, FCM_TTL_SECONDS),
             "data": payload_data,
         }
         response = httpx.post(

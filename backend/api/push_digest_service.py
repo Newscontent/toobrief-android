@@ -13,11 +13,11 @@ from sqlalchemy.orm import Session
 
 from models import AppSettingRow, ArticleRow, NotificationRow, now_ms
 from notification_service import (
+    DIGEST_COLLAPSE_KEY,
     check_send_allowed,
     queue_notification,
     resolve_push_image_url,
     send_fcm_prefer_devices,
-    send_fcm_to_topic,
 )
 from notification_templates import LANE_DEFINITIONS, format_toi_push_copy
 
@@ -263,11 +263,15 @@ def interval_sent_for_bucket(
     day: str,
     bucket: int,
 ) -> bool:
+    """True if this interval bucket is already claimed (queued or sent).
+
+    Any row with the variant counts — not only sent=True — so two Celery
+    workers cannot both pass the check while the first is still sending.
+    """
     variant = _interval_variant(day, bucket)
     found = (
         session.query(NotificationRow.id)
         .filter(NotificationRow.variant == variant)
-        .filter(NotificationRow.sent.is_(True))
         .first()
     )
     return found is not None
@@ -452,11 +456,29 @@ def _send_digest(
         lane=lane,
         variant=variant,
     )
+    if variant:
+        first = (
+            session.query(NotificationRow.id)
+            .filter(NotificationRow.variant == variant)
+            .order_by(NotificationRow.id.asc())
+            .first()
+        )
+        claimed_id = first[0] if first else row.id
+        if claimed_id != row.id:
+            logger.info("Digest variant already claimed variant=%s", variant)
+            return {
+                "sent": False,
+                "reason": "already_sent",
+                "slotId": slot_id,
+                "notificationId": row.id,
+                "articleId": article.id,
+            }
     fcm_data: dict[str, str] = {
         "notificationId": str(row.id),
         "articleId": article.id,
         "lane": lane,
         "variant": variant,
+        "collapseKey": DIGEST_COLLAPSE_KEY,
     }
     if image_url:
         fcm_data["imageUrl"] = image_url
@@ -561,8 +583,8 @@ def send_interval_digest(
         lane=lane,
         variant=variant,
         min_reuse_minutes=max(15, interval_minutes - 5),
-        skip_daily_cap=True,
-        skip_quiet_hours=True,
+        skip_daily_cap=False,
+        skip_quiet_hours=False,
         force=force,
         slot_id=None,
         require_unpushed=True,

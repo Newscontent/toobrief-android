@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 
 from models import ArticleClusterRow, ArticleRow, now_ms
 from notification_service import (
+    article_already_notified,
     check_send_allowed,
     queue_notification,
     resolve_push_image_url,
-    send_fcm_to_topic,
+    send_fcm_prefer_devices,
 )
 from notification_templates import render_lane_push
 
@@ -33,6 +34,10 @@ def maybe_notify_breaking_story(session: Session, article: ArticleRow) -> None:
     if cluster is None or (cluster.source_count or 0) < BREAKING_CLUSTER_SOURCES:
         return
     if (cluster.trending_score or 0.0) < 2.0:
+        return
+
+    if article_already_notified(session, article.id):
+        logger.info("Skipping breaking push for %s (already_notified)", article.id)
         return
 
     allowed, reason = check_send_allowed(session)
@@ -72,12 +77,18 @@ def maybe_notify_breaking_story(session: Session, article: ArticleRow) -> None:
     }
     if image_url:
         fcm_data["imageUrl"] = image_url
-    sent = send_fcm_to_topic(
+    topic_sent, device_sent = send_fcm_prefer_devices(
+        session,
         rendered["topic"],
         title,
         body,
         fcm_data,
     )
-    if sent:
+    if topic_sent or device_sent > 0:
         row.sent = True
-        logger.info("Breaking notification sent for article %s", article.id)
+        logger.info(
+            "Breaking notification sent for article %s devices=%s topic=%s",
+            article.id,
+            device_sent,
+            topic_sent,
+        )

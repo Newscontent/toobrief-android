@@ -27,12 +27,20 @@ def test_sanitize_fcm_topic_breaking_passthrough():
     assert sanitize_fcm_topic("breaking") == "breaking"
 
 
-def test_collapse_key_prefers_notification_id():
+def test_collapse_key_prefers_article_id():
     key = _collapse_key_for(
         {"notificationId": "42", "articleId": "abc"},
         "Headline",
     )
-    assert key == "eyenewz-notificationId-42"
+    assert key == "eyenewz-articleId-abc"
+
+
+def test_collapse_key_honors_digest_override():
+    key = _collapse_key_for(
+        {"collapseKey": "eyenewz-digest", "articleId": "abc"},
+        "Headline",
+    )
+    assert key == "eyenewz-digest"
 
 
 def test_message_envelope_is_data_only_with_collapse_key():
@@ -45,11 +53,29 @@ def test_message_envelope_is_data_only_with_collapse_key():
     message = envelope["message"]
     assert "notification" not in message
     android = message["android"]
-    assert android["collapse_key"] == "eyenewz-notificationId-99"
+    assert android["collapse_key"] == "eyenewz-articleId-abc123"
+    assert android["ttl"] == "3600s"
     assert android["priority"] == "high"
     assert message["data"]["title"] == "J-K"
     assert message["data"]["body"] == "Flash floods…"
     assert message["data"]["notificationId"] == "99"
+    assert "collapseKey" not in message["data"]
+
+
+def test_message_envelope_uses_digest_collapse_override():
+    envelope = _message_envelope(
+        title="Brief",
+        body="Hook",
+        data={
+            "notificationId": "99",
+            "articleId": "abc123",
+            "collapseKey": "eyenewz-digest",
+        },
+        topic="breaking",
+    )
+    message = envelope["message"]
+    assert message["android"]["collapse_key"] == "eyenewz-digest"
+    assert "collapseKey" not in message["data"]
 
 
 @patch("notification_service.send_fcm_to_topic", return_value=True)
@@ -104,6 +130,7 @@ def test_send_fcm_to_topic_legacy_is_data_only(mock_post, _mock_project, _mock_s
     assert body["to"] == "/topics/breaking"
     assert "notification" not in body
     assert body["collapse_key"] == "eyenewz-articleId-abc123"
+    assert body["time_to_live"] == 3600
     assert body["data"]["title"] == "J-K"
     assert body["data"]["body"] == "Flash floods…"
     assert body["data"]["articleId"] == "abc123"
@@ -151,6 +178,7 @@ def test_send_fcm_to_topic_http_v1_is_data_only(
     assert body["message"]["topic"] == "breaking"
     assert "notification" not in body["message"]
     assert body["message"]["android"]["collapse_key"] == "eyenewz-articleId-abc123"
+    assert body["message"]["android"]["ttl"] == "3600s"
     assert body["message"]["data"]["title"] == "J-K"
     assert body["message"]["data"]["body"] == "Flash floods…"
     assert body["message"]["data"]["articleId"] == "abc123"
@@ -192,3 +220,22 @@ def test_resolve_push_image_url_prefers_explicit_https():
         resolve_push_image_url(explicit_url="http://cdn.example/up.jpg")
         == "https://cdn.example/up.jpg"
     )
+
+
+def test_article_already_notified_true():
+    from notification_service import article_already_notified
+
+    session = MagicMock()
+    query = MagicMock()
+    query.filter.return_value = query
+    query.first.return_value = (1,)
+    session.query.return_value = query
+    assert article_already_notified(session, "abc") is True
+
+
+def test_article_already_notified_blank_skips_query():
+    from notification_service import article_already_notified
+
+    session = MagicMock()
+    assert article_already_notified(session, "  ") is False
+    session.query.assert_not_called()

@@ -81,9 +81,14 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             }.onFailure { error ->
                 Log.w(TAG, "Failed to persist inbox notification", error)
             }
+            val displayTitle = title.ifBlank { getString(R.string.app_name) }
+            if (wasRecentlyPosted(articleId, displayTitle, body)) {
+                Log.d(TAG, "Skipping duplicate tray notification articleId=$articleId")
+                return@launch
+            }
             val bitmap = if (imageUrl.isNotBlank()) downloadBitmap(imageUrl) else null
             showBigPictureNotification(
-                title = title.ifBlank { getString(R.string.app_name) },
+                title = displayTitle,
                 body = body,
                 articleId = articleId,
                 notificationId = notificationId,
@@ -109,20 +114,17 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             return
         }
         ensureChannel()
-        val trayId = when {
-            notificationId.isNotBlank() -> notificationId.hashCode()
-            articleId.isNotBlank() -> articleId.hashCode()
-            else -> (title + body).hashCode()
-        }
+        val trayId = trayIdFor(articleId, title, body)
+        val requestCode = trayId
         val openPendingIntent = activityPendingIntent(
             articleId = articleId,
             notificationId = notificationId,
-            requestCode = trayRequestCode(articleId, notificationId),
+            requestCode = requestCode,
         )
         val bookmarkPendingIntent = bookmarkPendingIntent(
             articleId = articleId,
             trayId = trayId,
-            requestCode = trayRequestCode(articleId, notificationId) + 1,
+            requestCode = requestCode + 1,
         )
         val style =
             if (image != null) {
@@ -140,6 +142,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             .setStyle(style)
             .setContentIntent(openPendingIntent)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .addAction(
                 0,
@@ -154,8 +157,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         if (image != null) {
             builder.setLargeIcon(image)
         }
-        // Prefer server notificationId so each push is a distinct tray entry
-        // (articleId alone collapsed repeats of the same story).
+        // Collapse by article (or title+body) so the same story replaces, not stacks.
         runCatching {
             NotificationManagerCompat.from(this).notify(trayId, builder.build())
         }.onFailure { error ->
@@ -204,11 +206,10 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         )
     }
 
-    private fun trayRequestCode(articleId: String, notificationId: String): Int {
+    private fun trayIdFor(articleId: String, title: String, body: String): Int {
         return when {
-            notificationId.isNotBlank() -> notificationId.hashCode()
             articleId.isNotBlank() -> articleId.hashCode()
-            else -> 0
+            else -> (title + body).hashCode()
         }
     }
 
@@ -260,5 +261,19 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
 
     private companion object {
         const val TAG = "ContentNewsFCM"
+        const val DEDUP_WINDOW_MS = 5 * 60 * 1000L
+        private val recentlyPosted = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        private fun wasRecentlyPosted(articleId: String, title: String, body: String): Boolean {
+            val key = articleId.ifBlank { "$title\n$body" }.ifBlank { return false }
+            val now = System.currentTimeMillis()
+            val previous = recentlyPosted[key]
+            if (previous != null && now - previous < DEDUP_WINDOW_MS) {
+                return true
+            }
+            recentlyPosted[key] = now
+            recentlyPosted.entries.removeIf { now - it.value >= DEDUP_WINDOW_MS }
+            return false
+        }
     }
 }
