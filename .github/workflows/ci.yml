@@ -1,5 +1,4 @@
-# Single CI entry point. Path filters decide whether Backend and/or Android
-# reusable workflows run — avoids duplicate billing from overlapping jobs.
+# Single CI entry point for the Android app.
 name: CI
 
 on:
@@ -14,55 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Detect paths
-    runs-on: ubuntu-latest
-    outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      android: ${{ steps.filter.outputs.android }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            backend:
-              - 'backend/**'
-              - '.github/workflows/backend-ci.yml'
-              - '.github/workflows/ci.yml'
-              - '.github/workflows/deploy-backend.yml'
-            android:
-              - 'androidApp/**'
-              - 'shared/**'
-              - 'build.gradle.kts'
-              - 'settings.gradle.kts'
-              - 'gradle/**'
-              - 'gradlew'
-              - 'gradlew.bat'
-              - '.github/workflows/android-ci.yml'
-              - '.github/workflows/ci.yml'
-
-  backend:
-    name: Backend
-    needs: changes
-    if: needs.changes.outputs.backend == 'true'
-    uses: ./.github/workflows/backend-ci.yml
-    secrets: inherit
-
   android:
     name: Android
-    needs: changes
-    if: needs.changes.outputs.android == 'true' || startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/android-ci.yml
     secrets: inherit
-
-  noop:
-    name: No app changes
-    needs: changes
-    if: >
-      needs.changes.outputs.backend != 'true' &&
-      needs.changes.outputs.android != 'true' &&
-      !startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "No backend/Android paths changed; specialized CI skipped."

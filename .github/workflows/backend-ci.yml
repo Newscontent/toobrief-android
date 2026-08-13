@@ -1,66 +1,11 @@
-name: Backend CI
+# Backend CI moved to Newscontent/eyenewz-backend.
+name: Backend CI (moved)
 
 on:
-  workflow_call:
-
-concurrency:
-  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_dispatch:
 
 jobs:
-  lint-and-check:
+  moved:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: news
-          POSTGRES_PASSWORD: news
-          POSTGRES_DB: trusted_news
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          cd backend/api
-          pip install -r requirements.txt pytest ruff
-
-      - name: Ruff lint (fast Python linter)
-        run: ruff check backend/
-
-      - name: Ruff format check (code style)
-        run: ruff format --check backend/
-
-      - name: Schema import check
-        run: |
-          cd backend
-          python -c "
-          import sys
-          sys.path.insert(0, 'api')
-          from models import Base, ArticleRow
-          print(f'Models OK — tables: {len(Base.metadata.tables)}')
-          "
-
-      - name: Run backend tests
-        env:
-          DATABASE_URL: postgresql://news:news@localhost:5432/trusted_news
-          PYTHONPATH: api
-        run: |
-          cd backend
-          python -m pytest api/ -v --tb=short -p no:warnings
+      - run: echo "Backend tests live in Newscontent/eyenewz-backend."

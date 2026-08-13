@@ -20,12 +20,11 @@ node_modules/
 keystore.properties
 release.keystore
 androidApp/google-services.json
-backend/.env
-backend/**/__pycache__/
 *.pyc
 androidApp/release/
 NEWS_API_KEY.handoff
 ADMIN_PASSWORD.handoff
-backend/admin-secrets.env
-backend/secrets/
 admin-ui-dist/
+# Leftover VPS checkout of the old mixed repo — do not re-add
+/backend/
+/iosApp/

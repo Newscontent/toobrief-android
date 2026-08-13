@@ -1,6 +1,13 @@
-# EyeNewz
+# EyeNewz Android (`eyenewz-android`)
 
-Kotlin Multiplatform tech news reader with offline-first Android app and self-hosted RSS API.
+Play Store app + Kotlin Multiplatform `shared/` UI. This repo is **not** the news API.
+
+**Who clones this:** Android developers  
+**Live:** Play Store package `com.prod.contentnews`  
+**API:** https://api.eyenewz.com  
+**Start here for the whole product:** [eyenewz-docs](https://github.com/Newscontent/eyenewz-docs)
+
+The FastAPI backend lives in **[eyenewz-backend](https://github.com/Newscontent/eyenewz-backend)**. iOS lives in **[eyenewz-ios](https://github.com/Newscontent/eyenewz-ios)** — clone this repo as a sibling named `eyenewz-android` so Xcode can build `shared/`.
 
 ## Modules
 
@@ -8,47 +15,34 @@ Kotlin Multiplatform tech news reader with offline-first Android app and self-ho
 |--------|---------|
 | `androidApp` | Android shell, WorkManager sync, release config |
 | `shared` | Compose UI, domain, Room, DataStore, Ktor client |
-| `backend` | FastAPI + PostgreSQL + RSS ingestion (Docker) |
 
-## Quick start
+## Day-1 setup
 
-### Android
 ```bash
+git clone git@github.com:Newscontent/eyenewz-android.git
+cd eyenewz-android
 ./gradlew :androidApp:assembleDebug
 ./gradlew :shared:testAndroidHostTest
 ```
 
-API base URL: `https://api.eyenewz.com` (see `androidApp/build.gradle.kts`).
+Open the repo root in Android Studio. API base URL: `https://api.eyenewz.com` (see `androidApp/build.gradle.kts`).
 
-### Backend (VPS)
-```bash
-cd backend
-cp .env.example .env
-./deploy.sh
-```
-
-## Full setup guide
-
-See **[docs/SETUP.md](docs/SETUP.md)** for:
-- GitHub organization + repository
-- GitHub Actions CI/CD secrets
-- VPS + DNS + Docker deployment
-- Play Store release checklist
-
-## Team onboarding (4-person team)
-
-**Start here:** **[docs/team/README.md](docs/team/README.md)**
-
-Complete guides for architecture, development, testing, deployment, compliance, and adding features.
+Optional Firebase: `androidApp/google-services.json` (never commit). Optional signing: `keystore.properties.example`.
 
 ## Architecture
 
 ```
-RSS feeds → backend ingest → PostgreSQL → /v1/feed API
-                                              ↓
-                         Ktor client → Room cache → Compose UI
+RSS feeds → eyenewz-backend ingest → PostgreSQL → /v1/feed API
+                                                      ↓
+                             Ktor client → Room cache → Compose UI
 ```
+
+## Team onboarding
+
+**[eyenewz-docs](https://github.com/Newscontent/eyenewz-docs)**
 
 ## License
 
 Proprietary — EyeNewz.
+
+Old GitHub name: `trusted-news` (backend and iOS were split out).
