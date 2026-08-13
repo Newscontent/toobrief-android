@@ -62,4 +62,8 @@ interface UserPreferencesRepository {
     suspend fun clearRecentSearches()
     suspend fun markArticleLearned(articleId: String): Boolean
     suspend fun completeRitualOnboarding(goalReason: String)
+    suspend fun setPendingReferrerUserId(referrerUserId: String?)
+    suspend fun setMindFuelForTwoBadge(unlocked: Boolean)
+    suspend fun setPromptShareAfterLearn(enabled: Boolean)
+    suspend fun setLastWrappedWeekKey(weekKey: String?)
 }

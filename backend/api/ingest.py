@@ -827,6 +827,24 @@ FEED_SOURCES: list[FeedSource] = [
     ),
 ]
 
+# Hindi Exam / CA feeds — only ingested when HINDI_EXAM_INGEST=1 (see docs/team/13-hindi-exam-lane.md).
+HINDI_EXAM_FEED_SOURCES: list[FeedSource] = [
+    FeedSource(
+        url="https://pib.gov.in/RssMain.aspx?ModId=6&Lang=2&Regid=3",
+        publisher_id="pib-india-hi",
+        publisher_name="प्रेस इन्फॉर्मेशन ब्यूरो",
+        publisher_home_url="https://pib.gov.in/",
+        category="GovernmentPolicies",
+        language="hi",
+        region="in",
+    ),
+]
+
+
+def active_feed_sources() -> list[FeedSource]:
+    # English-only product: Hindi Exam ingest stays unused even if env is set.
+    return FEED_SOURCES
+
 
 def _enabled_providers() -> set[str]:
     raw = os.getenv("ENABLED_NEWS_PROVIDERS", "rss")

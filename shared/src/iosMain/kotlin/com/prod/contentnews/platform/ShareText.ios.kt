@@ -10,6 +10,10 @@ actual fun shareImageWithText(title: String, text: String, imagePath: String) {
     // iOS image share can be wired later; no-op for now.
 }
 
-actual suspend fun shareArticleToWhatsApp(article: Article, apiBaseUrl: String) {
+actual suspend fun shareArticleToWhatsApp(
+    article: Article,
+    apiBaseUrl: String,
+    referrerUserId: String?,
+) {
     // iOS image share can be wired later; no-op for now.
 }

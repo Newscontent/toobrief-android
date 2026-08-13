@@ -97,6 +97,7 @@ import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.stableKey
 import com.prod.contentnews.feature.ritual.RitualDashboardScreen
+import com.prod.contentnews.feature.ritual.buildMindFuelWrapped
 import com.prod.contentnews.feature.ritual.RitualGateScreen
 import com.prod.contentnews.feature.ritual.RitualOnboardingScreen
 import com.prod.contentnews.feature.ritual.ritualLast7DaySnapshot
@@ -129,6 +130,8 @@ fun FeedRoute(
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
     deferColdStartRefresh: Boolean = false,
+    openMindFuel: Boolean = false,
+    onOpenMindFuelConsumed: () -> Unit = {},
 ) {
     val shareScope = rememberCoroutineScope()
     val viewModel: FeedViewModel = viewModel {
@@ -158,11 +161,41 @@ fun FeedRoute(
     val ritualReadingActive by viewModel.ritualReadingActive.collectAsState()
     val authUser by viewModel.authUser.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
+    val sharePromptArticleId by viewModel.sharePromptArticleId.collectAsState()
     val appStrings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     val videoAutoplayEnabled = rememberVideoAutoplayEnabled(preferences.videoWifiOnly)
     var showAllFeedTopics by remember { mutableStateOf(false) }
     var showRegionSheet by remember { mutableStateOf(false) }
     val regionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    LaunchedEffect(openMindFuel) {
+        if (openMindFuel) {
+            viewModel.selectTopic(FeedHub.DailyRitual.displayName)
+            onOpenMindFuelConsumed()
+        }
+    }
+
+    LaunchedEffect(authUser?.uid) {
+        val uid = authUser?.uid?.trim().orEmpty()
+        if (uid.isEmpty()) return@LaunchedEffect
+        val unlocked = dependencies.newsAnalytics.referralBadgeUnlocked(uid)
+        if (unlocked) {
+            dependencies.preferencesRepository.setMindFuelForTwoBadge(true)
+        }
+    }
+
+    LaunchedEffect(sharePromptArticleId, articles) {
+        val id = sharePromptArticleId ?: return@LaunchedEffect
+        val article = articles.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        viewModel.consumeSharePrompt()
+        shareScope.launch {
+            com.prod.contentnews.platform.shareArticleToWhatsApp(
+                article = article,
+                apiBaseUrl = dependencies.apiBaseUrl,
+                referrerUserId = authUser?.uid,
+            )
+        }
+    }
     val feedAccent = feedAccentColor()
     val feedTopics = remember(preferences.favoriteTopics, showAllFeedTopics) {
         buildFeedTopicLabels(preferences.favoriteTopics, showAllFeedTopics)
@@ -292,6 +325,29 @@ fun FeedRoute(
                             onStartReading = viewModel::startRitualReading,
                             todayIso = ritualTodayIso(),
                             last7DayIsos = ritualLast7DaySnapshot(),
+                            onShareWrapped = {
+                                val wrapped = buildMindFuelWrapped(preferences)
+                                shareScope.launch {
+                                    dependencies.preferencesRepository.setLastWrappedWeekKey(wrapped.weekKey)
+                                    com.prod.contentnews.platform.shareText(
+                                        title = "Mind Fuel Wrapped",
+                                        text = wrapped.shareCaption,
+                                    )
+                                }
+                            },
+                            onInviteFriends = {
+                                val invite = buildString {
+                                    append("Join me on EyeNewz Mind Fuel ⚡ — 10 crisp briefs a day.\n")
+                                    append("Finish Day 1 with me and we both level up.\n")
+                                    val ref = authUser?.uid?.trim().orEmpty()
+                                    append("https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=share&utm_campaign=invite")
+                                    if (ref.isNotEmpty()) append("&ref=$ref")
+                                }
+                                com.prod.contentnews.platform.shareText(
+                                    title = "Invite to EyeNewz",
+                                    text = invite,
+                                )
+                            },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -536,6 +592,7 @@ fun FeedRoute(
                                                                 com.prod.contentnews.platform.shareArticleToWhatsApp(
                                                                     article = article,
                                                                     apiBaseUrl = dependencies.apiBaseUrl,
+                                                                    referrerUserId = authUser?.uid,
                                                                 )
                                                             }
                                                         },

@@ -136,6 +136,7 @@ fun ArticleRoute(
                                 com.prod.contentnews.platform.shareArticleToWhatsApp(
                                     article = current,
                                     apiBaseUrl = dependencies.apiBaseUrl,
+                                    referrerUserId = null,
                                 )
                             }
                         },

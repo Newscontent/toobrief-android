@@ -22,11 +22,21 @@ class FormattingTest {
             category = NewsCategory.Technology,
             readingTimeMinutes = 1,
         )
-        val caption = buildWhatsAppShareText(article)
+        val caption = buildWhatsAppShareText(article, referrerUserId = "user-42")
         assertTrue(caption.contains("EyeNewz"))
-        assertTrue(caption.contains("https://example.com/story-1"))
+        assertTrue(caption.contains("https://eyenewz.com/a/story-1"))
+        assertTrue(caption.contains("ref=user-42"))
         assertFalse(caption.contains(article.summary))
         assertFalse(caption.contains(article.headline))
+        assertFalse(caption.contains(article.originalUrl))
+    }
+
+    @Test
+    fun articleShareUrlIncludesUtmWithoutReferrer() {
+        val url = buildArticleShareUrl("abc")
+        assertTrue(url.startsWith("https://eyenewz.com/a/abc?"))
+        assertTrue(url.contains("utm_campaign=story"))
+        assertFalse(url.contains("ref="))
     }
 
     @Test

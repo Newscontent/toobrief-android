@@ -26,7 +26,41 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Custom scheme: eyenewz://a/{articleId}?ref= -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eyenewz" android:host="a" />
+                <data android:scheme="eyenewz" android:host="article" />
+            </intent-filter>
+            <!-- App Links: https://eyenewz.com/a/{articleId}?ref= (verify later via Digital Asset Links) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="eyenewz.com"
+                    android:pathPrefix="/a/" />
+                <data
+                    android:scheme="https"
+                    android:host="www.eyenewz.com"
+                    android:pathPrefix="/a/" />
+            </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".widget.DailySparkWidgetProvider"
+            android:exported="true"
+            android:label="@string/daily_spark_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/daily_spark_widget_info" />
+        </receiver>
 
         <service
             android:name=".push.ContentNewsMessagingService"

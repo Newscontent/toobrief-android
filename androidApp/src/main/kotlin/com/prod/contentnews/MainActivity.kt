@@ -35,7 +35,10 @@ import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.push.PushIntents
 import com.prod.contentnews.push.PushTokenRegistrar
+import com.prod.contentnews.referral.parseShareDeepLink
 import com.prod.contentnews.update.FlexibleInAppUpdate
+import com.prod.contentnews.widget.DailySparkWidgetProvider
+import com.prod.contentnews.widget.DailySparkWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +46,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var deepLinkArticleId by mutableStateOf<String?>(null)
+    private var openMindFuel by mutableStateOf(false)
     private var updateDownloaded by mutableStateOf(false)
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -71,8 +75,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        deepLinkArticleId = intent.articleIdExtra()
-        recordPushOpenIfPresent(intent)
+        handleIncomingIntent(intent)
 
         flexibleUpdate = FlexibleInAppUpdate(
             activity = this,
@@ -104,6 +107,17 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            LaunchedEffect(
+                preferences.learnedCountToday,
+                preferences.learnedStreakDays,
+            ) {
+                DailySparkWidgetUpdater.publish(
+                    context = this@MainActivity,
+                    learnedToday = preferences.learnedCountToday,
+                    streakDays = preferences.learnedStreakDays,
+                )
+            }
+
             val snackbarHostState = remember { SnackbarHostState() }
             LaunchedEffect(updateDownloaded) {
                 if (!updateDownloaded) return@LaunchedEffect
@@ -122,6 +136,8 @@ class MainActivity : ComponentActivity() {
                     dependencies = dependencies,
                     deepLinkArticleId = deepLinkArticleId,
                     onDeepLinkConsumed = { deepLinkArticleId = null },
+                    openMindFuel = openMindFuel,
+                    onOpenMindFuelConsumed = { openMindFuel = false },
                 )
                 SnackbarHost(
                     hostState = snackbarHostState,
@@ -150,7 +166,45 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(DailySparkWidgetProvider.EXTRA_OPEN_MIND_FUEL, false)) {
+            openMindFuel = true
+        }
         deepLinkArticleId = intent.articleIdExtra()
+            ?: parseShareDeepLink(intent.dataString)?.articleId
+            ?: deepLinkArticleId
+
+        val referrer = parseShareDeepLink(intent.dataString)?.referrerUserId
+            ?: intent.getStringExtra(EXTRA_REFERRER_UID)?.trim()?.takeIf { it.isNotEmpty() }
+        if (!referrer.isNullOrBlank()) {
+            activityScope.launch {
+                val deps = ContentNewsApplication.from(this@MainActivity).appContainer.dependencies
+                runCatching {
+                    deps.preferencesRepository.setPendingReferrerUserId(referrer)
+                    deps.newsAnalytics.attributeReferral(
+                        referrerUserId = referrer,
+                        articleId = deepLinkArticleId.orEmpty(),
+                    )
+                }
+            }
+        }
+
+        // Push opens: mark so the next learned card can prompt a WhatsApp share.
+        val fromPush = !intent.getStringExtra(PushIntents.EXTRA_ARTICLE_ID).isNullOrBlank() ||
+            !intent.getStringExtra(PushIntents.EXTRA_NOTIFICATION_ID).isNullOrBlank()
+        if (fromPush) {
+            activityScope.launch {
+                runCatching {
+                    ContentNewsApplication.from(this@MainActivity)
+                        .appContainer.dependencies.preferencesRepository
+                        .setPromptShareAfterLearn(true)
+                }
+            }
+        }
         recordPushOpenIfPresent(intent)
     }
 
@@ -184,4 +238,8 @@ class MainActivity : ComponentActivity() {
 
     private fun Intent.articleIdExtra(): String? =
         getStringExtra(PushIntents.EXTRA_ARTICLE_ID)?.trim()?.takeIf { it.isNotEmpty() }
+
+    companion object {
+        const val EXTRA_REFERRER_UID = "com.prod.contentnews.REFERRER_UID"
+    }
 }

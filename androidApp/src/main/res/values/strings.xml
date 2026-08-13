@@ -2,4 +2,8 @@
     <string name="app_name">EyeNewz</string>
     <string name="notification_action_bookmark">Bookmark</string>
     <string name="notification_action_open">Open</string>
+    <string name="daily_spark_widget_label">EyeNewz Daily Spark</string>
+    <string name="daily_spark_widget_title">Mind Fuel</string>
+    <string name="daily_spark_widget_progress">Open EyeNewz to learn</string>
+    <string name="daily_spark_widget_cta">Tap to continue</string>
 </resources>

@@ -71,6 +71,13 @@ class FeedViewModel(
     private val _ritualReadingActive = MutableStateFlow(false)
     val ritualReadingActive = _ritualReadingActive.asStateFlow()
 
+    private val _sharePromptArticleId = MutableStateFlow<String?>(null)
+    val sharePromptArticleId = _sharePromptArticleId.asStateFlow()
+
+    fun consumeSharePrompt() {
+        _sharePromptArticleId.value = null
+    }
+
     private val _activeVideoArticleId = MutableStateFlow<String?>(null)
     val activeVideoArticleId = _activeVideoArticleId.asStateFlow()
 
@@ -352,6 +359,7 @@ class FeedViewModel(
                     dwellMs = VIEW_DWELL_MS,
                 )
                 val ritualDone = preferencesRepository.markArticleLearned(trackedId)
+                maybeCompleteReferralAndPromptShare(trackedId)
                 if (ritualDone) {
                     val prefs = preferencesRepository.preferences.first()
                     newsAnalytics.recordRitualComplete(
@@ -420,6 +428,7 @@ class FeedViewModel(
         viewModelScope.launch {
             newsAnalytics.recordLearned(articleId)
             val ritualDone = preferencesRepository.markArticleLearned(articleId)
+            maybeCompleteReferralAndPromptShare(articleId)
             if (ritualDone) {
                 val prefs = preferencesRepository.preferences.first()
                 newsAnalytics.recordRitualComplete(
@@ -429,6 +438,21 @@ class FeedViewModel(
                         "source" to "explicit",
                     ),
                 )
+            }
+        }
+    }
+
+    private suspend fun maybeCompleteReferralAndPromptShare(articleId: String) {
+        val prefs = preferencesRepository.preferences.first()
+        if (prefs.promptShareAfterLearn) {
+            preferencesRepository.setPromptShareAfterLearn(false)
+            _sharePromptArticleId.value = articleId
+        }
+        val referrer = prefs.pendingReferrerUserId?.trim().orEmpty()
+        if (referrer.isNotEmpty()) {
+            val result = newsAnalytics.completeReferral(articleId = articleId)
+            if (result) {
+                preferencesRepository.setPendingReferrerUserId(null)
             }
         }
     }

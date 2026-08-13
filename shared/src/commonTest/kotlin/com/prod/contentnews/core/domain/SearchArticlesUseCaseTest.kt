@@ -96,6 +96,10 @@ private class FakePreferencesRepository(
     override suspend fun clearRecentSearches() = Unit
     override suspend fun markArticleLearned(articleId: String): Boolean = false
     override suspend fun completeRitualOnboarding(goalReason: String) = Unit
+    override suspend fun setPendingReferrerUserId(referrerUserId: String?) = Unit
+    override suspend fun setMindFuelForTwoBadge(unlocked: Boolean) = Unit
+    override suspend fun setPromptShareAfterLearn(enabled: Boolean) = Unit
+    override suspend fun setLastWrappedWeekKey(weekKey: String?) = Unit
 }
 
 private fun article(

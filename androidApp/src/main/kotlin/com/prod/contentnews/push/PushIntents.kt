@@ -9,9 +9,9 @@ object PushIntents {
     const val CHANNEL_ID = "breaking_news"
     const val CHANNEL_NAME = "Breaking news"
 
-    /** Match backend TOI_TITLE_LIMIT — short punchy title. */
-    const val DISPLAY_TITLE_LIMIT = 42
+    /** Match backend TOI_TITLE_LIMIT — full headline soft max. */
+    const val DISPLAY_TITLE_LIMIT = 100
 
-    /** Match backend TOI_BODY_LIMIT — one readable subtitle line. */
-    const val DISPLAY_BODY_LIMIT = 110
+    /** Match backend TOI_BODY_LIMIT — short CTA / why line. */
+    const val DISPLAY_BODY_LIMIT = 55
 }

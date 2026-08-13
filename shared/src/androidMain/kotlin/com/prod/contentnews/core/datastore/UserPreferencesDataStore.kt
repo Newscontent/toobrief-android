@@ -54,7 +54,7 @@ class DataStoreUserPreferencesRepository(
                     blockedPublisherIds = preferences[PreferenceKeys.blockedPublisherIds].orEmpty(),
                     blockedKeywords = preferences[PreferenceKeys.blockedKeywords].orEmpty(),
                     favoriteTopics = preferences[PreferenceKeys.favoriteTopics].orEmpty(),
-                    language = preferences[PreferenceKeys.language].toEnumOrDefault(AppLanguage.English),
+                    language = AppLanguage.English,
                     themeMode = preferences[PreferenceKeys.themeMode].toEnumOrDefault(AppThemeMode.System),
                     textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
                     videoWifiOnly = preferences[PreferenceKeys.videoWifiOnly] ?: false,
@@ -83,6 +83,16 @@ class DataStoreUserPreferencesRepository(
                         preferences[PreferenceKeys.hasCompletedRitualOnboarding] ?: false,
                     ritualGoalReason = preferences[PreferenceKeys.ritualGoalReason],
                     ritualCompletedDays = preferences[PreferenceKeys.ritualCompletedDays].orEmpty(),
+                    pendingReferrerUserId = preferences[PreferenceKeys.pendingReferrerUserId]
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() },
+                    hasMindFuelForTwoBadge =
+                        preferences[PreferenceKeys.hasMindFuelForTwoBadge] ?: false,
+                    promptShareAfterLearn =
+                        preferences[PreferenceKeys.promptShareAfterLearn] ?: false,
+                    lastWrappedWeekKey = preferences[PreferenceKeys.lastWrappedWeekKey]
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() },
                 )
             }
 
@@ -118,8 +128,9 @@ class DataStoreUserPreferencesRepository(
     }
 
     override suspend fun setLanguage(language: AppLanguage) {
+        // Product is English-only; ignore other selections.
         dataStore.edit { preferences ->
-            preferences[PreferenceKeys.language] = language.name
+            preferences[PreferenceKeys.language] = AppLanguage.English.name
         }
     }
 
@@ -203,6 +214,40 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setPendingReferrerUserId(referrerUserId: String?) {
+        dataStore.edit { preferences ->
+            val value = referrerUserId?.trim().orEmpty()
+            if (value.isEmpty()) {
+                preferences.remove(PreferenceKeys.pendingReferrerUserId)
+            } else {
+                preferences[PreferenceKeys.pendingReferrerUserId] = value.take(128)
+            }
+        }
+    }
+
+    override suspend fun setMindFuelForTwoBadge(unlocked: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.hasMindFuelForTwoBadge] = unlocked
+        }
+    }
+
+    override suspend fun setPromptShareAfterLearn(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.promptShareAfterLearn] = enabled
+        }
+    }
+
+    override suspend fun setLastWrappedWeekKey(weekKey: String?) {
+        dataStore.edit { preferences ->
+            val value = weekKey?.trim().orEmpty()
+            if (value.isEmpty()) {
+                preferences.remove(PreferenceKeys.lastWrappedWeekKey)
+            } else {
+                preferences[PreferenceKeys.lastWrappedWeekKey] = value.take(32)
+            }
+        }
+    }
+
     override suspend fun markArticleLearned(articleId: String): Boolean {
         val id = articleId.trim()
         if (id.isEmpty()) return false
@@ -273,6 +318,10 @@ private object PreferenceKeys {
     val hasCompletedRitualOnboarding = booleanPreferencesKey("has_completed_ritual_onboarding")
     val ritualGoalReason = stringPreferencesKey("ritual_goal_reason")
     val ritualCompletedDays = stringSetPreferencesKey("ritual_completed_days")
+    val pendingReferrerUserId = stringPreferencesKey("pending_referrer_user_id")
+    val hasMindFuelForTwoBadge = booleanPreferencesKey("has_mind_fuel_for_two_badge")
+    val promptShareAfterLearn = booleanPreferencesKey("prompt_share_after_learn")
+    val lastWrappedWeekKey = stringPreferencesKey("last_wrapped_week_key")
 }
 
 private fun String.toCategoryOrNull(): NewsCategory? =

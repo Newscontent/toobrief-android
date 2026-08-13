@@ -3,6 +3,7 @@ package com.prod.contentnews.core.network
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -50,6 +51,11 @@ interface NewsAnalytics {
     suspend fun recordHubSwitch(hub: String) = Unit
     suspend fun recordDiscoverSectionTap(section: String) = Unit
     suspend fun recordSessionStart(metadata: Map<String, String> = emptyMap()) = Unit
+    suspend fun attributeReferral(referrerUserId: String, articleId: String = "") = Unit
+    /** Returns true when the server accepted completion (referrer may unlock a badge). */
+    suspend fun completeReferral(articleId: String = ""): Boolean = false
+    /** Returns true when the signed-in user has unlocked Mind Fuel for 2. */
+    suspend fun referralBadgeUnlocked(userId: String): Boolean = false
 }
 
 object NoOpNewsAnalytics : NewsAnalytics
@@ -211,6 +217,62 @@ class KtorNewsAnalytics(
         postEvent("session_start", "system", metadata)
     }
 
+    override suspend fun attributeReferral(referrerUserId: String, articleId: String) {
+        val normalizedBase = baseUrl.trimEnd('/')
+        val ref = referrerUserId.trim()
+        if (normalizedBase.isBlank() || ref.isEmpty()) return
+        runCatching {
+            httpClient.post("$normalizedBase/api/v1/referrals/attribute") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                contentType(ContentType.Application.Json)
+                setBody(
+                    ReferralAttributePayload(
+                        deviceId = deviceIdProvider(),
+                        referrerUserId = ref,
+                        articleId = articleId,
+                    ),
+                )
+            }
+        }
+    }
+
+    override suspend fun completeReferral(articleId: String): Boolean {
+        val normalizedBase = baseUrl.trimEnd('/')
+        if (normalizedBase.isBlank()) return false
+        return runCatching {
+            val response = httpClient.post("$normalizedBase/api/v1/referrals/complete") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                contentType(ContentType.Application.Json)
+                setBody(
+                    ReferralCompletePayload(
+                        deviceId = deviceIdProvider(),
+                        articleId = articleId,
+                    ),
+                )
+            }
+            response.body<ReferralCompleteResponse>().accepted
+        }.getOrDefault(false)
+    }
+
+    override suspend fun referralBadgeUnlocked(userId: String): Boolean {
+        val normalizedBase = baseUrl.trimEnd('/')
+        val uid = userId.trim()
+        if (normalizedBase.isBlank() || uid.isEmpty()) return false
+        return runCatching {
+            val response = httpClient.get("$normalizedBase/api/v1/referrals/rewards") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                parameter("userId", uid)
+            }
+            response.body<ReferralRewardsResponse>().badgeUnlocked
+        }.getOrDefault(false)
+    }
+
     private suspend fun postPostcardEvent(postcardId: String, action: String) {
         val normalizedBase = baseUrl.trimEnd('/')
         if (normalizedBase.isBlank() || postcardId.isBlank()) return
@@ -271,5 +333,32 @@ private data class AdsStatusPayload(
     val enabled: Boolean = false,
     val d7Retention: Double? = null,
     val threshold: Double? = null,
+)
+
+@Serializable
+private data class ReferralAttributePayload(
+    val deviceId: String,
+    val referrerUserId: String,
+    val articleId: String = "",
+)
+
+@Serializable
+private data class ReferralCompletePayload(
+    val deviceId: String,
+    val articleId: String = "",
+)
+
+@Serializable
+private data class ReferralCompleteResponse(
+    val accepted: Boolean = false,
+    val rewardGranted: Boolean = false,
+    val referrerUserId: String? = null,
+)
+
+@Serializable
+private data class ReferralRewardsResponse(
+    val badgeUnlocked: Boolean = false,
+    val completedCount: Int = 0,
+    val badgeId: String? = null,
 )
 

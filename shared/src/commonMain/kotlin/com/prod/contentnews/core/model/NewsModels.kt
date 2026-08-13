@@ -139,6 +139,14 @@ data class UserNewsPreferences(
     val sparkChallengeDate: String? = null,
     val sparkChallengeScore: Int = 0,
     val sparkChallengeBestWeekly: Int = 0,
+    /** Pending referrer uid from a shared deep link (cleared after attribution complete). */
+    val pendingReferrerUserId: String? = null,
+    /** Soft badge: unlocked when a referred friend learns their first card. */
+    val hasMindFuelForTwoBadge: Boolean = false,
+    /** After opening a push, prompt WhatsApp share on the next learned card. */
+    val promptShareAfterLearn: Boolean = false,
+    /** ISO week key for which Mind Fuel Wrapped was last generated/shared. */
+    val lastWrappedWeekKey: String? = null,
 )
 
 /** Daily Ritual reading goal (learned stories per calendar day). */
@@ -182,6 +190,12 @@ enum class AppLanguage(
     Odia("Odia", "Odia", "or"),
     Assamese("Assamese", "Assamese", "as"),
     Urdu("Urdu", "Urdu", "ur"),
+    ;
+
+    companion object {
+        /** Languages exposed in onboarding / settings UI. English-only for v1. */
+        val launchLanguages: List<AppLanguage> = listOf(English)
+    }
 }
 
 @Serializable

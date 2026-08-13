@@ -52,6 +52,12 @@ from feed_cache import cache_key, get_cached, invalidate_feed_cache, set_cached
 from ranking_service import build_for_you_feed, sort_articles_for_feed
 from source_service import sync_sources_from_config
 from user_profile_service import favorite_topics_for_device, get_user_profile, upsert_user_profile
+from referral_service import (
+    attribute_referral,
+    complete_referral,
+    ensure_referral_schema,
+    rewards_for_referrer,
+)
 from security import (
     api_docs_enabled,
     api_keys_match,
@@ -546,6 +552,11 @@ if ADMIN_STATIC_DIR.is_dir():
 
 @app.on_event("startup")
 def startup() -> None:
+    try:
+        with SessionLocal() as session:
+            ensure_referral_schema(session.get_bind())
+    except Exception as exc:
+        logger.warning("Referral schema ensure failed: %s", exc)
     if REQUIRE_API_KEY and not API_KEY:
         # Prefer staying up over hard-crashing the container behind nginx.
         # Ops should still set API_KEY; this only avoids a prolonged 502 outage.
@@ -1452,6 +1463,47 @@ def record_view(payload: EventRequest, _: None = Depends(require_api_key)):
 @app.post("/api/v1/events/share", response_model=EventResponse)
 def record_share(payload: EventRequest, _: None = Depends(require_api_key)):
     return _record_event("share", payload)
+
+
+class ReferralAttributeRequest(BaseModel):
+    deviceId: str
+    referrerUserId: str
+    articleId: str = ""
+
+
+class ReferralCompleteRequest(BaseModel):
+    deviceId: str
+    articleId: str = ""
+
+
+@app.post("/api/v1/referrals/attribute")
+def referrals_attribute(payload: ReferralAttributeRequest, _: None = Depends(require_api_key)):
+    with SessionLocal() as session:
+        return attribute_referral(
+            session,
+            device_id=payload.deviceId,
+            referrer_user_id=payload.referrerUserId,
+            article_id=payload.articleId,
+        )
+
+
+@app.post("/api/v1/referrals/complete")
+def referrals_complete(payload: ReferralCompleteRequest, _: None = Depends(require_api_key)):
+    with SessionLocal() as session:
+        return complete_referral(
+            session,
+            device_id=payload.deviceId,
+            article_id=payload.articleId,
+        )
+
+
+@app.get("/api/v1/referrals/rewards")
+def referrals_rewards(
+    userId: str = Query(""),
+    _: None = Depends(require_api_key),
+):
+    with SessionLocal() as session:
+        return rewards_for_referrer(session, referrer_user_id=userId)
 
 
 @app.post("/api/v1/events/bookmark", response_model=EventResponse)

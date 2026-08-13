@@ -207,7 +207,7 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
     }
 
     override suspend fun setLanguage(language: AppLanguage) {
-        mutablePreferences.value = mutablePreferences.value.copy(language = language)
+        mutablePreferences.value = mutablePreferences.value.copy(language = AppLanguage.English)
     }
 
     override suspend fun setThemeMode(themeMode: AppThemeMode) {
@@ -293,6 +293,26 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
         mutablePreferences.value = mutablePreferences.value.copy(
             hasCompletedRitualOnboarding = true,
             ritualGoalReason = goalReason.trim().take(120),
+        )
+    }
+
+    override suspend fun setPendingReferrerUserId(referrerUserId: String?) {
+        mutablePreferences.value = mutablePreferences.value.copy(
+            pendingReferrerUserId = referrerUserId?.trim()?.takeIf { it.isNotEmpty() }?.take(128),
+        )
+    }
+
+    override suspend fun setMindFuelForTwoBadge(unlocked: Boolean) {
+        mutablePreferences.value = mutablePreferences.value.copy(hasMindFuelForTwoBadge = unlocked)
+    }
+
+    override suspend fun setPromptShareAfterLearn(enabled: Boolean) {
+        mutablePreferences.value = mutablePreferences.value.copy(promptShareAfterLearn = enabled)
+    }
+
+    override suspend fun setLastWrappedWeekKey(weekKey: String?) {
+        mutablePreferences.value = mutablePreferences.value.copy(
+            lastWrappedWeekKey = weekKey?.trim()?.takeIf { it.isNotEmpty() }?.take(32),
         )
     }
 }

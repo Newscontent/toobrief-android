@@ -76,7 +76,6 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.auth.AuthResult
 import com.prod.contentnews.core.auth.AuthUser
-import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.InterestCard
@@ -171,7 +170,6 @@ fun SettingsRoute(
             ReadingPreferencesRoute(
                 preferences = preferences,
                 onRegion = viewModel::setRegion,
-                onLanguage = viewModel::setLanguage,
                 onVideoWifiOnly = viewModel::setVideoWifiOnly,
                 onBack = { subScreen = null },
                 modifier = modifier,
@@ -424,7 +422,6 @@ private fun AppearanceSettingsRoute(
 private fun ReadingPreferencesRoute(
     preferences: UserNewsPreferences,
     onRegion: (NewsRegion) -> Unit,
-    onLanguage: (AppLanguage) -> Unit,
     onVideoWifiOnly: (Boolean) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -467,18 +464,6 @@ private fun ReadingPreferencesRoute(
                             selected = preferences.region,
                             label = { it.displayName },
                             onSelected = onRegion,
-                        )
-                    }
-                }
-            }
-            item {
-                ProfileSection(title = "Language", cardSurface = cardSurface) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        OptionPills(
-                            values = AppLanguage.entries.toList(),
-                            selected = preferences.language,
-                            label = { it.displayName },
-                            onSelected = onLanguage,
                         )
                     }
                 }

@@ -63,6 +63,8 @@ fun App(
     modifier: Modifier = Modifier,
     deepLinkArticleId: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
+    openMindFuel: Boolean = false,
+    onOpenMindFuelConsumed: () -> Unit = {},
 ) {
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
     val systemDark = isSystemInDarkTheme()
@@ -93,6 +95,8 @@ fun App(
                 modifier = modifier.fillMaxSize(),
                 deepLinkArticleId = deepLinkArticleId,
                 onDeepLinkConsumed = onDeepLinkConsumed,
+                openMindFuel = openMindFuel,
+                onOpenMindFuelConsumed = onOpenMindFuelConsumed,
             )
         }
     }
@@ -105,6 +109,8 @@ fun ContentApp(
     modifier: Modifier = Modifier,
     deepLinkArticleId: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
+    openMindFuel: Boolean = false,
+    onOpenMindFuelConsumed: () -> Unit = {},
 ) {
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
     var overlayArticleId by remember { mutableStateOf<String?>(null) }
@@ -136,6 +142,15 @@ fun ContentApp(
     var selectedTab by remember { mutableStateOf(TopLevelRoute.Feed) }
     val feedCanvas = feedCanvasColor()
     val openOverlay = overlayArticleId
+    var requestMindFuel by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openMindFuel) {
+        if (openMindFuel) {
+            selectedTab = TopLevelRoute.Feed
+            requestMindFuel = true
+            onOpenMindFuelConsumed()
+        }
+    }
 
     PlatformBackHandler(enabled = openOverlay != null || selectedTab != TopLevelRoute.Feed) {
         if (openOverlay != null) {
@@ -174,6 +189,8 @@ fun ContentApp(
                             .padding(horizontal = layout.horizontalPadding),
                         expandedLayout = layout.expandedLayout,
                         deferFeedColdStart = openOverlay != null || !deepLinkArticleId.isNullOrBlank(),
+                        openMindFuel = requestMindFuel,
+                        onOpenMindFuelConsumed = { requestMindFuel = false },
                     )
                 }
             } else {
@@ -231,6 +248,8 @@ fun ContentApp(
                         modifier = Modifier.padding(innerPadding),
                         expandedLayout = layout.expandedLayout,
                         deferFeedColdStart = openOverlay != null || !deepLinkArticleId.isNullOrBlank(),
+                        openMindFuel = requestMindFuel,
+                        onOpenMindFuelConsumed = { requestMindFuel = false },
                     )
                 }
             }
@@ -261,6 +280,8 @@ private fun RouteHost(
     modifier: Modifier = Modifier,
     expandedLayout: Boolean,
     deferFeedColdStart: Boolean = false,
+    openMindFuel: Boolean = false,
+    onOpenMindFuelConsumed: () -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
@@ -282,6 +303,8 @@ private fun RouteHost(
                 modifier = contentModifier,
                 expandedLayout = expandedLayout,
                 deferColdStartRefresh = deferFeedColdStart,
+                openMindFuel = openMindFuel,
+                onOpenMindFuelConsumed = onOpenMindFuelConsumed,
             )
         }
         TabKeepAlive(visible = selectedTab == TopLevelRoute.Discover) {

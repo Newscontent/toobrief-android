@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,13 +89,18 @@ fun OnboardingRoute(
     ) {
         when (step) {
             OnboardingStep.Landing -> LandingStep(
-                onGetStarted = { step = OnboardingStep.Language },
+                onGetStarted = {
+                    viewModel.setLanguage(AppLanguage.English)
+                    step = OnboardingStep.Region
+                },
             )
-            OnboardingStep.Language -> LanguageStep(
-                selected = preferences.language,
-                onSelect = viewModel::setLanguage,
-                onNext = { step = OnboardingStep.Region },
-            )
+            OnboardingStep.Language -> {
+                // English-only product: skip Hindi / multi-language picker.
+                LaunchedEffect(Unit) {
+                    viewModel.setLanguage(AppLanguage.English)
+                    step = OnboardingStep.Region
+                }
+            }
             OnboardingStep.Region -> RegionStep(
                 selected = preferences.region,
                 onSelect = viewModel::setRegion,

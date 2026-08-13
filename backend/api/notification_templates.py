@@ -23,6 +23,18 @@ LANE_DEFINITIONS: dict[str, dict[str, Any]] = {
             "Today’s CA brief: {headline}",
         ],
         "body": "{why} — {summary}",
+        "titles_hi_a": [
+            "परीक्षा ब्रीफ: {headline}",
+            "करंट अफेयर्स सिग्नल",
+            "UPSC/SSC · {headline}",
+        ],
+        "titles_hi_b": [
+            "आज का CA ब्रीफ",
+            "60 शब्दों में सीखें",
+            "Exam signal · {headline}",
+        ],
+        "why_prefix_hi": "परीक्षा के लिए क्यों ज़रूरी",
+        "body_hi": "{why} — {summary}",
     },
     "ai": {
         "label": "AI / Tech / Careers",
@@ -72,9 +84,10 @@ LANE_DEFINITIONS: dict[str, dict[str, Any]] = {
     },
 }
 
-# TOI-style tray limits: short punchy title + one complete subtitle line.
-TOI_TITLE_LIMIT = 42
-TOI_BODY_LIMIT = 110
+# Full headline in title (soft max); short non-descriptive body / CTA.
+TOI_TITLE_LIMIT = 100
+TOI_BODY_LIMIT = 55
+DEFAULT_PUSH_CTA = "Tap to read the brief"
 
 _HOOK_SPLIT = re.compile(r"\s*[:|]\s*|\s+[-–—]\s+")
 
@@ -124,6 +137,20 @@ def _hook_from_headline(headline: str) -> str:
     return hook
 
 
+def _short_push_body(why: str = "", *, body_limit: int = TOI_BODY_LIMIT) -> str:
+    """Short why line when it fits; otherwise a non-descriptive CTA (never the summary)."""
+    why_clean = " ".join((why or "").split())
+    if why_clean and len(why_clean) <= body_limit:
+        return why_clean
+    if why_clean:
+        clipped = _clip(why_clean, body_limit)
+        # Prefer CTA over a mid-thought ellipsis why.
+        if clipped.endswith("…"):
+            return DEFAULT_PUSH_CTA
+        return clipped
+    return DEFAULT_PUSH_CTA
+
+
 def format_toi_push_copy(
     headline: str,
     summary: str = "",
@@ -132,30 +159,13 @@ def format_toi_push_copy(
     title_limit: int = TOI_TITLE_LIMIT,
     body_limit: int = TOI_BODY_LIMIT,
 ) -> dict[str, str]:
-    """Build a short title + readable body for Android BigPicture tray UI."""
+    """Full headline title + short CTA/why body for Android BigPicture tray UI."""
     cleaned_headline = " ".join((headline or "").split())
-    title = _clip(_hook_from_headline(cleaned_headline), title_limit)
-
-    why_clean = " ".join((why or "").split())
-    summary_clean = " ".join((summary or "").split())
-
-    body_source = why_clean or summary_clean
-    if not body_source:
-        # Use remainder after hook, or full headline as fallback.
-        hook = _hook_from_headline(cleaned_headline)
-        remainder = cleaned_headline
-        if hook and cleaned_headline.startswith(hook) and len(cleaned_headline) > len(hook):
-            remainder = cleaned_headline[len(hook) :].lstrip(" :|-–—")
-        body_source = remainder or cleaned_headline
-
-    # Avoid duplicating the title in the body when summary equals headline.
-    if body_source == cleaned_headline and title and not title.endswith("…"):
-        if cleaned_headline.startswith(title.rstrip("…")):
-            rest = cleaned_headline[len(title.rstrip("…")) :].lstrip(" :|-–—")
-            if rest:
-                body_source = rest
-
-    body = _clip(body_source, body_limit)
+    # Prefer the full headline; soft-clip only when over the soft max.
+    title = _clip(cleaned_headline, title_limit) if cleaned_headline else ""
+    # summary is intentionally unused for body — keep tray non-descriptive.
+    _ = summary
+    body = _short_push_body(why, body_limit=body_limit)
     if not title and body:
         title = _clip(body, title_limit)
     return {"title": title, "body": body}
@@ -168,6 +178,7 @@ def render_lane_push(
     summary: str = "",
     why_it_matters: str = "",
     variant: str | None = None,
+    language: str = "en",
 ) -> dict[str, str]:
     """Return title, body, topic, lane, and variant (a|b) for a Mind Fuel push."""
     meta = LANE_DEFINITIONS.get((lane or "").strip().lower())
@@ -179,31 +190,31 @@ def render_lane_push(
     if chosen not in {"a", "b"}:
         chosen = random.choice(["a", "b"])
 
-    # Base TOI copy from headline/summary (short title, fitting body).
+    use_hi = (language or "en").strip().lower().startswith("hi")
     toi = format_toi_push_copy(
         headline,
         summary=summary,
         why=why_it_matters,
     )
 
-    titles = meta["titles_a"] if chosen == "a" else meta["titles_b"]
+    if use_hi and chosen == "a" and meta.get("titles_hi_a"):
+        titles = meta["titles_hi_a"]
+    elif use_hi and chosen == "b" and meta.get("titles_hi_b"):
+        titles = meta["titles_hi_b"]
+    else:
+        titles = meta["titles_a"] if chosen == "a" else meta["titles_b"]
     template = random.choice(titles)
-    # Templates that don't embed {headline} keep their fixed short phrase;
-    # those that do get the already-short TOI hook.
+
+    # Prefer the full headline so lane prefixes don't eat the title budget.
+    # Fixed lane phrases (no {headline}) stay as short brand lines.
     if "{headline}" in template:
-        title = template.format(headline=toi["title"])
-        title = _clip(title, TOI_TITLE_LIMIT)
+        title = toi["title"]
     else:
         title = _clip(template, TOI_TITLE_LIMIT)
+    if not title:
+        title = toi["title"]
 
-    why = _clip(why_it_matters or meta["why_prefix"], 60)
-    summary_short = toi["body"] or _clip(summary or headline, TOI_BODY_LIMIT)
-    body = meta["body"].format(
-        why=why,
-        summary=summary_short,
-        headline=toi["title"],
-    )
-    body = _clip(body, TOI_BODY_LIMIT)
+    body = toi["body"]
 
     return {
         "title": title,

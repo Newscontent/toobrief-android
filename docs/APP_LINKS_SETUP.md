@@ -1,0 +1,104 @@
+# Android App Links (Digital Asset Links)
+
+EyeNewz package: **`com.prod.contentnews`**
+
+Manifest intent filters for `https://eyenewz.com/a/...` and `https://www.eyenewz.com/a/...` with `android:autoVerify="true"` are already in [`androidApp/src/main/AndroidManifest.xml`](../androidApp/src/main/AndroidManifest.xml).
+
+## 1. Get SHA-256 fingerprints
+
+### Play Store installs (required)
+
+1. Open [Play Console](https://play.google.com/console) → your app  
+2. **Setup → App integrity → App signing**  
+3. Copy **SHA-256 certificate fingerprint** (App signing key)  
+4. Also copy **Upload key** SHA-256 if listed (optional but useful)
+
+### Local debug builds (optional)
+
+```bash
+keytool -list -v -keystore %USERPROFILE%\.android\debug.keystore -alias androiddebugkey -storepass android -keypass android
+```
+
+Copy the `SHA256:` line (colons kept or removed — both usually work; Google’s examples use colons).
+
+## 2. Edit `assetlinks.json`
+
+File in repo: [`docs/website/.well-known/assetlinks.json`](.well-known/assetlinks.json)
+
+Replace placeholders:
+
+```json
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.prod.contentnews",
+      "sha256_cert_fingerprints": [
+        "AA:BB:CC:...your Play App signing SHA-256...",
+        "DD:EE:FF:...optional upload or debug SHA-256..."
+      ]
+    }
+  }
+]
+```
+
+Remove unused fingerprint entries; keep at least the **Play App signing** one for production.
+
+## 3. Upload to the website
+
+Serve the file at **exactly**:
+
+- `https://eyenewz.com/.well-known/assetlinks.json`
+- Prefer also `https://www.eyenewz.com/.well-known/assetlinks.json` (or redirect `www` → apex and host once)
+
+Requirements:
+
+- HTTPS  
+- HTTP `200`  
+- `Content-Type: application/json` (no login wall, no HTML error page)  
+- No extra path / rename  
+
+If the site is static (Caddy / nginx / Cloudflare Pages), copy the `.well-known` folder from `docs/website/` to the site root.
+
+Example nginx snippet:
+
+```nginx
+location = /.well-known/assetlinks.json {
+  default_type application/json;
+  add_header Cache-Control "public, max-age=3600";
+}
+```
+
+## 4. Verify
+
+1. Open:  
+   `https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://eyenewz.com&relation=delegate_permission/common.handle_all_urls`
+2. Confirm your package and fingerprint appear.
+3. On a device with the **release** (or matching-cert) build installed:
+
+```bash
+adb shell pm get-app-links com.prod.contentnews
+```
+
+Look for `eyenewz.com` → **verified**.
+
+4. Test a link (with app installed):
+
+```text
+https://eyenewz.com/a/SOME_ARTICLE_ID?ref=test
+```
+
+It should open EyeNewz, not Chrome (or offer “Open with EyeNewz” as default).
+
+Re-verify after install if needed:
+
+```bash
+adb shell pm verify-app-links --re-verify com.prod.contentnews
+```
+
+## Notes
+
+- Custom scheme `eyenewz://a/...` already works without Digital Asset Links.  
+- HTTPS App Links need this file + matching signing cert.  
+- Share URLs already use `https://eyenewz.com/a/{id}?ref=...`.

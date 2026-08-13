@@ -9,12 +9,33 @@ import kotlinx.datetime.toLocalDateTime
 fun Article.relativePublishedTime(): String =
     formatRelativeTime(publishedAtEpochMillis, Clock.System.now().toEpochMilliseconds())
 
-/** Short WhatsApp caption only — story body lives in the shared image card. */
-fun buildWhatsAppShareText(article: Article): String {
-    val link = article.originalUrl.trim().ifBlank {
-        "https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=share" +
-            "&utm_campaign=story&utm_content=${article.id}"
+/**
+ * App deep link for a story. Prefer this over the publisher URL so installs
+ * attribute via `ref=` and open the card in-app.
+ */
+fun buildArticleShareUrl(
+    articleId: String,
+    referrerUserId: String? = null,
+): String {
+    val id = articleId.trim().ifBlank { "home" }
+    val base = "https://eyenewz.com/a/$id"
+    val params = buildList {
+        add("utm_source=eyenewz_app")
+        add("utm_medium=share")
+        add("utm_campaign=story")
+        add("utm_content=$id")
+        val ref = referrerUserId?.trim().orEmpty()
+        if (ref.isNotEmpty()) add("ref=$ref")
     }
+    return "$base?${params.joinToString("&")}"
+}
+
+/** Short WhatsApp caption only — story body lives in the shared image card. */
+fun buildWhatsAppShareText(
+    article: Article,
+    referrerUserId: String? = null,
+): String {
+    val link = buildArticleShareUrl(article.id, referrerUserId)
     return buildString {
         append("Save time. Read news in minutes on EyeNewz · ClearTake.")
         append("\n")

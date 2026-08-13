@@ -30,8 +30,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -433,6 +435,8 @@ fun RitualDashboardScreen(
     modifier: Modifier = Modifier,
     todayIso: String,
     last7DayIsos: List<Pair<String, String>>,
+    onShareWrapped: () -> Unit = {},
+    onInviteFriends: () -> Unit = {},
 ) {
     val learned = preferences.learnedCountToday.coerceIn(0, DAILY_RITUAL_GOAL)
     val progress = learned.toFloat() / DAILY_RITUAL_GOAL.toFloat()
@@ -440,6 +444,7 @@ fun RitualDashboardScreen(
     val goalDone = todayIso in preferences.ritualCompletedDays || learned >= DAILY_RITUAL_GOAL
     val streak = preferences.learnedStreakDays
     val nextBadge = DAILY_RITUAL_BADGE_DAYS.firstOrNull { streak < it }
+    val wrapped = remember(preferences) { buildMindFuelWrapped(preferences) }
 
     Column(
         modifier = modifier
@@ -601,6 +606,33 @@ fun RitualDashboardScreen(
                     },
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onShareWrapped,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            ) {
+                Text(
+                    text = "Share Mind Fuel Wrapped · ~${wrapped.cardsLearnedApprox}",
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(onClick = onInviteFriends) {
+                Text(
+                    text = if (preferences.hasMindFuelForTwoBadge) {
+                        "Mind Fuel for 2 unlocked · Invite more →"
+                    } else {
+                        "Invite 2 friends · unlock Mind Fuel for 2"
+                    },
+                    color = Color(0xFFFFC857),
+                    fontWeight = FontWeight.Medium,
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))

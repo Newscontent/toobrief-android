@@ -15,5 +15,10 @@ expect fun shareImageWithText(title: String, text: String, imagePath: String)
 
 /**
  * Renders a branded story card and shares it with a short CTA caption.
+ * Prefers WhatsApp when installed. [referrerUserId] is embedded in the share deep link.
  */
-expect suspend fun shareArticleToWhatsApp(article: Article, apiBaseUrl: String)
+expect suspend fun shareArticleToWhatsApp(
+    article: Article,
+    apiBaseUrl: String,
+    referrerUserId: String? = null,
+)

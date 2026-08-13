@@ -15,11 +15,11 @@ def _env_api_key(env_key: str) -> str:
 
 def sync_sources_from_config(session: Session) -> None:
     """Upsert RSS feeds and API providers into sources table."""
-    from ingest import API_PROVIDERS, FEED_SOURCES
+    from ingest import API_PROVIDERS, active_feed_sources
 
     now = int(time.time() * 1000)
 
-    for feed in FEED_SOURCES:
+    for feed in active_feed_sources():
         source_id = f"rss:{feed.publisher_id}"
         row = session.get(SourceRow, source_id)
         if row is None:
@@ -72,9 +72,10 @@ def sync_sources_from_config(session: Session) -> None:
 
 
 def get_enabled_rss_feeds(session: Session) -> list:
-    """Return FEED_SOURCES entries that are enabled in the sources table."""
-    from ingest import FEED_SOURCES
+    """Return active FEED_SOURCES entries that are enabled in the sources table."""
+    from ingest import active_feed_sources
 
+    feeds = active_feed_sources()
     enabled_ids: set[str] = set()
     rows = (
         session.query(SourceRow.id)
@@ -84,8 +85,8 @@ def get_enabled_rss_feeds(session: Session) -> list:
     )
     enabled_ids = {row.id for row in rows}
     if not enabled_ids:
-        return list(FEED_SOURCES)
-    return [feed for feed in FEED_SOURCES if f"rss:{feed.publisher_id}" in enabled_ids]
+        return list(feeds)
+    return [feed for feed in feeds if f"rss:{feed.publisher_id}" in enabled_ids]
 
 
 def is_api_provider_enabled(session: Session, provider_name: str) -> bool:
