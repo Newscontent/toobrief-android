@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,12 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -55,7 +50,6 @@ import com.prod.contentnews.ui.theme.BrandRed
 import com.prod.contentnews.ui.theme.BrandRedSoft
 import com.prod.contentnews.ui.theme.feedAccentColor
 private enum class OnboardingStep {
-    Landing,
     Language,
     Region,
     Topics,
@@ -72,11 +66,15 @@ fun OnboardingRoute(
         OnboardingViewModel(preferencesRepository = dependencies.preferencesRepository)
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
-    var step by remember { mutableStateOf(OnboardingStep.Landing) }
+    var step by remember { mutableStateOf(OnboardingStep.Region) }
     var selectedInterests by remember {
         mutableStateOf(InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics))
     }
     var cityDraft by remember { mutableStateOf(preferences.city.orEmpty()) }
+
+    LaunchedEffect(Unit) {
+        viewModel.setLanguage(AppLanguage.English)
+    }
 
     fun finishOnboarding(interests: Set<String>, city: String?) {
         viewModel.completeOnboarding(interests, city)
@@ -88,12 +86,6 @@ fun OnboardingRoute(
         color = MaterialTheme.colorScheme.background,
     ) {
         when (step) {
-            OnboardingStep.Landing -> LandingStep(
-                onGetStarted = {
-                    viewModel.setLanguage(AppLanguage.English)
-                    step = OnboardingStep.Region
-                },
-            )
             OnboardingStep.Language -> {
                 // English-only product: skip Hindi / multi-language picker.
                 LaunchedEffect(Unit) {
@@ -136,60 +128,6 @@ fun OnboardingRoute(
                     )
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun LandingStep(onGetStarted: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Spacer(modifier = Modifier.height(32.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(BrandRedSoft, Color.White),
-                        ),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("📱", fontSize = 72.sp)
-            }
-            Spacer(modifier = Modifier.height(28.dp))
-            Text(
-                text = "Get Informed,\nStay Informed",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "Your brief news source. Stay updated. Swipe, dive in. Let's start!",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-        Button(
-            onClick = onGetStarted,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
-        ) {
-            Text("Get Started", fontWeight = FontWeight.SemiBold)
         }
     }
 }
