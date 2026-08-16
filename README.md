@@ -10,14 +10,15 @@ Play Store app + Kotlin Multiplatform `shared/` UI. This repo is **not** the new
 **Issues:** [EyeNewz Issue Dashboard](https://github.com/orgs/Newscontent/projects/1)  
 **Start here for the whole product:** [eyenewz-docs](https://github.com/Newscontent/eyenewz-docs)
 
-The FastAPI backend lives in **[eyenewz-backend](https://github.com/Newscontent/eyenewz-backend)**. iOS lives in **[eyenewz-ios](https://github.com/Newscontent/eyenewz-ios)** — clone this repo as a sibling named `eyenewz-android` so Xcode can build `shared/`.
+The FastAPI backend lives in **[eyenewz-backend](https://github.com/Newscontent/eyenewz-backend)**. iOS is in this same repo (`iosApp/`) and talks to the same API as Android. **[Run on a Mac in Xcode](docs/IOS_XCODE_RUN.md).**
 
 ## Modules
 
 | Module | Purpose |
 |--------|---------|
 | `androidApp` | Android shell, WorkManager sync, release config |
-| `shared` | Compose UI, domain, Room, DataStore, Ktor client |
+| `iosApp` | Xcode host; Compose UI from `shared/` |
+| `shared` | Compose UI, domain, Room (Android), Ktor client |
 
 ## Day-1 setup
 

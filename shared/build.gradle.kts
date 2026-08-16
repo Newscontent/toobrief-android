@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -78,8 +79,11 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.core)
         }
-        iosMain.dependencies {
-            implementation(libs.ktor.client.darwin)
+        iosMain {
+            kotlin.srcDir(layout.buildDirectory.dir("generated/iosSecrets"))
+            dependencies {
+                implementation(libs.ktor.client.darwin)
+            }
         }
     }
 }
@@ -87,6 +91,53 @@ kotlin {
 compose.resources {
     publicResClass = true
     packageOfResClass = "com.prod.contentnews.shared.generated.resources"
+}
+
+val generateIosSecrets by tasks.registering {
+    val outputDir = layout.buildDirectory.dir("generated/iosSecrets")
+    val localPropertiesFile = rootProject.file("local.properties")
+    inputs.file(localPropertiesFile).optional()
+    outputs.dir(outputDir)
+    doLast {
+        val props = Properties()
+        if (localPropertiesFile.exists()) {
+            localPropertiesFile.inputStream().use { props.load(it) }
+        }
+        fun escape(value: String): String =
+            value.replace("\\", "\\\\").replace("\"", "\\\"")
+        val apiKey = escape(props.getProperty("NEWS_API_KEY", "").trim())
+        val apiUrl = escape(
+            props.getProperty("NEWS_API_BASE_URL", "https://api.eyenewz.com")
+                .trim()
+                .trimEnd('/'),
+        ).ifBlank { "https://api.eyenewz.com" }
+        val useFake = props.getProperty("USE_FAKE_NEWS", "false").trim()
+            .equals("true", ignoreCase = true)
+        val dir = outputDir.get().asFile
+        dir.mkdirs()
+        dir.resolve("IosGradleSecrets.kt").writeText(
+            """
+            package com.prod.contentnews
+
+            internal object IosGradleSecrets {
+                const val NEWS_API_BASE_URL = "$apiUrl"
+                const val NEWS_API_KEY = "$apiKey"
+                const val USE_FAKE_NEWS = $useFake
+            }
+
+            """.trimIndent() + "\n",
+        )
+    }
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile::class.java).configureEach {
+    if (name.contains("Ios", ignoreCase = true)) {
+        dependsOn(generateIosSecrets)
+    }
+}
+
+tasks.matching { it.name.contains("embedAndSignAppleFrameworkForXcode", ignoreCase = true) }.configureEach {
+    dependsOn(generateIosSecrets)
 }
 
 ksp {

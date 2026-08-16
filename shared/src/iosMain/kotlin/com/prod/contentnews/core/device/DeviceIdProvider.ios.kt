@@ -1,5 +1,29 @@
 package com.prod.contentnews.core.device
 
+import kotlinx.datetime.Clock
+import platform.Foundation.NSUserDefaults
+import platform.Foundation.NSUUID
+
 actual class DeviceIdProvider {
-    actual suspend fun deviceId(): String = "anonymous"
+    @Volatile
+    private var cachedDeviceId: String? = null
+
+    actual suspend fun deviceId(): String {
+        cachedDeviceId?.let { return it }
+        val defaults = NSUserDefaults.standardUserDefaults
+        val existing = defaults.stringForKey(DEVICE_ID_KEY)
+        if (!existing.isNullOrBlank()) {
+            cachedDeviceId = existing
+            return existing
+        }
+        val created = NSUUID().UUIDString?.takeIf { it.isNotBlank() }
+            ?: "ios-${Clock.System.now().toEpochMilliseconds()}"
+        defaults.setObject(created, DEVICE_ID_KEY)
+        cachedDeviceId = created
+        return created
+    }
+
+    private companion object {
+        const val DEVICE_ID_KEY = "eyenewz_device_id"
+    }
 }

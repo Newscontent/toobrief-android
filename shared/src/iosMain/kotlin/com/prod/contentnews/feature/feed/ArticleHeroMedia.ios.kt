@@ -1,8 +1,38 @@
 package com.prod.contentnews.feature.feed
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.viewinterop.UIKitViewController
+import coil3.compose.LocalPlatformContext
+import coil3.compose.SubcomposeAsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Size
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.util.LocalCategoryImagePool
+import com.prod.contentnews.util.heroImageCandidatesWithRelated
+import com.prod.contentnews.util.heroThumbnailUrl
+import com.prod.contentnews.util.isYouTubeVideoUrl
+import com.prod.contentnews.util.playbackVideoUrl
+import com.prod.contentnews.util.rememberHeroImageWidthPx
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.AVFoundation.AVPlayer
+import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
+import platform.AVFoundation.muted
+import platform.AVFoundation.pause
+import platform.AVFoundation.play
+import platform.AVFoundation.seekToTime
+import platform.AVKit.AVPlayerViewController
+import platform.CoreMedia.CMTimeMake
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSURL
 
 @Composable
 actual fun ArticleHeroMedia(
@@ -14,5 +44,123 @@ actual fun ArticleHeroMedia(
     modifier: Modifier,
     onHeroUnavailable: (() -> Unit)?,
 ) {
-    // iOS stub — image/video playback not implemented.
+    val context = LocalPlatformContext.current
+    val imageLoader = coil3.SingletonImageLoader.get(context)
+    val heroWidthPx = rememberHeroImageWidthPx()
+    val categoryPool = LocalCategoryImagePool.current
+    val imageCandidates = article.heroImageCandidatesWithRelated(
+        apiBaseUrl = apiBaseUrl,
+        relatedByCategory = categoryPool,
+        widthPx = heroWidthPx,
+    )
+
+    LaunchedEffect(isActive, imageCandidates.firstOrNull()) {
+        if (!isActive) return@LaunchedEffect
+        val primary = imageCandidates.firstOrNull() ?: return@LaunchedEffect
+        imageLoader.enqueue(
+            ImageRequest.Builder(context)
+                .data(primary)
+                .size(Size(heroWidthPx, heroWidthPx * 2 / 3))
+                .build(),
+        )
+    }
+
+    if (imageCandidates.isEmpty() && article.mediaType != "video") {
+        LaunchedEffect(article.id) { onHeroUnavailable?.invoke() }
+    }
+
+    if (article.mediaType == "video" && !article.videoUrl.isNullOrBlank()) {
+        val videoUrl = article.videoUrl!!
+        val poster = article.posterUrl
+            ?: article.imageUrl
+            ?: imageCandidates.firstOrNull()
+        if (videoUrl.isYouTubeVideoUrl()) {
+            ArticleHeroVideo(
+                videoUrl = videoUrl,
+                thumbnailUrl = poster,
+                contentDescription = article.headline,
+                modifier = modifier,
+            )
+            return
+        }
+        IosFeedVideoPlayer(
+            videoUrl = article.playbackVideoUrl(apiBaseUrl) ?: videoUrl,
+            posterUrl = poster,
+            isActive = isActive && videoAutoplayEnabled,
+            modifier = modifier,
+        )
+        return
+    }
+
+    FallbackHeroImage(
+        imageUrls = imageCandidates,
+        contentDescription = article.headline,
+        category = article.category,
+        publisherName = article.publisher.name,
+        modifier = modifier,
+        onHeroUnavailable = onHeroUnavailable,
+        placeholderUrl = article.heroThumbnailUrl(),
+    )
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+private fun IosFeedVideoPlayer(
+    videoUrl: String,
+    posterUrl: String?,
+    isActive: Boolean,
+    modifier: Modifier,
+) {
+    val player = remember(videoUrl) {
+        val url = NSURL.URLWithString(videoUrl) ?: return@remember null
+        AVPlayer(uRL = url).apply {
+            muted = true
+        }
+    }
+
+    if (player == null) {
+        Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
+        return
+    }
+
+    DisposableEffect(player) {
+        val observer = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = AVPlayerItemDidPlayToEndTimeNotification,
+            `object` = player.currentItem,
+            queue = null,
+        ) { _ ->
+            player.seekToTime(CMTimeMake(0, 1))
+            player.play()
+        }
+        onDispose {
+            player.pause()
+            NSNotificationCenter.defaultCenter.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(isActive, player) {
+        if (isActive) player.play() else player.pause()
+        onDispose { }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (!isActive && !posterUrl.isNullOrBlank()) {
+            SubcomposeAsyncImage(
+                model = posterUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            UIKitViewController(
+                factory = {
+                    AVPlayerViewController().apply {
+                        this.player = player
+                        showsPlaybackControls = false
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
 }
