@@ -1,34 +1,76 @@
 package com.prod.contentnews
 
-import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.auth.IosAuthRepository
-import com.prod.contentnews.core.data.InMemoryArticleRepository
-import com.prod.contentnews.core.data.InMemoryNotificationInboxRepository
-import com.prod.contentnews.core.data.InMemoryUserPreferencesRepository
+import com.prod.contentnews.core.data.IosArticleRepository
+import com.prod.contentnews.core.data.IosNotificationInboxRepository
+import com.prod.contentnews.core.data.IosUserPreferencesRepository
+import com.prod.contentnews.core.device.DeviceIdProvider
 import com.prod.contentnews.core.domain.EnsureArticleUseCase
+import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.MarkArticleReadUseCase
 import com.prod.contentnews.core.domain.ObserveArticleUseCase
 import com.prod.contentnews.core.domain.ObserveSavedArticlesUseCase
 import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
-import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.SearchArticlesUseCase
-import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.network.FakeNewsRemoteDataSource
+import com.prod.contentnews.core.network.KtorNewsAnalytics
+import com.prod.contentnews.core.network.KtorNewsRemoteDataSource
+import com.prod.contentnews.core.network.NewsRemoteDataSource
+import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import com.prod.contentnews.platform.createArticleSpeechReader
-import kotlinx.coroutines.runBlocking
 
 fun createIosAppDependencies(): AppDependencies {
-    val articleRepository = InMemoryArticleRepository()
-    val preferencesRepository = InMemoryUserPreferencesRepository()
-    val authRepository: AuthRepository = IosAuthRepository()
-
-    runBlocking {
-        articleRepository.refresh(UserNewsPreferences())
+    val apiBaseUrl = IosBuildConfig.NEWS_API_BASE_URL.trimEnd('/')
+    val apiKey = IosBuildConfig.NEWS_API_KEY
+    val useFakeRemote = IosBuildConfig.USE_FAKE_NEWS
+    val deviceIdProvider = DeviceIdProvider()
+    val newsAnalytics = if (useFakeRemote) {
+        NoOpNewsAnalytics
+    } else {
+        KtorNewsAnalytics(
+            baseUrl = apiBaseUrl,
+            apiKey = apiKey,
+            deviceIdProvider = { deviceIdProvider.deviceId() },
+        )
     }
+    val remoteDataSource: NewsRemoteDataSource = if (useFakeRemote) {
+        FakeNewsRemoteDataSource()
+    } else {
+        KtorNewsRemoteDataSource(
+            baseUrl = apiBaseUrl,
+            apiKey = apiKey,
+            allowFakeFallback = false,
+        )
+    }
+    val preferencesRepository = IosUserPreferencesRepository()
+    val inboxRepository = IosNotificationInboxRepository()
+    val articleRepository = IosArticleRepository(
+        remoteFeedPage = { cursor, preferences, deviceId, pageSize, categories, contentType ->
+            remoteDataSource.fetchFeedPage(
+                cursor = cursor,
+                preferences = preferences,
+                deviceId = deviceId,
+                pageSize = pageSize,
+                categories = categories,
+                contentType = contentType,
+            )
+        },
+        remoteSearch = { query, preferences, deviceId ->
+            remoteDataSource.searchArticles(query, preferences, deviceId)
+        },
+        remoteArticle = { articleId ->
+            remoteDataSource.fetchArticle(articleId)
+        },
+        remoteSync = { deviceId, preferences ->
+            remoteDataSource.syncUserState(deviceId, preferences)
+        },
+        deviceIdProvider = { deviceIdProvider.deviceId() },
+    )
 
     return AppDependencies(
-        apiBaseUrl = "",
+        apiBaseUrl = apiBaseUrl,
         observeTrustedFeed = ObserveTrustedFeedUseCase(
             articleRepository = articleRepository,
             preferencesRepository = preferencesRepository,
@@ -40,13 +82,15 @@ fun createIosAppDependencies(): AppDependencies {
             articleRepository = articleRepository,
             preferencesRepository = preferencesRepository,
         ),
-        saveArticle = SaveArticleUseCase(articleRepository),
-        markArticleRead = MarkArticleReadUseCase(articleRepository),
+        saveArticle = SaveArticleUseCase(articleRepository, newsAnalytics),
+        markArticleRead = MarkArticleReadUseCase(articleRepository, newsAnalytics),
         refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
         loadMoreFeed = LoadMoreFeedUseCase(articleRepository, preferencesRepository),
         preferencesRepository = preferencesRepository,
-        authRepository = authRepository,
-        notificationInbox = InMemoryNotificationInboxRepository(),
+        authRepository = IosAuthRepository(),
+        notificationInbox = inboxRepository,
+        newsAnalytics = newsAnalytics,
+        remoteDataSource = remoteDataSource,
         articleSpeechReader = createArticleSpeechReader(),
     )
 }

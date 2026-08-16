@@ -1,0 +1,8 @@
+TEAM_ID=
+BUNDLE_ID=com.prod.contentnews
+APP_NAME=EyeNewz
+NEWS_API_KEY=
+NEWS_API_BASE_URL=https://api.eyenewz.com
+USE_FAKE_NEWS=false
+
+#include? "Secrets.xcconfig"
