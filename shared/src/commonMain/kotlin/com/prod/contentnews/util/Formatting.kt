@@ -1,13 +1,12 @@
 package com.prod.contentnews.util
 
 import com.prod.contentnews.core.model.Article
-import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 fun Article.relativePublishedTime(): String =
-    formatRelativeTime(publishedAtEpochMillis, Clock.System.now().toEpochMilliseconds())
+    formatRelativeTime(publishedAtEpochMillis, kotlin.time.Clock.System.now().toEpochMilliseconds())
 
 /**
  * App deep link for a story. Prefer this over the publisher URL so installs
@@ -64,7 +63,7 @@ fun Article.absolutePublishedDate(): String {
     return "${localDate.dayOfMonth} $month ${localDate.year}"
 }
 
-fun formatRelativeTime(epochMillis: Long, nowMillis: Long = Clock.System.now().toEpochMilliseconds()): String {
+fun formatRelativeTime(epochMillis: Long, nowMillis: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()): String {
     val diffMillis = (nowMillis - epochMillis).coerceAtLeast(0)
     val minutes = diffMillis / 60_000
     return when {

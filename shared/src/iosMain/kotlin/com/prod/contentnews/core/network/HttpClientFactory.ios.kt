@@ -9,8 +9,10 @@ import io.ktor.http.HttpHeaders
 actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Darwin) {
         installNewsJson()
-        configureRequest {
-            setTimeoutInterval(30.0)
+        engine {
+            configureRequest {
+                setTimeoutInterval(30.0)
+            }
         }
         defaultRequest {
             header(HttpHeaders.CacheControl, "no-cache")
@@ -22,8 +24,10 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
 
 actual fun createImageHttpClient(apiKey: String): HttpClient =
     HttpClient(Darwin) {
-        configureRequest {
-            setTimeoutInterval(30.0)
+        engine {
+            configureRequest {
+                setTimeoutInterval(30.0)
+            }
         }
         defaultRequest {
             header(

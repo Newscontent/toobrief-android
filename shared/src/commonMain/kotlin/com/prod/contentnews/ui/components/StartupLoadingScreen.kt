@@ -45,6 +45,7 @@ import com.prod.contentnews.ui.theme.BrandRed
 import com.prod.contentnews.ui.theme.FeedTapBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -206,7 +207,7 @@ private fun BrandMark(
             )
             val orbitRad = ringRadius * 0.88f
             for (i in 0 until 3) {
-                val angle = Math.toRadians((orbitDegrees + i * 120.0))
+                val angle = (orbitDegrees + i * 120.0) / 180.0 * PI
                 val x = cx + orbitRad * cos(angle).toFloat()
                 val y = cy + orbitRad * sin(angle).toFloat()
                 drawCircle(

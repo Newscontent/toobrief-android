@@ -10,7 +10,6 @@ import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
@@ -194,7 +193,7 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
             if (today !in completedDays && newCount >= DAILY_RITUAL_GOAL) {
                 ritualJustCompleted = true
                 completedDays = (completedDays + today).toMutableSet()
-                val pruneBefore = Clock.System.now()
+                val pruneBefore = kotlin.time.Clock.System.now()
                     .toLocalDateTime(TimeZone.currentSystemDefault())
                     .date
                     .minus(60, DateTimeUnit.DAY)
@@ -248,10 +247,10 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
         }
 
         fun todayIso(): String =
-            Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+            kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
 
         fun yesterdayIso(): String =
-            Clock.System.now()
+            kotlin.time.Clock.System.now()
                 .toLocalDateTime(TimeZone.currentSystemDefault())
                 .date
                 .minus(1, DateTimeUnit.DAY)

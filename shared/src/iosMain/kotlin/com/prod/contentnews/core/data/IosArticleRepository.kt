@@ -18,9 +18,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlin.concurrent.AtomicReference
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
@@ -48,7 +50,7 @@ class IosArticleRepository(
     private val articles = MutableStateFlow(loadCache())
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
-    private val protectedArticleIds = linkedSetOf<String>()
+    private val protectedArticleIds = AtomicReference(emptySet<String>())
 
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> = articles
 
@@ -104,12 +106,12 @@ class IosArticleRepository(
     override fun protectArticle(articleId: String) {
         val trimmed = articleId.trim()
         if (trimmed.isNotEmpty()) {
-            synchronized(protectedArticleIds) { protectedArticleIds.add(trimmed) }
+            protectedArticleIds.value = protectedArticleIds.value + trimmed
         }
     }
 
     override fun unprotectArticle(articleId: String) {
-        synchronized(protectedArticleIds) { protectedArticleIds.remove(articleId.trim()) }
+        protectedArticleIds.value = protectedArticleIds.value - articleId.trim()
     }
 
     override fun hasMoreFeed(): Boolean = hasMore
@@ -132,7 +134,7 @@ class IosArticleRepository(
         )
         val visibleCount = unseen.count { it.hasFeedVisual() }
         mutex.withLock {
-            val keepIds = synchronized(protectedArticleIds) { protectedArticleIds.toSet() }
+            val keepIds = protectedArticleIds.value
             val kept = articles.value.filter { article ->
                 article.isSaved || article.id in keepIds
             }
@@ -250,6 +252,7 @@ class IosArticleRepository(
         return collected
     }
 
+    @OptIn(ExperimentalForeignApi::class)
     private fun persistLocked(next: List<Article>) {
         articles.value = next
         runCatching {
@@ -266,6 +269,7 @@ class IosArticleRepository(
         }
     }
 
+    @OptIn(ExperimentalForeignApi::class)
     private fun loadCache(): List<Article> {
         val path = cacheFilePath()
         val raw = NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null) ?: return emptyList()
