@@ -19,6 +19,7 @@ import com.prod.contentnews.core.network.KtorNewsAnalytics
 import com.prod.contentnews.core.network.KtorNewsRemoteDataSource
 import com.prod.contentnews.core.network.NewsRemoteDataSource
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
+import com.prod.contentnews.feature.feedback.InMemoryFeedbackRepository
 import com.prod.contentnews.platform.createArticleSpeechReader
 
 fun createIosAppDependencies(): AppDependencies {
@@ -91,6 +92,7 @@ fun createIosAppDependencies(): AppDependencies {
         preferencesRepository = preferencesRepository,
         authRepository = authRepository,
         notificationInbox = inboxRepository,
+        feedbackRepository = InMemoryFeedbackRepository(),
         newsAnalytics = newsAnalytics,
         remoteDataSource = remoteDataSource,
         articleSpeechReader = createArticleSpeechReader(),

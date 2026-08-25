@@ -39,6 +39,20 @@ interface NewsRemoteDataSource {
     suspend fun fetchArticle(articleId: String): Article? = null
 
     suspend fun fetchActivePostcards(): List<SharePostcard> = emptyList()
+
+    /**
+     * Submits in-app feedback to the backend admin inbox.
+     * Returns the server feedback id when accepted.
+     */
+    suspend fun submitFeedback(
+        deviceId: String,
+        type: String,
+        body: String,
+        attachmentUri: String? = null,
+        platform: String = "android",
+        appVersion: String = "",
+        articleId: String = "",
+    ): String? = null
 }
 
 const val FEED_PAGE_SIZE = 20
@@ -143,6 +157,24 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
         shareUrl = resolvedShare,
     )
 }
+
+@Serializable
+data class FeedbackSubmitRequestDto(
+    val deviceId: String = "anonymous",
+    val type: String,
+    val body: String,
+    val articleId: String = "",
+    val attachmentUri: String? = null,
+    val platform: String = "android",
+    val appVersion: String = "",
+)
+
+@Serializable
+data class FeedbackSubmitResponseDto(
+    val accepted: Boolean = false,
+    val id: String = "",
+    val serverTimeEpochMillis: Long = 0L,
+)
 
 @Serializable
 enum class ContentLicense {

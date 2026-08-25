@@ -15,6 +15,8 @@ import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.network.NewsAnalytics
 import com.prod.contentnews.core.network.NewsRemoteDataSource
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
+import com.prod.contentnews.feature.feedback.FeedbackRepository
+import com.prod.contentnews.feature.feedback.InMemoryFeedbackRepository
 import com.prod.contentnews.platform.ArticleSpeechReader
 import com.prod.contentnews.platform.NoOpArticleSpeechReader
 
@@ -32,6 +34,7 @@ data class AppDependencies(
     val preferencesRepository: UserPreferencesRepository,
     val authRepository: AuthRepository,
     val notificationInbox: NotificationInboxRepository,
+    val feedbackRepository: FeedbackRepository = InMemoryFeedbackRepository(),
     val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
     val remoteDataSource: NewsRemoteDataSource? = null,
     val articleSpeechReader: ArticleSpeechReader = NoOpArticleSpeechReader(),

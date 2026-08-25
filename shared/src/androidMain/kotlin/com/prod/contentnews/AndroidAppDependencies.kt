@@ -10,6 +10,7 @@ import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.auth.UnavailableAuthRepository
 import com.prod.contentnews.core.database.ContentDatabase
 import com.prod.contentnews.core.database.RoomArticleRepository
+import com.prod.contentnews.core.datastore.DataStoreFeedbackRepository
 import com.prod.contentnews.core.datastore.DataStoreNotificationInboxRepository
 import com.prod.contentnews.core.datastore.DataStoreUserPreferencesRepository
 import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
@@ -112,6 +113,19 @@ object AndroidDependencyGraph {
         val db = getDatabase(appContext)
         val preferencesRepository = DataStoreUserPreferencesRepository(appContext)
         val inboxRepository = getNotificationInbox(appContext)
+        val feedbackRepository = DataStoreFeedbackRepository(
+            context = appContext,
+            deviceIdProvider = { deviceIdProvider.deviceId() },
+            remoteSubmit = { deviceId, type, body, attachmentUri ->
+                remoteDataSource.submitFeedback(
+                    deviceId = deviceId,
+                    type = type,
+                    body = body,
+                    attachmentUri = attachmentUri,
+                    platform = "android",
+                )
+            },
+        )
         val articleRepository = RoomArticleRepository(
             articleDao = db.articleDao(),
             readArticleIdDao = db.readArticleIdDao(),
@@ -157,6 +171,7 @@ object AndroidDependencyGraph {
             preferencesRepository = preferencesRepository,
             authRepository = authRepository,
             notificationInbox = inboxRepository,
+            feedbackRepository = feedbackRepository,
             newsAnalytics = newsAnalytics,
             remoteDataSource = remoteDataSource,
             articleSpeechReader = createArticleSpeechReader(),

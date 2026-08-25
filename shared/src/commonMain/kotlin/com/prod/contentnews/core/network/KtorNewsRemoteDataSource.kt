@@ -212,6 +212,41 @@ class KtorNewsRemoteDataSource(
         }.getOrDefault(emptyList())
     }
 
+    override suspend fun submitFeedback(
+        deviceId: String,
+        type: String,
+        body: String,
+        attachmentUri: String?,
+        platform: String,
+        appVersion: String,
+        articleId: String,
+    ): String? {
+        val normalizedBase = baseUrl.trimEnd('/')
+        if (normalizedBase.isBlank()) return null
+        return runCatching {
+            val response = httpClient.post("$normalizedBase/api/v1/feedback") {
+                contentType(ContentType.Application.Json)
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                setBody(
+                    FeedbackSubmitRequestDto(
+                        deviceId = deviceId,
+                        type = type,
+                        body = body,
+                        articleId = articleId,
+                        attachmentUri = attachmentUri,
+                        platform = platform,
+                        appVersion = appVersion,
+                    ),
+                )
+            }
+            if (!response.status.isSuccess()) return null
+            val payload = response.body<FeedbackSubmitResponseDto>()
+            payload.id.takeIf { payload.accepted && it.isNotBlank() }
+        }.getOrNull()
+    }
+
     private fun io.ktor.client.request.HttpRequestBuilder.applyFeedParams(
         preferences: UserNewsPreferences,
         deviceId: String,

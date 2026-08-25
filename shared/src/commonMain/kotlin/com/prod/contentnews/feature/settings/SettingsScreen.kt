@@ -75,22 +75,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
-import com.prod.contentnews.core.auth.AuthRepository
-import com.prod.contentnews.core.auth.AuthResult
-import com.prod.contentnews.core.auth.AuthUser
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.localization.localizedName
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
-import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.feature.feedback.FeedbackHomeRoute
+import com.prod.contentnews.platform.openAppStoreListing
 import com.prod.contentnews.ui.components.CityPicker
 import com.prod.contentnews.ui.components.InterestCardGrid
 import com.prod.contentnews.ui.theme.Dimens
-import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
@@ -102,6 +99,7 @@ private enum class ProfileSubScreen {
     Reading,
     Feed,
     Legal,
+    Options,
 }
 
 @Composable
@@ -112,17 +110,28 @@ fun SettingsRoute(
 ) {
     var showNotificationInbox by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
+    var showFeedback by remember { mutableStateOf(false) }
     var subScreen by remember { mutableStateOf<ProfileSubScreen?>(null) }
 
-    val nestedOpen = showNotificationSettings || showNotificationInbox || subScreen != null
+    val nestedOpen =
+        showNotificationSettings || showNotificationInbox || showFeedback || subScreen != null
     com.prod.contentnews.PlatformBackHandler(enabled = nestedOpen) {
         when {
             showNotificationSettings -> showNotificationSettings = false
             showNotificationInbox -> showNotificationInbox = false
+            showFeedback -> showFeedback = false
             else -> subScreen = null
         }
     }
 
+    if (showFeedback) {
+        FeedbackHomeRoute(
+            repository = dependencies.feedbackRepository,
+            onBack = { showFeedback = false },
+            modifier = modifier,
+        )
+        return
+    }
     if (showNotificationSettings) {
         NotificationSettingsRoute(
             dependencies = dependencies,
@@ -223,6 +232,29 @@ fun SettingsRoute(
             )
             return
         }
+        ProfileSubScreen.Options -> {
+            OptionsOverviewRoute(
+                preferences = preferences,
+                onBack = { subScreen = null },
+                onOpen = { destination ->
+                    when (destination) {
+                        ProfileDestination.Language -> subScreen = ProfileSubScreen.Language
+                        ProfileDestination.Notifications -> {
+                            subScreen = null
+                            showNotificationInbox = true
+                        }
+                        ProfileDestination.Appearance -> subScreen = ProfileSubScreen.Appearance
+                        ProfileDestination.Reading -> subScreen = ProfileSubScreen.Reading
+                        ProfileDestination.Feed -> subScreen = ProfileSubScreen.Feed
+                        ProfileDestination.Legal -> subScreen = ProfileSubScreen.Legal
+                    }
+                },
+                modifier = modifier,
+                canvas = canvas,
+                cardSurface = cardSurface,
+            )
+            return
+        }
         null -> Unit
     }
 
@@ -266,12 +298,82 @@ fun SettingsRoute(
                         text = "EyeNewz — AI, careers & current affairs in minutes.\nhttps://eyenewz.com",
                     )
                 },
-                onFeedback = {
-                    SafeExternalUrl
-                        .sanitizeBrowsable("mailto:support@eyenewz.com?subject=EyeNewz%20feedback")
-                        ?.let { uriHandler.openUri(it) }
+                onRateApp = { openAppStoreListing() },
+                onFeedback = { showFeedback = true },
+                onOpenSettingsOverview = { subScreen = ProfileSubScreen.Options },
+                onVideoWifiOnly = viewModel::setVideoWifiOnly,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OptionsOverviewRoute(
+    preferences: UserNewsPreferences,
+    onBack: () -> Unit,
+    onOpen: (ProfileDestination) -> Unit,
+    modifier: Modifier = Modifier,
+    canvas: Color,
+    cardSurface: Color,
+) {
+    val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = canvas,
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                 },
             )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = Dimens.ScreenHorizontal),
+        ) {
+            ProfileSection(title = "Preferences", cardSurface = cardSurface) {
+                ProfileNavRow(
+                    icon = Icons.Filled.Language,
+                    title = strings.language,
+                    subtitle = preferences.language.nativeName,
+                    onClick = { onOpen(ProfileDestination.Language) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Notifications,
+                    title = "Notifications",
+                    subtitle = if (preferences.notificationsEnabled) "On" else "Off",
+                    onClick = { onOpen(ProfileDestination.Notifications) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Palette,
+                    title = "Appearance",
+                    subtitle = "${preferences.themeMode.name} · ${preferences.textSize.name}",
+                    onClick = { onOpen(ProfileDestination.Appearance) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.MenuBook,
+                    title = strings.readingPreferences,
+                    subtitle = preferences.region.displayName,
+                    onClick = { onOpen(ProfileDestination.Reading) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Tune,
+                    title = "Briefing interests",
+                    onClick = { onOpen(ProfileDestination.Feed) },
+                    showDivider = false,
+                )
+            }
         }
     }
 }
@@ -321,7 +423,7 @@ private fun LanguageSettingsRoute(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = Dimens.MinTouch)
+                                .heightIn(min = 56.dp)
                                 .clickable { onLanguage(language) }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -879,7 +981,7 @@ private fun ProfileNavRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = Dimens.MinTouch)
+                .heightIn(min = 56.dp)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

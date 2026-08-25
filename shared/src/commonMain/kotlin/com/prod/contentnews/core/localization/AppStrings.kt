@@ -55,6 +55,16 @@ data class AppStrings(
     val allowNotificationsBody: String,
     val allow: String,
     val dontAllow: String,
+    val feedback: String,
+    val newFeedback: String,
+    val feedbackEmptyTitle: String,
+    val feedbackEmptyBody: String,
+    val sendFeedback: String,
+    val feedbackType: String,
+    val yourFeedback: String,
+    val attachMedia: String,
+    val submitFeedback: String,
+    val feedbackSavedLocally: String,
 )
 
 object LocalizedStrings {
@@ -128,6 +138,16 @@ object LocalizedStrings {
         allowNotificationsBody = "Breaking stories and daily Mind Fuel reminders.",
         allow = "Allow",
         dontAllow = "Don't allow",
+        feedback = "Feedback",
+        newFeedback = "New feedback",
+        feedbackEmptyTitle = "Nothing here yet",
+        feedbackEmptyBody = "Tell us what’s broken, missing, or delightful. Tap New feedback below.",
+        sendFeedback = "Send feedback",
+        feedbackType = "Feedback type",
+        yourFeedback = "Your feedback",
+        attachMedia = "Attach media",
+        submitFeedback = "Submit",
+        feedbackSavedLocally = "Thanks — sent to EyeNewz",
     )
 
     private val hindi = english.copy(
