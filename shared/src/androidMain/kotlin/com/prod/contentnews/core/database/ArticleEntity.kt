@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.util.sanitizeNewsText
+import com.prod.contentnews.core.model.GeoScope
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.TrustSignal
@@ -40,6 +41,12 @@ data class ArticleEntity(
     val posterUrl: String? = null,
     val summaryOrigin: String? = null,
     val lede: String? = null,
+    val contentLanguage: String = "en",
+    val geoScope: String = GeoScope.National.name,
+    val countryCode: String = "global",
+    val geoState: String? = null,
+    val geoCity: String? = null,
+    val isTrending: Boolean = false,
 )
 
 fun ArticleEntity.asExternalModel(): Article =
@@ -75,6 +82,12 @@ fun ArticleEntity.asExternalModel(): Article =
         posterUrl = posterUrl ?: imageUrl,
         summaryOrigin = summaryOrigin,
         lede = lede?.sanitizeNewsText(),
+        contentLanguage = contentLanguage,
+        geoScope = runCatching { GeoScope.valueOf(geoScope) }.getOrDefault(GeoScope.National),
+        countryCode = countryCode,
+        geoState = geoState,
+        geoCity = geoCity,
+        isTrending = isTrending,
     )
 
 fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.feedRank ?: 0): ArticleEntity =
@@ -109,6 +122,12 @@ fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.
         posterUrl = posterUrl ?: imageUrl,
         summaryOrigin = summaryOrigin,
         lede = lede,
+        contentLanguage = contentLanguage,
+        geoScope = geoScope.name,
+        countryCode = countryCode,
+        geoState = geoState,
+        geoCity = geoCity,
+        isTrending = isTrending,
     )
 
 private fun List<TrustSignal>.toStorageString(): String =

@@ -7,13 +7,14 @@ import androidx.room.TypeConverters
 import com.prod.contentnews.core.model.NewsCategory
 
 @Database(
-    entities = [ArticleEntity::class],
-    version = 7,
+    entities = [ArticleEntity::class, ReadArticleIdEntity::class],
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(NewsTypeConverters::class)
 abstract class ContentDatabase : RoomDatabase() {
     abstract fun articleDao(): ArticleDao
+    abstract fun readArticleIdDao(): ReadArticleIdDao
 }
 
 class NewsTypeConverters {

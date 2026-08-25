@@ -1,13 +1,21 @@
 package com.prod.contentnews.util
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.network.RSS_UNDATED_PUBLISHED_AT_EPOCH_MILLIS
+import com.prod.contentnews.core.network.RSS_UNDATED_TAG
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
-fun Article.relativePublishedTime(): String =
-    formatRelativeTime(publishedAtEpochMillis, Clock.System.now().toEpochMilliseconds())
+fun Article.relativePublishedTime(): String {
+    if (RSS_UNDATED_TAG in tags ||
+        publishedAtEpochMillis <= RSS_UNDATED_PUBLISHED_AT_EPOCH_MILLIS
+    ) {
+        return "Recently"
+    }
+    return formatRelativeTime(publishedAtEpochMillis, Clock.System.now().toEpochMilliseconds())
+}
 
 /**
  * App deep link for a story. Prefer this over the publisher URL so installs
@@ -30,16 +38,21 @@ fun buildArticleShareUrl(
     return "$base?${params.joinToString("&")}"
 }
 
-/** Short WhatsApp caption only — story body lives in the shared image card. */
+/** Caption: original publisher URL plus EyeNewz deep link. No article body. */
 fun buildWhatsAppShareText(
     article: Article,
     referrerUserId: String? = null,
 ): String {
-    val link = buildArticleShareUrl(article.id, referrerUserId)
+    val appLink = buildArticleShareUrl(article.id, referrerUserId)
+    val original = article.originalUrl.trim()
     return buildString {
-        append("Save time. Read news in minutes on EyeNewz · ClearTake.")
+        append("Full story at the publisher (they own the copyright):")
         append("\n")
-        append(link)
+        append(original.ifBlank { appLink })
+        append("\n\n")
+        append("Also on EyeNewz:")
+        append("\n")
+        append(appLink)
     }
 }
 
@@ -69,14 +82,23 @@ fun formatRelativeTime(epochMillis: Long, nowMillis: Long = Clock.System.now().t
     val minutes = diffMillis / 60_000
     return when {
         minutes < 1 -> "just now"
-        minutes < 60 -> "$minutes min ago"
-        minutes < 1_440 -> "${minutes / 60} hr ago"
+        minutes < 60 -> if (minutes <= 5) "few minutes ago" else "$minutes minutes ago"
+        minutes < 120 -> "an hour ago"
+        minutes < 360 -> "few hours ago"
+        minutes < 1_440 -> "${minutes / 60} hours ago"
+        minutes < 2_880 -> "a day ago"
         minutes < 43_200 -> "${minutes / 1_440} days ago"
         else -> "${minutes / 43_200} mo ago"
     }
 }
 
-const val FEED_SUMMARY_WORD_LIMIT = 75
+const val FEED_SUMMARY_WORD_LIMIT = 70
+
+/** Soft floor when snapping a long brief back to the previous sentence. */
+internal const val FEED_SUMMARY_SENTENCE_FLOOR = 25
+
+/** Extra words allowed so the last sentence can finish instead of cutting mid-thought. */
+internal const val FEED_SUMMARY_SOFT_STRETCH = 30
 
 private val htmlTagPattern = Regex("<[^>]+>")
 private val decimalEntityPattern = Regex("&#(\\d+);")
@@ -134,8 +156,68 @@ private fun Int.toUnicodeString(): String? =
         else -> null
     }
 
-fun String.toSixtyWordSummary(): String {
-    val words = trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    if (words.size <= FEED_SUMMARY_WORD_LIMIT) return words.joinToString(" ")
-    return words.take(FEED_SUMMARY_WORD_LIMIT).joinToString(" ") + "…"
+fun String.toSixtyWordSummary(): String = toSentenceAwareWordLimit(FEED_SUMMARY_WORD_LIMIT)
+
+/**
+ * Feed headline display: keep full wording; only soft-trim extremely long titles at a word.
+ */
+fun String.toFeedHeadlineDisplay(maxChars: Int = 140): String {
+    val cleaned = sanitizeNewsText()
+    if (cleaned.length <= maxChars) return cleaned
+    val truncated = cleaned.take(maxChars)
+    val lastSpace = truncated.lastIndexOf(' ')
+    val cut = if (lastSpace >= (maxChars * 0.55).toInt()) {
+        truncated.substring(0, lastSpace)
+    } else {
+        truncated
+    }
+    return cut.trimEnd(',', ';', ':', '—', '-', ' ') + "…"
 }
+
+/**
+ * Cap near [wordLimit] words, always preferring a complete sentence ending in `.!?`.
+ * Stretches a little past the cap when needed so users never see a mid-sentence cut.
+ */
+fun String.toSentenceAwareWordLimit(
+    wordLimit: Int = FEED_SUMMARY_WORD_LIMIT,
+    sentenceFloor: Int = FEED_SUMMARY_SENTENCE_FLOOR,
+    softStretch: Int = FEED_SUMMARY_SOFT_STRETCH,
+): String {
+    val cleaned = trim().trimEnd('…').trim()
+    val words = cleaned.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return ""
+
+    fun snapToLastSentence(text: String, minWords: Int): String? {
+        val end = text.indexOfLast { ch -> ch == '.' || ch == '!' || ch == '?' }
+        if (end < 0) return null
+        val snapped = text.substring(0, end + 1).trim()
+        val count = snapped.split(Regex("\\s+")).count { it.isNotEmpty() }
+        return snapped.takeIf { count >= minWords }
+    }
+
+    if (words.size <= wordLimit) {
+        // Drop a trailing incomplete clause left by RSS "…".
+        return snapToLastSentence(words.joinToString(" "), minWords = 1)
+            ?: words.joinToString(" ")
+    }
+
+    val limited = words.take(wordLimit).joinToString(" ")
+    snapToLastSentence(limited, minWords = minOf(sentenceFloor, (wordLimit * 0.4).toInt().coerceAtLeast(1)))
+        ?.let { return it }
+
+    val softCap = wordLimit + softStretch
+    val extended = words.take(softCap).joinToString(" ")
+    snapToLastSentence(extended, minWords = sentenceFloor)?.let { return it }
+    // Any sentence end in the soft window is better than a mid-clause cut.
+    snapToLastSentence(extended, minWords = 1)?.let { return it }
+
+    for (n in minOf(words.size, softCap) downTo sentenceFloor) {
+        val candidate = words.take(n).joinToString(" ")
+        if (candidate.isNotEmpty() && candidate.last() in ".!?") return candidate
+    }
+
+    // Last resort: whole-word cut only (never mid-word).
+    return words.take(wordLimit).joinToString(" ").trimEnd(',', ';', ':', '—', '-', '…') + "…"
+}
+
+internal fun String.toWordLimit(wordLimit: Int): String = toSentenceAwareWordLimit(wordLimit)

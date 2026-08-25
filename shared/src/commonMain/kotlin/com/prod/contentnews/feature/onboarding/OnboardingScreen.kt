@@ -1,9 +1,11 @@
 package com.prod.contentnews.feature.onboarding
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,33 +29,44 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.ImeAction
 import com.prod.contentnews.AppDependencies
+import com.prod.contentnews.core.localization.AppStrings
+import com.prod.contentnews.core.localization.LocalizedStrings
+import com.prod.contentnews.core.localization.localizedName
 import com.prod.contentnews.core.model.AppLanguage
+import com.prod.contentnews.core.model.IndiaCityCatalog
 import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.model.onboardingOrder
+import com.prod.contentnews.ui.components.CityPicker
 import com.prod.contentnews.ui.components.InterestCardGrid
-import com.prod.contentnews.ui.theme.BrandRed
+import com.prod.contentnews.ui.theme.AccentSoft
+import com.prod.contentnews.ui.theme.AccentSoftDark
 import com.prod.contentnews.ui.theme.BrandRedSoft
+import com.prod.contentnews.ui.theme.FeedCanvasDark
 import com.prod.contentnews.ui.theme.feedAccentColor
+import com.prod.contentnews.ui.theme.relativeLuminance
+
 private enum class OnboardingStep {
-    Language,
-    Region,
+    Country,
     Topics,
     City,
 }
@@ -66,120 +81,266 @@ fun OnboardingRoute(
         OnboardingViewModel(preferencesRepository = dependencies.preferencesRepository)
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
-    var step by remember { mutableStateOf(OnboardingStep.Region) }
+    val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
+    var step by remember { mutableStateOf(OnboardingStep.Country) }
+    var countryDraft by remember { mutableStateOf(NewsRegion.India) }
     var selectedInterests by remember {
-        mutableStateOf(InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics))
+        mutableStateOf(
+            InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics)
+                .ifEmpty { setOf(InterestCard.Trending.label) },
+        )
     }
     var cityDraft by remember { mutableStateOf(preferences.city.orEmpty()) }
-
-    LaunchedEffect(Unit) {
-        viewModel.setLanguage(AppLanguage.English)
-    }
-
-    fun finishOnboarding(interests: Set<String>, city: String?) {
+    val finishNow = rememberUpdatedState {
+        val interests = selectedInterests.ifEmpty { InterestCard.defaultSkipSelection }
+        val city = cityDraft.trim().takeIf { it.isNotEmpty() }
+        if (city != null) {
+            viewModel.setCity(city)
+        }
         viewModel.completeOnboarding(interests, city)
         onComplete()
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-    ) {
-        when (step) {
-            OnboardingStep.Language -> {
-                // English-only product: skip Hindi / multi-language picker.
-                LaunchedEffect(Unit) {
-                    viewModel.setLanguage(AppLanguage.English)
-                    step = OnboardingStep.Region
+    OnboardingCanvas(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            StepDots(
+                current = step.ordinal,
+                total = OnboardingStep.entries.size,
+                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+            )
+            Box(modifier = Modifier.weight(1f)) {
+                when (step) {
+                    OnboardingStep.Country -> CountryStep(
+                        selected = countryDraft,
+                        language = preferences.language,
+                        strings = strings,
+                        onSelect = { region ->
+                            countryDraft = region
+                            viewModel.setRegion(region)
+                        },
+                        onNext = { step = OnboardingStep.Topics },
+                    )
+                    OnboardingStep.Topics -> InterestsStep(
+                        selectedLabels = selectedInterests,
+                        language = preferences.language,
+                        strings = strings,
+                        onToggle = { label ->
+                            selectedInterests = when {
+                                label in selectedInterests -> selectedInterests - label
+                                selectedInterests.size >= InterestCard.MAX_SELECTION -> selectedInterests
+                                else -> selectedInterests + label
+                            }
+                        },
+                        onDone = { step = OnboardingStep.City },
+                        onSkip = {
+                            selectedInterests = InterestCard.defaultSkipSelection
+                            step = OnboardingStep.City
+                        },
+                    )
+                    OnboardingStep.City -> CityStep(
+                        city = cityDraft,
+                        language = preferences.language,
+                        strings = strings,
+                        showLocalBoost = countryDraft == NewsRegion.India,
+                        onCityChange = { cityDraft = it },
+                        onSkip = { finishNow.value() },
+                        onDone = { finishNow.value() },
+                    )
                 }
             }
-            OnboardingStep.Region -> RegionStep(
-                selected = preferences.region,
-                onSelect = viewModel::setRegion,
-                onNext = { step = OnboardingStep.Topics },
-            )
-            OnboardingStep.Topics -> InterestsStep(
-                selectedLabels = selectedInterests,
-                onToggle = { label ->
-                    selectedInterests = when {
-                        label in selectedInterests -> selectedInterests - label
-                        selectedInterests.size >= InterestCard.MAX_SELECTION -> selectedInterests
-                        else -> selectedInterests + label
-                    }
-                },
-                onDone = { step = OnboardingStep.City },
-                onSkip = {
-                    finishOnboarding(InterestCard.defaultSkipSelection, cityDraft.trim().ifBlank { null })
-                },
-            )
-            OnboardingStep.City -> CityStep(
-                city = cityDraft,
-                onCityChange = { cityDraft = it },
-                onDone = {
-                    finishOnboarding(
-                        selectedInterests.ifEmpty { InterestCard.defaultSkipSelection },
-                        cityDraft.trim().ifBlank { null },
-                    )
-                },
-                onSkip = {
-                    finishOnboarding(
-                        selectedInterests.ifEmpty { InterestCard.defaultSkipSelection },
-                        null,
-                    )
-                },
-            )
         }
     }
 }
 
 @Composable
-private fun LanguageStep(
-    selected: AppLanguage,
-    onSelect: (AppLanguage) -> Unit,
-    onNext: () -> Unit,
+private fun OnboardingCanvas(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
-    OnboardingScaffold(
-        title = "Choose your Language",
-        subtitle = "अपनी भाषा चुनें",
-        actionLabel = "Continue",
-        onAction = onNext,
-        enabled = true,
+    val dark = MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = if (dark) {
+                        listOf(FeedCanvasDark, AccentSoftDark)
+                    } else {
+                        listOf(Color(0xFFF8FBFA), AccentSoft.copy(alpha = 0.55f), Color(0xFFEEF6F4))
+                    },
+                ),
+            ),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SimpleOptionRow(
-                label = "English",
-                selected = selected == AppLanguage.English,
-                onClick = { onSelect(AppLanguage.English) },
+        content()
+    }
+}
+
+@Composable
+private fun StepDots(
+    current: Int,
+    total: Int,
+    modifier: Modifier = Modifier,
+) {
+    val accent = feedAccentColor()
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(total) { index ->
+            val active = index <= current
+            Box(
+                modifier = Modifier
+                    .height(8.dp)
+                    .width(if (index == current) 22.dp else 8.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (active) accent else MaterialTheme.colorScheme.outlineVariant,
+                    ),
             )
-            SimpleOptionRow(
-                label = "हिंदी",
-                selected = selected == AppLanguage.Hindi,
-                onClick = { onSelect(AppLanguage.Hindi) },
-            )
+            if (index < total - 1) {
+                Spacer(modifier = Modifier.width(6.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun RegionStep(
+private fun PrimaryPillButton(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val accent = feedAccentColor()
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .shadow(if (enabled) 8.dp else 0.dp, CircleShape, clip = false),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = accent,
+            disabledContainerColor = accent.copy(alpha = 0.35f),
+        ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+    ) {
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun CountryStep(
     selected: NewsRegion,
+    language: AppLanguage,
+    strings: AppStrings,
     onSelect: (NewsRegion) -> Unit,
     onNext: () -> Unit,
 ) {
-    OnboardingScaffold(
-        title = "Your news region",
-        subtitle = "Pick where you want headlines from first.",
-        actionLabel = "Continue",
-        onAction = onNext,
-        enabled = true,
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            NewsRegion.entries.forEach { region ->
-                SimpleOptionRow(
-                    label = region.displayName,
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = strings.chooseCountry,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = strings.chooseCountrySubtitle,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NewsRegion.onboardingOrder().forEach { region ->
+                CountryCard(
+                    region = region,
+                    language = language,
                     selected = selected == region,
+                    featured = region == NewsRegion.India,
                     onClick = { onSelect(region) },
                 )
+            }
+        }
+        PrimaryPillButton(
+            label = strings.continueLabel,
+            onClick = onNext,
+            enabled = true,
+            modifier = Modifier.padding(vertical = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun CountryCard(
+    region: NewsRegion,
+    language: AppLanguage,
+    selected: Boolean,
+    featured: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = feedAccentColor()
+    val scale by animateFloatAsState(if (selected) 1.02f else 1f)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(if (featured) 22.dp else 18.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(if (featured) 22.dp else 18.dp),
+        color = if (selected) BrandRedSoft else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        shadowElevation = if (featured || selected) 6.dp else 2.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .border(
+                    width = if (selected) 2.dp else 0.dp,
+                    color = if (selected) accent else Color.Transparent,
+                    shape = RoundedCornerShape(if (featured) 22.dp else 18.dp),
+                )
+                .padding(horizontal = 16.dp, vertical = if (featured) 18.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = region.localizedName(language),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = region.displayName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(accent, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -188,40 +349,47 @@ private fun RegionStep(
 @Composable
 private fun InterestsStep(
     selectedLabels: Set<String>,
+    language: AppLanguage,
+    strings: AppStrings,
     onToggle: (String) -> Unit,
     onDone: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    val accent = feedAccentColor()
+    val canContinue = InterestCard.selectionSatisfiesMinimum(selectedLabels)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "What are you into?",
+            text = strings.whatAreYouInto,
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
         )
         Text(
-            text = "Pick 3–8 interests for your For You feed.",
+            text = strings.pickInterests,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(12.dp))
-        val scroll = rememberScrollState()
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(scroll),
+                .verticalScroll(rememberScrollState()),
         ) {
             InterestCardGrid(
                 selectedLabels = selectedLabels,
                 onToggle = onToggle,
+                language = language,
+                cards = InterestCard.onboardingCards,
             )
         }
         Text(
-            text = "${selectedLabels.size} selected · min ${InterestCard.MIN_SELECTION}",
+            text = when {
+                InterestCard.Trending.label in selectedLabels && selectedLabels.size == 1 ->
+                    "Trending selected · ready"
+                else -> "${selectedLabels.size} selected"
+            },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
@@ -231,18 +399,17 @@ private fun InterestsStep(
                 .fillMaxWidth()
                 .padding(vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = onSkip, modifier = Modifier.weight(1f)) {
-                Text("Skip")
+                Text(strings.skip, fontWeight = FontWeight.Medium)
             }
-            Button(
+            PrimaryPillButton(
+                label = strings.continueLabel,
                 onClick = onDone,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
-                enabled = selectedLabels.size >= InterestCard.MIN_SELECTION,
-            ) {
-                Text("Continue")
-            }
+                enabled = canContinue,
+                modifier = Modifier.weight(1.4f),
+            )
         }
     }
 }
@@ -250,126 +417,66 @@ private fun InterestsStep(
 @Composable
 private fun CityStep(
     city: String,
+    language: AppLanguage,
+    strings: AppStrings,
+    showLocalBoost: Boolean,
     onCityChange: (String) -> Unit,
-    onDone: () -> Unit,
     onSkip: () -> Unit,
-) {
-    val accent = feedAccentColor()
-    OnboardingScaffold(
-        title = "Your city (optional)",
-        subtitle = "Helps Local News in For You. No GPS — type a city or district.",
-        actionLabel = "Start reading",
-        onAction = onDone,
-        enabled = true,
-        secondaryLabel = "Skip",
-        onSecondary = onSkip,
-    ) {
-        OutlinedTextField(
-            value = city,
-            onValueChange = onCityChange,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text("e.g. Chennai, Pune, Austin") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            shape = RoundedCornerShape(12.dp),
-        )
-    }
-}
-
-@Composable
-private fun OnboardingScaffold(
-    title: String,
-    subtitle: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-    enabled: Boolean,
-    secondaryLabel: String? = null,
-    onSecondary: (() -> Unit)? = null,
-    content: @Composable () -> Unit,
+    onDone: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 20.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            content()
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = strings.yourCity,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        )
+        Text(
+            text = if (showLocalBoost) {
+                strings.yourCitySubtitle
+            } else {
+                "Optional. Skip if you prefer a national Trending feed."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        if (showLocalBoost) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                CityPicker(
+                    city = city,
+                    language = language,
+                    strings = strings,
+                    onCityChange = onCityChange,
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
         }
-        Column {
-            if (secondaryLabel != null && onSecondary != null) {
+        Column(
+            modifier = Modifier.padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrimaryPillButton(
+                label = strings.skip,
+                onClick = onSkip,
+                enabled = true,
+            )
+            if (showLocalBoost && city.isNotBlank()) {
                 TextButton(
-                    onClick = onSecondary,
+                    onClick = onDone,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(secondaryLabel)
+                    Text(strings.continueLabel, fontWeight = FontWeight.SemiBold)
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
-            Button(
-                onClick = onAction,
-                enabled = enabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
-            ) {
-                Text(actionLabel, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SimpleOptionRow(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) BrandRedSoft else MaterialTheme.colorScheme.surface,
-            )
-            .border(
-                width = 1.dp,
-                color = if (selected) BrandRed else MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(12.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = BrandRed,
-                modifier = Modifier.size(20.dp),
-            )
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.prod.contentnews.core.localization.AppStrings
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.AppThemeMode
@@ -78,6 +80,7 @@ fun App(
     ContentTheme(
         darkTheme = darkTheme,
         textScale = preferences.textSize.scale,
+        useLatinFonts = preferences.language.usesLatinTypography,
     ) {
         var prefsReady by remember { mutableStateOf(false) }
         var splashDone by remember { mutableStateOf(false) }
@@ -214,7 +217,9 @@ fun ContentApp(
                     contentWindowInsets = WindowInsets.statusBars,
                     bottomBar = {
                         NavigationBar(
-                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                            modifier = Modifier
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .height(56.dp),
                             windowInsets = WindowInsets(0.dp),
                             containerColor = navContainer,
                             contentColor = navContent,
@@ -227,7 +232,10 @@ fun ContentApp(
                                     label = {
                                         Text(
                                             route.label(appStrings),
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            ),
                                         )
                                     },
                                     icon = { RouteGlyph(route) },
@@ -368,7 +376,12 @@ private fun AppNavigationRail(
                 selected = selectedTab == route,
                 onClick = { onSelectedTab(route) },
                 icon = { RouteGlyph(route) },
-                label = { Text(route.label(appStrings)) },
+                label = {
+                    Text(
+                        route.label(appStrings),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    )
+                },
             )
         }
     }
@@ -384,6 +397,7 @@ private fun RouteGlyph(route: TopLevelRoute) {
             TopLevelRoute.Profile -> Icons.Filled.Person
         },
         contentDescription = null,
+        modifier = Modifier.size(22.dp),
     )
 }
 

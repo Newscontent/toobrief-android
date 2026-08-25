@@ -33,6 +33,14 @@ data class Article(
     val lede: String? = null,
     val recommendationReason: String? = null,
     val recommendationLabel: String? = null,
+    /** ISO 639 tag from the API (`en`, `hi`, `mr`, `ml`, `te`). */
+    val contentLanguage: String = "en",
+    val geoScope: GeoScope = GeoScope.National,
+    /** ISO-like region code from ingest (`in`, `us`, `global`). */
+    val countryCode: String = "global",
+    val geoState: String? = null,
+    val geoCity: String? = null,
+    val isTrending: Boolean = false,
 ) {
     val isClearTake: Boolean
         get() {
@@ -45,6 +53,14 @@ data class Article(
             val reason = recommendationReason?.trim()?.lowercase().orEmpty()
             return reason == "interest" || reason == "local"
         }
+}
+
+@Serializable
+enum class GeoScope {
+    Hyperlocal,
+    Local,
+    National,
+    World,
 }
 
 data class Publisher(
@@ -98,6 +114,16 @@ enum class NewsCategory(val displayName: String) {
     Transport("Transport"),
     GovernmentPolicies("Government Policies"),
     WorldNews("World News"),
+    Gadgets("Gadgets"),
+    Automotive("Automotive"),
+    Climate("Climate"),
+    Telecom("Telecom"),
+    FinTech("FinTech"),
+    HealthTech("HealthTech"),
+    Industry("Industry"),
+    Internet("Internet"),
+    AiPolicy("AI Policy"),
+    IndiaTech("India Tech"),
 }
 
 data class TrustSignal(
@@ -118,6 +144,8 @@ data class UserNewsPreferences(
     val region: NewsRegion = NewsRegion.India,
     /** Optional city/district for local For You pool (no GPS). */
     val city: String? = null,
+    /** Indian state name for hyperlocal RSS; null outside India. */
+    val state: String? = null,
     val notificationsEnabled: Boolean = true,
     val notificationTopics: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),
@@ -169,7 +197,19 @@ enum class NewsRegion(val code: String, val displayName: String) {
     UnitedKingdom("uk", "United Kingdom"),
     Europe("eu", "Europe"),
     Germany("de", "Germany"),
+    ;
+
+    companion object
 }
+
+fun NewsRegion.Companion.onboardingOrder(): List<NewsRegion> = listOf(
+    NewsRegion.India,
+    NewsRegion.UnitedStates,
+    NewsRegion.UnitedKingdom,
+    NewsRegion.Europe,
+    NewsRegion.Germany,
+    NewsRegion.Global,
+)
 
 @Serializable
 enum class AppLanguage(
@@ -178,23 +218,54 @@ enum class AppLanguage(
     val languageTag: String,
 ) {
     English("English", "English", "en"),
-    Hindi("Hindi", "Hindi", "hi"),
-    Marathi("Marathi", "Marathi", "mr"),
-    Tamil("Tamil", "Tamil", "ta"),
-    Telugu("Telugu", "Telugu", "te"),
-    Bengali("Bengali", "Bengali", "bn"),
-    Kannada("Kannada", "Kannada", "kn"),
-    Malayalam("Malayalam", "Malayalam", "ml"),
-    Gujarati("Gujarati", "Gujarati", "gu"),
-    Punjabi("Punjabi", "Punjabi", "pa"),
-    Odia("Odia", "Odia", "or"),
-    Assamese("Assamese", "Assamese", "as"),
-    Urdu("Urdu", "Urdu", "ur"),
+    Hindi("Hindi", "हिंदी", "hi"),
+    Marathi("Marathi", "मराठी", "mr"),
+    Tamil("Tamil", "தமிழ்", "ta"),
+    Telugu("Telugu", "తెలుగు", "te"),
+    Bengali("Bengali", "বাংলা", "bn"),
+    Kannada("Kannada", "ಕನ್ನಡ", "kn"),
+    Malayalam("Malayalam", "മലയാളം", "ml"),
+    Gujarati("Gujarati", "ગુજરાતી", "gu"),
+    Punjabi("Punjabi", "ਪੰਜਾਬੀ", "pa"),
+    Odia("Odia", "ଓଡ଼ିଆ", "or"),
+    Assamese("Assamese", "অসমীয়া", "as"),
+    Urdu("Urdu", "اردو", "ur"),
     ;
 
     companion object {
-        /** Languages exposed in onboarding / settings UI. English-only for v1. */
-        val launchLanguages: List<AppLanguage> = listOf(English)
+        val launchLanguages: List<AppLanguage> = listOf(
+            English,
+            Hindi,
+            Telugu,
+            Tamil,
+            Kannada,
+            Marathi,
+            Malayalam,
+            Bengali,
+            Gujarati,
+            Punjabi,
+            Odia,
+            Assamese,
+            Urdu,
+        )
+    }
+
+    val usesLatinTypography: Boolean get() = this == English
+
+    fun acceptLanguageHeader(): String = when (this) {
+        English -> "en-IN,en;q=0.9"
+        Hindi -> "hi-IN,hi,en;q=0.8"
+        Marathi -> "mr-IN,mr,hi,en;q=0.8"
+        Telugu -> "te-IN,te,en;q=0.8"
+        Malayalam -> "ml-IN,ml,en;q=0.8"
+        Tamil -> "ta-IN,ta,en;q=0.8"
+        Bengali -> "bn-IN,bn,en;q=0.8"
+        Kannada -> "kn-IN,kn,en;q=0.8"
+        Gujarati -> "gu-IN,gu,en;q=0.8"
+        Punjabi -> "pa-IN,pa,en;q=0.8"
+        Odia -> "or-IN,or,en;q=0.8"
+        Assamese -> "as-IN,as,en;q=0.8"
+        Urdu -> "ur-IN,ur,en;q=0.8"
     }
 }
 

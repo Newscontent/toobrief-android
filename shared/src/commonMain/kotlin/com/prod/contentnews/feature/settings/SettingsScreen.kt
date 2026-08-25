@@ -26,9 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
@@ -76,21 +78,27 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.auth.AuthRepository
 import com.prod.contentnews.core.auth.AuthResult
 import com.prod.contentnews.core.auth.AuthUser
+import com.prod.contentnews.core.localization.LocalizedStrings
+import com.prod.contentnews.core.localization.localizedName
+import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.ui.components.CityPicker
 import com.prod.contentnews.ui.components.InterestCardGrid
 import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
+import com.prod.contentnews.util.SafeExternalUrl
 
 private enum class ProfileSubScreen {
     Appearance,
+    Language,
     Reading,
     Feed,
     Legal,
@@ -166,9 +174,21 @@ fun SettingsRoute(
             )
             return
         }
+        ProfileSubScreen.Language -> {
+            LanguageSettingsRoute(
+                preferences = preferences,
+                onLanguage = viewModel::setLanguage,
+                onBack = { subScreen = null },
+                modifier = modifier,
+                canvas = canvas,
+                cardSurface = cardSurface,
+            )
+            return
+        }
         ProfileSubScreen.Reading -> {
             ReadingPreferencesRoute(
                 preferences = preferences,
+                onLanguage = viewModel::setLanguage,
                 onRegion = viewModel::setRegion,
                 onVideoWifiOnly = viewModel::setVideoWifiOnly,
                 onBack = { subScreen = null },
@@ -192,7 +212,11 @@ fun SettingsRoute(
         ProfileSubScreen.Legal -> {
             LegalSettingsRoute(
                 onBack = { subScreen = null },
-                onOpenUri = { uriHandler.openUri(it) },
+                onOpenUri = { url ->
+                    SafeExternalUrl.sanitizeBrowsable(url)?.let { safeUrl ->
+                        uriHandler.openUri(safeUrl)
+                    }
+                },
                 modifier = modifier,
                 canvas = canvas,
                 cardSurface = cardSurface,
@@ -211,142 +235,127 @@ fun SettingsRoute(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(canvas)
-            .padding(horizontal = Dimens.ScreenHorizontal),
-        verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
+            .background(canvas),
         contentPadding = PaddingValues(bottom = 28.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)) {
-                Text(
-                    text = "EyeNewz",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = buildString {
-                        append("Profile · Your briefing")
-                        preferences.city?.takeIf { it.isNotBlank() }?.let {
-                            append(" · ")
-                            append(it)
-                        } ?: run {
-                            append(" · ")
-                            append(preferences.region.displayName)
-                        }
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-
-        item {
-            AccountHeader(
+            ProfileHomeContent(
+                preferences = preferences,
                 authUser = authUser,
                 authError = authError,
                 authRepository = viewModel.authRepository,
+                interestLabels = interestLabels,
+                unreadNotifications = unread,
                 onAuthResult = { result ->
                     authError = if (result.isSuccess) null else result.errorMessage
                 },
                 onSignOut = viewModel::signOut,
-                cardSurface = cardSurface,
+                onNavigate = { destination ->
+                    when (destination) {
+                        ProfileDestination.Language -> subScreen = ProfileSubScreen.Language
+                        ProfileDestination.Notifications -> showNotificationInbox = true
+                        ProfileDestination.Appearance -> subScreen = ProfileSubScreen.Appearance
+                        ProfileDestination.Reading -> subScreen = ProfileSubScreen.Reading
+                        ProfileDestination.Feed -> subScreen = ProfileSubScreen.Feed
+                        ProfileDestination.Legal -> subScreen = ProfileSubScreen.Legal
+                    }
+                },
+                onShareApp = {
+                    com.prod.contentnews.platform.shareText(
+                        title = "EyeNewz",
+                        text = "EyeNewz — AI, careers & current affairs in minutes.\nhttps://eyenewz.com",
+                    )
+                },
+                onFeedback = {
+                    SafeExternalUrl
+                        .sanitizeBrowsable("mailto:support@eyenewz.com?subject=EyeNewz%20feedback")
+                        ?.let { uriHandler.openUri(it) }
+                },
             )
         }
+    }
+}
 
-        item {
-            QuickStatsCard(
-                streakDays = preferences.learnedStreakDays,
-                learnedToday = preferences.learnedCountToday,
-                cardSurface = cardSurface,
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguageSettingsRoute(
+    preferences: UserNewsPreferences,
+    onLanguage: (AppLanguage) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    canvas: Color,
+    cardSurface: Color,
+) {
+    val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = canvas,
+        topBar = {
+            TopAppBar(
+                title = { Text(strings.language) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
+                    }
+                },
             )
-        }
-
-        item {
-            ForYouSummaryCard(
-                interestLabels = interestLabels,
-                city = preferences.city,
-                cardSurface = cardSurface,
-                onEdit = { subScreen = ProfileSubScreen.Feed },
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = Dimens.ScreenHorizontal),
+            verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
+        ) {
+            Text(
+                text = strings.chooseLanguageSubtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
             )
-        }
-
-        item {
-            ProfileSection(title = "Settings", cardSurface = cardSurface) {
-                ProfileNavRow(
-                    icon = Icons.Filled.Notifications,
-                    title = "Notifications",
-                    subtitle = buildString {
-                        append("Inbox · ")
-                        append(if (preferences.notificationsEnabled) "On" else "Off")
-                        if (unread > 0) append(" · $unread new")
-                    },
-                    onClick = { showNotificationInbox = true },
-                    showDivider = true,
-                )
-                ProfileNavRow(
-                    icon = Icons.Filled.Palette,
-                    title = "Appearance",
-                    subtitle = "${preferences.themeMode.name} · ${preferences.textSize.name}",
-                    onClick = { subScreen = ProfileSubScreen.Appearance },
-                    showDivider = true,
-                )
-                ProfileNavRow(
-                    icon = Icons.Filled.MenuBook,
-                    title = "Reading preferences",
-                    subtitle = "${preferences.region.displayName} · ${preferences.language.displayName}",
-                    onClick = { subScreen = ProfileSubScreen.Reading },
-                    showDivider = true,
-                )
-                ProfileNavRow(
-                    icon = Icons.Filled.Tune,
-                    title = "Interests & filters",
-                    subtitle = buildString {
-                        append(
-                            if (interestLabels.isEmpty()) "Pick interests"
-                            else "${interestLabels.size} interests",
-                        )
-                        preferences.city?.takeIf { it.isNotBlank() }?.let {
-                            append(" · ")
-                            append(it)
+            ProfileSection(title = strings.chooseLanguage, cardSurface = cardSurface) {
+                Column {
+                    AppLanguage.launchLanguages.forEachIndexed { index, language ->
+                        val selected = language == preferences.language
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Dimens.MinTouch)
+                                .clickable { onLanguage(language) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = language.nativeName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                                if (language.nativeName != language.displayName) {
+                                    Text(
+                                        text = language.displayName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = feedAccentColor(),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
-                    },
-                    onClick = { subScreen = ProfileSubScreen.Feed },
-                    showDivider = false,
-                )
-            }
-        }
-
-        item {
-            ProfileSection(title = "About", cardSurface = cardSurface) {
-                ProfileNavRow(
-                    icon = Icons.Outlined.MailOutline,
-                    title = "Send feedback",
-                    subtitle = "support@eyenewz.com",
-                    onClick = {
-                        uriHandler.openUri("mailto:support@eyenewz.com?subject=EyeNewz%20feedback")
-                    },
-                    showDivider = true,
-                )
-                ProfileNavRow(
-                    icon = Icons.Filled.Share,
-                    title = "Share EyeNewz",
-                    subtitle = "Invite a friend",
-                    onClick = {
-                        com.prod.contentnews.platform.shareText(
-                            title = "EyeNewz",
-                            text = "EyeNewz — AI, careers & current affairs in minutes.\nhttps://eyenewz.com",
-                        )
-                    },
-                    showDivider = true,
-                )
-                ProfileNavRow(
-                    icon = Icons.Filled.Gavel,
-                    title = "Legal",
-                    subtitle = "Privacy, terms & report",
-                    onClick = { subScreen = ProfileSubScreen.Legal },
-                    showDivider = false,
-                )
+                        if (index < AppLanguage.launchLanguages.lastIndex) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -421,6 +430,7 @@ private fun AppearanceSettingsRoute(
 @Composable
 private fun ReadingPreferencesRoute(
     preferences: UserNewsPreferences,
+    onLanguage: (AppLanguage) -> Unit,
     onRegion: (NewsRegion) -> Unit,
     onVideoWifiOnly: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -428,15 +438,16 @@ private fun ReadingPreferencesRoute(
     canvas: Color,
     cardSurface: Color,
 ) {
+    val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = canvas,
         topBar = {
             TopAppBar(
-                title = { Text("Reading preferences") },
+                title = { Text(strings.readingPreferences) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back)
                     }
                 },
             )
@@ -451,10 +462,28 @@ private fun ReadingPreferencesRoute(
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item {
-                ProfileSection(title = "Region", cardSurface = cardSurface) {
+                ProfileSection(title = strings.language, cardSurface = cardSurface) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text(
-                            text = "Affects local packs on Discover. Region is also available from the Feed hub rail.",
+                            text = strings.chooseLanguageSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OptionPills(
+                            values = AppLanguage.launchLanguages,
+                            selected = preferences.language,
+                            label = { it.nativeName },
+                            onSelected = onLanguage,
+                        )
+                    }
+                }
+            }
+            item {
+                ProfileSection(title = strings.region, cardSurface = cardSurface) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(
+                            text = strings.regionHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -462,7 +491,7 @@ private fun ReadingPreferencesRoute(
                         OptionPills(
                             values = NewsRegion.entries.toList(),
                             selected = preferences.region,
-                            label = { it.displayName },
+                            label = { it.localizedName(preferences.language) },
                             onSelected = onRegion,
                         )
                     }
@@ -527,7 +556,9 @@ private fun FeedPreferencesRoute(
         mutableStateOf(InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics))
     }
     var filtersExpanded by remember { mutableStateOf(false) }
-    val canSave = selectedInterests.size in InterestCard.MIN_SELECTION..InterestCard.MAX_SELECTION
+    val canSave = InterestCard.selectionSatisfiesMinimum(selectedInterests) &&
+        selectedInterests.size <= InterestCard.MAX_SELECTION
+    val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -565,19 +596,21 @@ private fun FeedPreferencesRoute(
         ) {
             item {
                 Text(
-                    text = "For You interests",
+                    text = "Feed interests",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                 )
                 Text(
-                    text = "Pick ${InterestCard.MIN_SELECTION}–${InterestCard.MAX_SELECTION} for your briefing mix.",
+                    text = "Pick Trending alone, or add 2 more topics (up to ${InterestCard.MAX_SELECTION}).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 8.dp),
                 )
                 InterestCardGrid(
                     selectedLabels = selectedInterests,
+                    language = preferences.language,
+                    cards = InterestCard.onboardingCards,
                     onToggle = { label ->
                         selectedInterests = if (label in selectedInterests) {
                             selectedInterests - label
@@ -589,7 +622,11 @@ private fun FeedPreferencesRoute(
                     },
                 )
                 Text(
-                    text = "${selectedInterests.size} selected · min ${InterestCard.MIN_SELECTION}",
+                    text = when {
+                        InterestCard.Trending.label in selectedInterests && selectedInterests.size == 1 ->
+                            "Trending selected · ready"
+                        else -> "${selectedInterests.size} selected"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
@@ -599,19 +636,16 @@ private fun FeedPreferencesRoute(
                 ProfileSection(title = "Your city", cardSurface = cardSurface) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text(
-                            text = "Optional — powers Local News in For You. No GPS.",
+                            text = strings.yourCitySubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = cityDraft,
-                            onValueChange = { cityDraft = it.take(80) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            placeholder = { Text("e.g. Chennai, Pune, Austin") },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            shape = RoundedCornerShape(12.dp),
+                        CityPicker(
+                            city = cityDraft,
+                            language = preferences.language,
+                            strings = LocalizedStrings.forLanguage(preferences.language),
+                            onCityChange = { cityDraft = it.take(80) },
                         )
                     }
                 }
@@ -771,294 +805,37 @@ private fun LegalSettingsRoute(
                 )
                 ProfileNavRow(
                     icon = Icons.Filled.Gavel,
+                    title = "Copyright & takedown",
+                    subtitle = "Publisher rights and removal requests",
+                    onClick = { onOpenUri(LegalUrls.COPYRIGHT_POLICY) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Gavel,
+                    title = "Grievance officer",
+                    subtitle = "IT Rules complaints",
+                    onClick = { onOpenUri(LegalUrls.GRIEVANCE_OFFICER) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Article,
+                    title = "Content guidelines",
+                    onClick = { onOpenUri(LegalUrls.CONTENT_GUIDELINES) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Article,
+                    title = "Disclaimer",
+                    onClick = { onOpenUri(LegalUrls.DISCLAIMER) },
+                    showDivider = true,
+                )
+                ProfileNavRow(
+                    icon = Icons.Filled.Gavel,
                     title = "Report content",
                     subtitle = "Request a takedown",
                     onClick = { onOpenUri(LegalUrls.CONTENT_TAKEDOWN) },
                     showDivider = false,
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ForYouSummaryCard(
-    interestLabels: Set<String>,
-    city: String?,
-    cardSurface: Color,
-    onEdit: () -> Unit,
-) {
-    val accent = feedAccentColor()
-    val soft = accentSoftColor()
-    val cards = remember(interestLabels) {
-        interestLabels.mapNotNull { InterestCard.fromLabel(it) }
-    }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.CardRadius),
-        color = cardSurface,
-    ) {
-        Column(modifier = Modifier.padding(Dimens.CardPadding)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "For You",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = city?.takeIf { it.isNotBlank() } ?: "Add your city",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("Edit interests", color = accent)
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            if (cards.isEmpty()) {
-                Text(
-                    text = "Choose 3–8 interests to personalize your briefing.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    cards.forEach { card ->
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = soft,
-                        ) {
-                            Text(
-                                text = "${card.emoji} ${card.label}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clickable(onClick = onEdit)
-                    .padding(top = 6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocationOn,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (city.isNullOrBlank()) "Set city for local news" else "City · $city",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickStatsCard(
-    streakDays: Int,
-    learnedToday: Int,
-    cardSurface: Color,
-) {
-    val accent = feedAccentColor()
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.CardRadius),
-        color = cardSurface,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatChip(
-                icon = Icons.Filled.LocalFireDepartment,
-                value = streakDays.toString(),
-                label = if (streakDays == 1) "day streak" else "day streak",
-                accent = accent,
-            )
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(36.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            )
-            StatChip(
-                icon = Icons.Filled.MenuBook,
-                value = "${learnedToday.coerceAtMost(DAILY_RITUAL_GOAL)}/$DAILY_RITUAL_GOAL",
-                label = "learned today",
-                accent = accent,
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatChip(
-    icon: ImageVector,
-    value: String,
-    label: String,
-    accent: Color,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun AccountHeader(
-    authUser: AuthUser?,
-    authError: String?,
-    authRepository: AuthRepository,
-    onAuthResult: (AuthResult) -> Unit,
-    onSignOut: () -> Unit,
-    cardSurface: Color,
-) {
-    val accent = feedAccentColor()
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.CardRadius),
-        color = cardSurface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        if (authUser == null) {
-            Column(
-                modifier = Modifier.padding(Dimens.CardPadding),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Guest",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "Sign in to sync settings across devices.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                GoogleSignInButton(
-                    authRepository = authRepository,
-                    onResult = onAuthResult,
-                )
-                authError?.let { error ->
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.padding(Dimens.CardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val photoUrl = authUser.photoUrl
-                if (!photoUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = photoUrl,
-                        contentDescription = "Profile photo",
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = (authUser.displayName?.firstOrNull() ?: 'U').uppercaseChar().toString(),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = accent,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = authUser.displayName ?: "Signed in",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = authUser.email.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    TextButton(
-                        onClick = onSignOut,
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.padding(top = 2.dp),
-                    ) {
-                        Text("Sign out", color = MaterialTheme.colorScheme.error)
-                    }
-                }
             }
         }
     }
@@ -1282,5 +1059,9 @@ private fun ChipList(
 object LegalUrls {
     const val PRIVACY_POLICY = "https://eyenewz.com/privacy"
     const val TERMS_OF_SERVICE = "https://eyenewz.com/terms"
+    const val COPYRIGHT_POLICY = "https://eyenewz.com/copyright"
+    const val GRIEVANCE_OFFICER = "https://eyenewz.com/grievance"
+    const val CONTENT_GUIDELINES = "https://eyenewz.com/content"
+    const val DISCLAIMER = "https://eyenewz.com/disclaimer"
     const val CONTENT_TAKEDOWN = "mailto:legal@eyenewz.com?subject=EyeNewz%20takedown"
 }

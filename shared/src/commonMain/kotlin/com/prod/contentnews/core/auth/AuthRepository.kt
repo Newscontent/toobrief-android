@@ -7,6 +7,12 @@ interface AuthRepository {
     suspend fun signOut()
     fun isUserSignedIn(): Boolean
     fun getAuthState(): Flow<AuthUser?>
+
+    /**
+     * Fresh Firebase ID token for privileged API calls (referrals).
+     * Null when signed out or unavailable (iOS stub / missing Firebase).
+     */
+    suspend fun getIdToken(forceRefresh: Boolean = false): String? = null
 }
 
 data class AuthUser(

@@ -7,6 +7,7 @@ import com.prod.contentnews.core.network.NewsAnalytics
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import com.prod.contentnews.util.looksLikeEnglishContent
 import com.prod.contentnews.util.looksLikeHindiContent
+import com.prod.contentnews.util.matchesPreferredLanguage
 import com.prod.contentnews.util.hasFeedVisual
 import com.prod.contentnews.util.requiresEnglishBody
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,17 @@ class ObserveTrustedFeedUseCase(
                         // Refresh rebuilds from unread IDs only — see RoomArticleRepository.refresh.
                         articles.filter { article ->
                             article.matchesUserControls(preferences) && article.hasFeedVisual()
+                        }.let { filtered ->
+                            if (preferences.language.usesLatinTypography) {
+                                // Double-check Latin/English sessions never keep cached Indic rows.
+                                filtered.filter { article ->
+                                    looksLikeEnglishContent(article.headline, article.summary)
+                                }
+                            } else {
+                                filtered.filter { article ->
+                                    article.matchesPreferredLanguage(preferences.language)
+                                }
+                            }
                         }
                     }
             }
@@ -162,8 +174,12 @@ private fun Article.preferenceScore(preferences: UserNewsPreferences): Int {
     if (id in preferences.learnedArticleIdsToday) score += 4
     if (isRead) score -= 2
     // Prefer Hindi-script briefs when the user chose Hindi.
-    if (preferences.language == AppLanguage.Hindi) {
+    if (preferences.language == AppLanguage.Hindi || preferences.language == AppLanguage.Marathi) {
         score += if (looksLikeHindiContent(headline, summary)) 12 else 0
+    } else if (!preferences.language.usesLatinTypography &&
+        matchesPreferredLanguage(preferences.language)
+    ) {
+        score += 12
     }
     return score
 }

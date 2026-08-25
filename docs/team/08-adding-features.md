@@ -18,7 +18,7 @@ FeedSource(
     publisher_name="Example Blog",
     publisher_home_url="https://example.com/",
     category="Technology",                 # must match enum string in API
-    license="LicensedSummary",             # or "MetadataOnly"
+    license="RssTeaser",                   # or "MetadataOnly" — never claim Licensed without a contract
 ),
 ```
 

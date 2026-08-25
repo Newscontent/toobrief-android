@@ -49,12 +49,25 @@ Verify: `curl https://api.eyenewz.com/health`
 
 ## PART B — Legal pages (15 min)
 
-Upload to eyenewz.com:
+Upload to eyenewz.com (map each HTML file to the path; nginx/Caddy rewrite without `.html` if needed):
 
 | File | URL |
 |------|-----|
 | `docs/privacy-policy.html` | https://eyenewz.com/privacy |
 | `docs/terms-of-service.html` | https://eyenewz.com/terms |
+| `docs/copyright-and-takedown.html` | https://eyenewz.com/copyright |
+| `docs/grievance-officer.html` | https://eyenewz.com/grievance |
+| `docs/content-guidelines.html` | https://eyenewz.com/content |
+| `docs/disclaimer.html` | https://eyenewz.com/disclaimer |
+
+**Play Console:** Privacy policy URL = `https://eyenewz.com/privacy`.
+
+**Play listing short description (news aggregator, not “we own the news”):**  
+`60-word news briefs with source name. Open the original publisher for the full story.`
+
+**Play listing full description must include:** we summarise and link out; publishers own original articles; not affiliated with named publishers.
+
+**Before production:** put a real person name + registered office on `docs/grievance-officer.html` (IT Rules). Create mailboxes `legal@`, `privacy@`, `grievance@` eyenewz.com.
 
 ---
 

@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,6 +57,8 @@ import kotlinx.coroutines.launch
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.relativePublishedTime
+import com.prod.contentnews.util.SafeExternalUrl
+import com.prod.contentnews.util.toFeedHeadlineDisplay
 
 @Composable
 fun ArticleRoute(
@@ -196,24 +199,31 @@ fun ArticleRoute(
         }
 
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            ArticleTrustPanel(article = currentArticle)
+            ArticleTrustPanel(
+                article = currentArticle,
+                sourcePrefix = strings.sourcePrefix,
+                headlineLinkOnly = strings.headlineLinkOnly,
+            )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = currentArticle.headline,
-                style = MaterialTheme.typography.headlineSmall.copy(
+                text = currentArticle.headline.toFeedHeadlineDisplay(maxChars = 160),
+                style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    lineHeight = 28.sp,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
                     color = colors.onSurface,
                 ),
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             currentArticle.feedSummaryText()?.let { summaryText ->
                 Text(
                     text = summaryText,
                     style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.sp,
                         color = colors.onSurfaceVariant,
-                        lineHeight = 26.sp,
+                        lineHeight = 22.sp,
                     ),
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -228,8 +238,8 @@ fun ArticleRoute(
             Button(
                 onClick = {
                     val url = currentArticle.originalUrl.trim()
-                    if (url.isNotBlank()) {
-                        uriHandler.openUri(url)
+                    SafeExternalUrl.sanitizeBrowsable(url)?.let { safeUrl ->
+                        uriHandler.openUri(safeUrl)
                     }
                 },
                 enabled = currentArticle.originalUrl.isNotBlank(),

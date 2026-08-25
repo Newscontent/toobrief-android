@@ -6,7 +6,7 @@ object Dimens {
     val ScreenHorizontal = 16.dp
     val ScreenHorizontalWide = 20.dp
     val CardRadius = 20.dp
-    val CardOuterMargin = 10.dp
+    val CardOuterMargin = 4.dp
     val ChipRadius = 14.dp
     val FieldRadius = 14.dp
     val MinTouch = 48.dp

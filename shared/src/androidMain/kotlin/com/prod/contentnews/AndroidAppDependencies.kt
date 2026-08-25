@@ -85,6 +85,7 @@ object AndroidDependencyGraph {
         apiKey: String,
     ): AppDependencies {
         val deviceIdProvider = DeviceIdProvider(appContext)
+        val authRepository = createAuthRepository(appContext)
         val newsAnalytics = if (useFakeRemote) {
             NoOpNewsAnalytics
         } else {
@@ -92,15 +93,20 @@ object AndroidDependencyGraph {
                 baseUrl = apiBaseUrl,
                 apiKey = apiKey,
                 deviceIdProvider = { deviceIdProvider.deviceId() },
+                idTokenProvider = { authRepository.getIdToken() },
             )
         }
         val remoteDataSource: NewsRemoteDataSource = if (useFakeRemote) {
             FakeNewsRemoteDataSource()
         } else {
+            val debuggable =
+                (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
             KtorNewsRemoteDataSource(
                 baseUrl = apiBaseUrl,
                 apiKey = apiKey,
-                allowFakeFallback = false,
+                // Debug builds: if API/RSS are empty, still show sample civic/entertainment
+                // stories so Trending is never a blank screen while iterating.
+                allowFakeFallback = debuggable,
             )
         }
         val db = getDatabase(appContext)
@@ -108,6 +114,7 @@ object AndroidDependencyGraph {
         val inboxRepository = getNotificationInbox(appContext)
         val articleRepository = RoomArticleRepository(
             articleDao = db.articleDao(),
+            readArticleIdDao = db.readArticleIdDao(),
             remoteFeedPage = { cursor, preferences, deviceId, pageSize, categories, contentType ->
                 remoteDataSource.fetchFeedPage(
                     cursor = cursor,
@@ -129,7 +136,6 @@ object AndroidDependencyGraph {
             },
             deviceIdProvider = { deviceIdProvider.deviceId() },
         )
-        val authRepository = createAuthRepository(appContext)
 
         return AppDependencies(
             apiBaseUrl = apiBaseUrl,

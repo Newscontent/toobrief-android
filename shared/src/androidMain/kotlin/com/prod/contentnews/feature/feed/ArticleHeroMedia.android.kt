@@ -46,7 +46,14 @@ actual fun ArticleHeroMedia(
     }
 
     if (imageCandidates.isEmpty() && article.mediaType != "video") {
-        LaunchedEffect(article.id) { onHeroUnavailable?.invoke() }
+        FallbackHeroImage(
+            imageUrls = emptyList(),
+            contentDescription = article.headline,
+            category = article.category,
+            publisherName = article.publisher.name,
+            modifier = modifier,
+        )
+        return
     }
 
     if (article.mediaType == "video" && !article.videoUrl.isNullOrBlank()) {

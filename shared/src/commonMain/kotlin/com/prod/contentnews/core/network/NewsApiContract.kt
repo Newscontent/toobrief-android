@@ -57,7 +57,7 @@ data class BackendArticleDto(
     val readingTimeMinutes: Int,
     val imageUrl: String? = null,
     val thumbnailUrl: String? = null,
-    val license: ContentLicense = ContentLicense.LicensedSummary,
+    val license: ContentLicense = ContentLicense.RssTeaser,
     val language: String = "en",
     val region: String = "global",
     val tags: List<String> = emptyList(),
@@ -76,6 +76,11 @@ data class BackendArticleDto(
     val lede: String? = null,
     val recommendationReason: String? = null,
     val recommendationLabel: String? = null,
+    val geoScope: String? = null,
+    val countryCode: String? = null,
+    val geoState: String? = null,
+    val geoCity: String? = null,
+    val isTrending: Boolean = false,
 )
 
 @Serializable
@@ -95,6 +100,7 @@ data class UserSyncRequestDto(
     val language: String = "en",
     val region: String = "global",
     val city: String? = null,
+    val state: String? = null,
 )
 
 @Serializable
@@ -141,6 +147,8 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
 @Serializable
 enum class ContentLicense {
     MetadataOnly,
+    RssTeaser,
+    /** Kept for API backward compatibility. Client must not display this as a licence. */
     LicensedSummary,
     PublicDomain,
     PublisherApi,

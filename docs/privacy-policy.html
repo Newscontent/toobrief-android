@@ -4,46 +4,60 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>EyeNewz — Privacy Policy</title>
-  <style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem;line-height:1.6}</style>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; color: #111; }
+    h2 { margin-top: 2rem; }
+  </style>
 </head>
 <body>
   <h1>Privacy Policy</h1>
-  <p><strong>Last updated:</strong> 30 June 2026</p>
-  <p><strong>App:</strong> EyeNewz (com.prod.contentnews)</p>
+  <p><strong>Last updated:</strong> 19 August 2026</p>
+  <p><strong>App:</strong> EyeNewz (Android package com.prod.contentnews)</p>
   <p><strong>Operator:</strong> EyeNewz</p>
+  <p>This policy explains how we collect and use information, in the same spirit as other Indian news aggregator apps: we keep personal collection small, we cache news on device so the feed works offline, and we send you to publishers when you open the original story.</p>
 
-  <h2>Summary</h2>
-  <p>We collect minimal data. No account is required. Article text is cached on your device. We use Firebase Crashlytics for anonymous crash reports on release builds.</p>
+  <h2>1. Consent</h2>
+  <p>By installing or using the App you agree to this Privacy Policy and the Terms of Service. If you do not agree, uninstall the App.</p>
 
-  <h2>Data stored on your device</h2>
+  <h2>2. Data on your device</h2>
   <ul>
-    <li>Cached article headlines, summaries, and metadata (offline reading)</li>
-    <li>Your preferences: hidden categories, blocked publishers/keywords, saved articles</li>
+    <li>Cached headlines, ~60-word Briefs, publisher names, original URLs, and image URLs (Room database)</li>
+    <li>Temporary image files in app cache (Coil) for display only</li>
+    <li>Preferences: language, city/state, hidden categories, blocked publishers, saved stories, notification choice</li>
+    <li>Optional Google Sign-In identifiers if you choose to sign in</li>
   </ul>
 
-  <h2>Data sent to our servers</h2>
+  <h2>3. Data sent to our servers</h2>
   <ul>
-    <li>API requests to fetch the news feed (no personal identity attached in V1)</li>
+    <li>Feed API requests (language, region, categories) without requiring an account in V1</li>
+    <li>If signed in: account tokens as required by Google/Firebase</li>
+    <li>Optional crash reports via Firebase Crashlytics (device model, OS, stack traces) on release builds</li>
+  </ul>
+  <p>We do not sell personal data. We do not use advertising ID for ad targeting in V1.</p>
+
+  <h2>4. Third parties</h2>
+  <ul>
+    <li><strong>Publishers and their CDNs</strong> — when a thumbnail loads or you open the original URL, those parties may collect data under their policies.</li>
+    <li><strong>Google Play / Apple</strong> — store and billing as applicable.</li>
+    <li><strong>Firebase</strong> — authentication and crash reporting if enabled.</li>
   </ul>
 
-  <h2>Third parties</h2>
-  <ul>
-    <li><strong>Firebase Crashlytics</strong> — crash logs, device model, OS version (release builds only)</li>
-    <li><strong>Original publishers</strong> — when you tap “Open original source”</li>
-  </ul>
+  <h2>5. Location</h2>
+  <p>We do not collect GPS. City and state for local news are what you type or pick in onboarding.</p>
 
-  <h2>Data we do not collect</h2>
-  <ul>
-    <li>Name, email, or phone (unless you email us)</li>
-    <li>Precise location</li>
-    <li>Advertising ID for ad targeting</li>
-    <li>Sale of personal data</li>
-  </ul>
+  <h2>6. Children</h2>
+  <p>The App is not directed at children under 13 (or under 18 where local law requires a higher age for this type of service). Do not use the App if you are below the required age.</p>
 
-  <h2>Children</h2>
-  <p>Not directed at children under 13.</p>
+  <h2>7. Retention and deletion</h2>
+  <p>Uninstalling the App deletes on-device caches and preferences. Email <a href="mailto:privacy@eyenewz.com">privacy@eyenewz.com</a> to request deletion of any account-linked data we hold. We keep legal notices as required by law.</p>
 
-  <h2>Contact &amp; deletion</h2>
-  <p>Email <a href="mailto:privacy@eyenewz.com">privacy@eyenewz.com</a>. Uninstalling the app removes local data.</p>
+  <h2>8. International users</h2>
+  <p>Servers and subprocessors may process data in India or other countries where our providers operate. If you are in the EEA/UK, you may have additional rights (access, erasure, complaint to a supervisor). Contact privacy@eyenewz.com.</p>
+
+  <h2>9. Changes</h2>
+  <p>We will update the date above when this policy changes.</p>
+
+  <h2>10. Contact</h2>
+  <p><a href="mailto:privacy@eyenewz.com">privacy@eyenewz.com</a> · Grievance officer: <a href="https://eyenewz.com/grievance">eyenewz.com/grievance</a></p>
 </body>
 </html>

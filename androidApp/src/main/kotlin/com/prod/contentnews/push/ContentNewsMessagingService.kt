@@ -19,6 +19,7 @@ import com.prod.contentnews.AndroidDependencyGraph
 import com.prod.contentnews.BuildConfig
 import com.prod.contentnews.MainActivity
 import com.prod.contentnews.R
+import com.prod.contentnews.util.SafeExternalUrl
 import com.prod.contentnews.core.model.InboxNotification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,15 +49,19 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
-        Log.d(TAG, "Push received from=${message.from} data=$data")
-        val rawTitle = data["title"].orEmpty().ifBlank {
-            message.notification?.title.orEmpty()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Push received from=${message.from} data=$data")
         }
-        val rawBody = data["body"].orEmpty().ifBlank {
-            message.notification?.body.orEmpty()
-        }
-        val title = clipAtWordBoundary(rawTitle.trim(), PushIntents.DISPLAY_TITLE_LIMIT)
-        val body = clipAtWordBoundary(rawBody.trim(), PushIntents.DISPLAY_BODY_LIMIT)
+        val title = notificationHeadline(
+            data["title"].orEmpty().ifBlank {
+                message.notification?.title.orEmpty()
+            },
+        )
+        val body = notificationHeadline(
+            data["body"].orEmpty().ifBlank {
+                message.notification?.body.orEmpty()
+            },
+        )
         if (title.isBlank() && body.isBlank()) {
             Log.w(TAG, "Ignoring empty FCM payload")
             return
@@ -132,14 +137,17 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
                 NotificationCompat.BigPictureStyle()
                     .bigPicture(image)
                     .bigLargeIcon(null as Bitmap?)
-                    .setSummaryText(body)
+                    .setBigContentTitle(title)
+                    .setSummaryText(body.ifBlank { title })
             } else {
-                NotificationCompat.BigTextStyle().bigText(body)
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(title)
+                    .bigText(if (body.isBlank() || body == title) title else "$title\n\n$body")
             }
         val builder = NotificationCompat.Builder(this, PushIntents.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle(title)
-            .setContentText(body)
+            .setContentText(body.ifBlank { title })
             .setStyle(style)
             .setContentIntent(openPendingIntent)
             .setAutoCancel(true)
@@ -229,8 +237,9 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
     }
 
     private fun downloadBitmap(imageUrl: String): Bitmap? {
+        val safeUrl = SafeExternalUrl.sanitizeMedia(imageUrl) ?: return null
         return runCatching {
-            val connection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+            val connection = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
@@ -244,7 +253,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             try {
                 val code = connection.responseCode
                 if (code !in 200..299) {
-                    Log.w(TAG, "Image HTTP $code for $imageUrl")
+                    Log.w(TAG, "Image HTTP $code for push image")
                     return@runCatching null
                 }
                 connection.inputStream.use { stream ->
@@ -255,7 +264,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
                 connection.disconnect()
             }
         }.onFailure { error ->
-            Log.w(TAG, "Failed to download notification image: $imageUrl", error)
+            Log.w(TAG, "Failed to download notification image", error)
         }.getOrNull()
     }
 

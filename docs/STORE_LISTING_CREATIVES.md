@@ -12,7 +12,7 @@ Shoot these 4 phone screens (light mode, India English):
 4. **Profile hub** — account card + stats + compact settings
 
 Short description (≤80 chars):
-`Mind Fuel for India — AI, careers & current affairs in 60 seconds`
+`60-word news briefs. Source named. Open the original publisher for the full story.`
 
 Full description angles (A/B later):
 - Habit: “Replace doomscroll with a 10-story daily ritual.”

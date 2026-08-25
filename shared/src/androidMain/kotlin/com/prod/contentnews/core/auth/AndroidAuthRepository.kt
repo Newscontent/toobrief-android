@@ -35,6 +35,13 @@ class AndroidAuthRepository(
 
     override fun isUserSignedIn(): Boolean = firebaseAuth.currentUser != null
 
+    override suspend fun getIdToken(forceRefresh: Boolean): String? {
+        val user = firebaseAuth.currentUser ?: return null
+        return runCatching {
+            user.getIdToken(forceRefresh).await()?.token?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     override fun getAuthState(): Flow<AuthUser?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             val user = auth.currentUser

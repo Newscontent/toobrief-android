@@ -21,12 +21,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Public
@@ -69,11 +72,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -103,6 +108,8 @@ import com.prod.contentnews.feature.ritual.RitualOnboardingScreen
 import com.prod.contentnews.feature.ritual.ritualLast7DaySnapshot
 import com.prod.contentnews.feature.ritual.ritualTodayIso
 import com.prod.contentnews.core.localization.LocalizedStrings
+import com.prod.contentnews.core.localization.localizedName
+import com.prod.contentnews.core.localization.stripLabelLocalized
 import com.prod.contentnews.ui.components.FeedCardSkeleton
 import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.feedAccentColor
@@ -111,15 +118,15 @@ import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.ui.theme.relativeLuminance
-import com.prod.contentnews.util.absolutePublishedDate
 import com.prod.contentnews.util.buildCategoryImagePool
+import com.prod.contentnews.util.feedAttributionLine
 import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.LocalCategoryImagePool
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.rememberVideoAutoplayEnabled
-import com.prod.contentnews.util.relativePublishedTime
+import com.prod.contentnews.util.sanitizeNewsText
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
@@ -197,8 +204,13 @@ fun FeedRoute(
         }
     }
     val feedAccent = feedAccentColor()
-    val feedTopics = remember(preferences.favoriteTopics, showAllFeedTopics) {
-        buildFeedTopicLabels(preferences.favoriteTopics, showAllFeedTopics)
+    val feedTopics = remember(preferences.favoriteTopics, showAllFeedTopics, preferences.language) {
+        buildFeedTopicLabels(
+            preferences.favoriteTopics,
+            showAllFeedTopics,
+            preferences.language,
+            preferences.region,
+        )
     }
     val navigableTopics = remember(feedTopics) {
         feedTopics.filter { it != "More" }
@@ -266,7 +278,7 @@ fun FeedRoute(
                 FeedTopicStrip(
                     topics = feedTopics,
                     selectedTopic = selectedTopic,
-                    regionLabel = preferences.region.displayName,
+                    regionLabel = preferences.region.localizedName(preferences.language),
                     onRegionClick = { showRegionSheet = true },
                     onTopicSelected = { topic ->
                         if (topic == "More") {
@@ -277,16 +289,8 @@ fun FeedRoute(
                     },
                     scrollState = topicScrollState,
                     expandedLayout = expandedLayout,
+                    language = preferences.language,
                 )
-
-                if (selectedTopic != FeedHub.DailyRitual.displayName) {
-                    LearnedStreakBar(
-                        streakDays = preferences.learnedStreakDays,
-                        learnedToday = preferences.learnedCountToday,
-                        feedCanvas = feedCanvas,
-                        feedCardInk = feedCardInk,
-                    )
-                }
 
                 Box(
                     modifier = Modifier
@@ -337,7 +341,7 @@ fun FeedRoute(
                             },
                             onInviteFriends = {
                                 val invite = buildString {
-                                    append("Join me on EyeNewz Mind Fuel ⚡ — 10 crisp briefs a day.\n")
+                                    append("Join me on EyeNewz Mind Fuel — 10 crisp briefs a day.\n")
                                     append("Finish Day 1 with me and we both level up.\n")
                                     val ref = authUser?.uid?.trim().orEmpty()
                                     append("https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=share&utm_campaign=invite")
@@ -366,10 +370,10 @@ fun FeedRoute(
                                             ?: "Can't reach the news server. Check your connection and pull down to retry."
                                     }
                                     !isForYouHomeTopic(selectedTopic) -> {
-                                        "No stories in $selectedTopic right now. Try another hub or pull down to refresh."
+                                        appStrings.emptyFeed
                                     }
                                     else -> {
-                                        "No stories match your controls. Pull down to refresh."
+                                        appStrings.emptyFeed
                                     }
                                 },
                                 style = MaterialTheme.typography.bodyLarge.copy(color = feedCardMutedColor()),
@@ -395,6 +399,16 @@ fun FeedRoute(
                             val page = feedPages.getOrNull(pagerState.settledPage)
                             viewModel.onVisiblePageChanged(page, pagerState.settledPage)
                             viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
+                        }
+
+                        val haptic = LocalHapticFeedback.current
+                        var previousSettledPage by remember { mutableStateOf<Int?>(null) }
+                        LaunchedEffect(pagerState.settledPage) {
+                            val previous = previousSettledPage
+                            previousSettledPage = pagerState.settledPage
+                            if (previous != null && previous != pagerState.settledPage) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                         }
 
                         var readingPageKey by remember { mutableStateOf<String?>(null) }
@@ -432,14 +446,15 @@ fun FeedRoute(
                         val pageKeys = remember(feedPages) { feedPages.joinToString(",") { it.stableKey() } }
                         LaunchedEffect(pageKeys) {
                             if (!restoreReadingPosition) return@LaunchedEffect
+                            if (pagerState.isScrollInProgress) return@LaunchedEffect
                             if (feedPages.isEmpty()) return@LaunchedEffect
                             if (pagerState.currentPage > lastPage) {
                                 pagerState.scrollToPage(lastPage.coerceAtLeast(0))
                                 return@LaunchedEffect
                             }
-                            val targetKey = readingPageKey
-                                ?: feedPages.getOrNull(pagerState.currentPage)?.stableKey()
-                                ?: return@LaunchedEffect
+                            val showingKey = feedPages.getOrNull(pagerState.currentPage)?.stableKey()
+                            val targetKey = readingPageKey ?: showingKey ?: return@LaunchedEffect
+                            if (showingKey == targetKey) return@LaunchedEffect
                             val newIndex = feedPages.indexOfFirst { it.stableKey() == targetKey }
                             if (newIndex >= 0 && newIndex != pagerState.currentPage) {
                                 pagerState.scrollToPage(newIndex)
@@ -492,24 +507,34 @@ fun FeedRoute(
                             CompositionLocalProvider(LocalCategoryImagePool provides categoryImagePool) {
                                 VerticalPager(
                                     state = pagerState,
-                                    beyondViewportPageCount = 2,
+                                    beyondViewportPageCount = 1,
+                                    flingBehavior = PagerDefaults.flingBehavior(
+                                        state = pagerState,
+                                        pagerSnapDistance = PagerSnapDistance.atMost(1),
+                                        snapAnimationSpec = FeedSwipeSnapSpec,
+                                        snapPositionalThreshold = FeedSwipeSnapPositionalThreshold,
+                                    ),
                                     key = { page ->
                                         feedPages.getOrNull(page)?.stableKey() ?: "tail-$page"
                                     },
                                     modifier = Modifier.fillMaxSize(),
                                 ) { page ->
+                                    val pageModifier = Modifier
+                                        .fillMaxSize()
+                                        .background(feedCanvas)
+                                        .feedSwipeTransform(pagerState, page)
                                     when {
                                         page == lastPage -> {
                                             if (isLoadingMore) {
                                                 Box(
-                                                    modifier = Modifier.fillMaxSize(),
+                                                    modifier = pageModifier,
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     CircularProgressIndicator()
                                                 }
                                             } else if (viewModel.hasMoreFeed) {
                                                 Box(
-                                                    modifier = Modifier.fillMaxSize(),
+                                                    modifier = pageModifier,
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -534,9 +559,7 @@ fun FeedRoute(
                                             } else {
                                                 AllCaughtUpCard(
                                                     onRefresh = { viewModel.refresh(scrollToTop = true) },
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                                    modifier = pageModifier.padding(horizontal = 6.dp, vertical = 6.dp),
                                                 )
                                             }
                                         }
@@ -558,57 +581,71 @@ fun FeedRoute(
                                                             )
                                                         },
                                                         feedCardSurface = feedCardSurface,
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                                                        modifier = pageModifier.padding(horizontal = 4.dp, vertical = 4.dp),
                                                     )
                                                 }
                                                 is FeedPage.Story, null -> {
                                                     val article = (feedPage as? FeedPage.Story)?.article
                                                         ?: articles.last()
-                                                    LumenBriefCard(
-                                                        article = article,
-                                                        imageModel = article.heroImageModel(
-                                                            dependencies.apiBaseUrl,
-                                                            widthPx = heroWidthPx,
-                                                        ),
-                                                        apiBaseUrl = dependencies.apiBaseUrl,
-                                                        isActive = pagerState.settledPage == page,
-                                                        videoAutoplayEnabled = videoAutoplayEnabled,
-                                                        isLearned = article.id in preferences.learnedArticleIdsToday,
-                                                        isSpeaking = speakingArticleId == article.id,
-                                                        listenLabel = appStrings.listen,
-                                                        stopListeningLabel = appStrings.stopListening,
-                                                        clearTakeBadge = appStrings.clearTakeBadge,
-                                                        hubCaption = selectedTopic.takeUnless {
-                                                            isForYouHomeTopic(it) || it == "More"
-                                                        },
-                                                        onOpen = { onOpenArticle(article.id) },
-                                                        onSavedChange = { saved -> viewModel.setSaved(article.id, saved) },
-                                                        onToggleSpeak = { viewModel.toggleSpeak(article) },
-                                                        onShare = {
-                                                            viewModel.recordShare(article.id)
-                                                            shareScope.launch {
-                                                                com.prod.contentnews.platform.shareArticleToWhatsApp(
-                                                                    article = article,
-                                                                    apiBaseUrl = dependencies.apiBaseUrl,
-                                                                    referrerUserId = authUser?.uid,
-                                                                )
-                                                            }
-                                                        },
-                                                        onHeroUnavailable = {
-                                                            viewModel.hideArticleWithoutHero(article.id)
-                                                        },
-                                                        expandedLayout = expandedLayout,
-                                                        feedCardSurface = feedCardSurface,
-                                                        feedCardInk = feedCardInk,
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .padding(
-                                                                horizontal = Dimens.CardOuterMargin,
-                                                                vertical = 8.dp,
+                                                    val openShare: () -> Unit = {
+                                                        viewModel.recordShare(article.id)
+                                                        shareScope.launch {
+                                                            com.prod.contentnews.platform.shareArticleToWhatsApp(
+                                                                article = article,
+                                                                apiBaseUrl = dependencies.apiBaseUrl,
+                                                                referrerUserId = authUser?.uid,
+                                                            )
+                                                        }
+                                                        Unit
+                                                    }
+                                                    if (isVideosTopic(selectedTopic)) {
+                                                        VideoFeedPost(
+                                                            article = article,
+                                                            imageModel = article.heroImageModel(
+                                                                dependencies.apiBaseUrl,
+                                                                widthPx = heroWidthPx,
                                                             ),
-                                                    )
+                                                            apiBaseUrl = dependencies.apiBaseUrl,
+                                                            isActive = pagerState.settledPage == page,
+                                                            videoAutoplayEnabled = videoAutoplayEnabled,
+                                                            isSpeaking = speakingArticleId == article.id,
+                                                            listenLabel = appStrings.listen,
+                                                            stopListeningLabel = appStrings.stopListening,
+                                                            onOpen = { onOpenArticle(article.id) },
+                                                            onSavedChange = { saved ->
+                                                                viewModel.setSaved(article.id, saved)
+                                                            },
+                                                            onToggleSpeak = { viewModel.toggleSpeak(article) },
+                                                            onShare = openShare,
+                                                            feedCardInk = feedCardInk,
+                                                            modifier = pageModifier,
+                                                        )
+                                                    } else {
+                                                        LumenBriefCard(
+                                                            article = article,
+                                                            imageModel = article.heroImageModel(
+                                                                dependencies.apiBaseUrl,
+                                                                widthPx = heroWidthPx,
+                                                            ),
+                                                            apiBaseUrl = dependencies.apiBaseUrl,
+                                                            isActive = pagerState.settledPage == page,
+                                                            videoAutoplayEnabled = videoAutoplayEnabled,
+                                                            isLearned = article.id in preferences.learnedArticleIdsToday,
+                                                            isSpeaking = speakingArticleId == article.id,
+                                                            listenLabel = appStrings.listen,
+                                                            stopListeningLabel = appStrings.stopListening,
+                                                            onOpen = { onOpenArticle(article.id) },
+                                                            onSavedChange = { saved ->
+                                                                viewModel.setSaved(article.id, saved)
+                                                            },
+                                                            onToggleSpeak = { viewModel.toggleSpeak(article) },
+                                                            onShare = openShare,
+                                                            expandedLayout = expandedLayout,
+                                                            feedCardSurface = feedCardSurface,
+                                                            feedCardInk = feedCardInk,
+                                                            modifier = pageModifier,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -703,7 +740,7 @@ fun FeedRoute(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = region.displayName,
+                                text = region.localizedName(preferences.language),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (selected) feedAccent else feedCardInk,
@@ -782,6 +819,7 @@ private fun FeedTopicStrip(
     scrollState: androidx.compose.foundation.ScrollState,
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
+    language: com.prod.contentnews.core.model.AppLanguage = com.prod.contentnews.core.model.AppLanguage.English,
 ) {
     val accent = feedAccentColor()
     val muted = feedCardMutedColor()
@@ -791,32 +829,32 @@ private fun FeedTopicStrip(
             .fillMaxWidth()
             .background(feedCanvasColor())
             .horizontalScroll(scrollState)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
-                .heightIn(min = Dimens.HubRailMinHeight)
+                .heightIn(min = 32.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .border(1.dp, muted.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
                 .clickable(onClick = onRegionClick)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Icon(
                 imageVector = Icons.Filled.Public,
                 contentDescription = null,
                 tint = muted,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(14.dp),
             )
             Text(
                 text = regionLabel,
-                style = MaterialTheme.typography.labelLarge.copy(
+                style = MaterialTheme.typography.labelMedium.copy(
                     color = ink,
                     fontWeight = FontWeight.Medium,
-                    fontSize = if (expandedLayout) 15.sp else 13.sp,
+                    fontSize = if (expandedLayout) 13.sp else 12.sp,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -825,10 +863,10 @@ private fun FeedTopicStrip(
                 imageVector = Icons.Outlined.KeyboardArrowDown,
                 contentDescription = "Choose region",
                 tint = muted,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(4.dp))
         topics.forEach { topic ->
             key(topic) {
                 val selected = topic == selectedTopic
@@ -842,32 +880,32 @@ private fun FeedTopicStrip(
                 Column(
                     modifier = Modifier
                         .bringIntoViewRequester(bringIntoViewRequester)
-                        .heightIn(min = Dimens.HubRailMinHeight)
+                        .heightIn(min = 32.dp)
                         .clickable { onTopicSelected(topic) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = if (isMindFuel) "Mind Fuel" else topic,
-                        style = MaterialTheme.typography.labelLarge.copy(
+                        text = if (isMindFuel) "Mind Fuel" else stripLabelLocalized(topic, language),
+                        style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (selected) ink else muted,
                             fontSize = if (expandedLayout) {
-                                if (selected) 16.sp else 15.sp
-                            } else {
                                 if (selected) 14.sp else 13.sp
+                            } else {
+                                if (selected) 12.sp else 11.sp
                             },
                         ),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Box(
                         modifier = Modifier
                             .height(2.dp)
-                            .width(if (selected) 28.dp else 0.dp)
+                            .width(if (selected) 22.dp else 0.dp)
                             .background(if (selected) accent else Color.Transparent, RoundedCornerShape(1.dp)),
                     )
                 }
@@ -1020,39 +1058,153 @@ private fun SharePostcardCard(
     }
 }
 
+private fun isVideosTopic(topic: String): Boolean =
+    topic == FeedHub.VIDEOS_LABEL || topic.equals("Videos", ignoreCase = true)
+
+/**
+ * Instagram-style video post: edge-to-edge media, header + actions + caption.
+ * No elevated card chrome.
+ */
 @Composable
-private fun LearnedStreakBar(
-    streakDays: Int,
-    learnedToday: Int,
-    feedCanvas: Color,
-    feedCardInk: Color,
+private fun VideoFeedPost(
+    article: Article,
+    imageModel: String?,
+    apiBaseUrl: String,
+    isActive: Boolean,
+    videoAutoplayEnabled: Boolean,
+    onOpen: () -> Unit,
+    onSavedChange: (Boolean) -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
+    feedCardInk: Color = feedCardInkColor(),
+    isSpeaking: Boolean = false,
+    listenLabel: String = "Listen",
+    stopListeningLabel: String = "Stop listening",
+    onToggleSpeak: () -> Unit = {},
 ) {
-    Text(
-        text = buildString {
-            append("Your 5-minute briefing")
-            if (streakDays > 0 || learnedToday > 0) {
-                append(" · ")
-                if (streakDays > 0) {
-                    append(if (streakDays == 1) "1-day streak" else "$streakDays-day streak")
+    val accent = feedAccentColor()
+    val muted = feedCardMutedColor()
+    val canvas = feedCanvasColor()
+    val latestOnOpen by rememberUpdatedState(onOpen)
+    val pageAlpha by animateFloatAsState(
+        targetValue = if (isActive) 1f else 0.94f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+        label = "videoPostSettle",
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .alpha(pageAlpha)
+            .background(canvas)
+            .pointerInput(article.id) {
+                detectTapGestures(
+                    onTap = { latestOnOpen() },
+                    onDoubleTap = { latestOnOpen() },
+                )
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(Color.Black),
+        ) {
+            ArticleHeroMedia(
+                article = article,
+                imageModel = imageModel,
+                apiBaseUrl = apiBaseUrl,
+                isActive = isActive,
+                videoAutoplayEnabled = videoAutoplayEnabled,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            IconButton(onClick = onToggleSpeak, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = if (isSpeaking) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
+                    contentDescription = if (isSpeaking) stopListeningLabel else listenLabel,
+                    tint = if (isSpeaking) accent else feedCardInk,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(onClick = { onSavedChange(!article.isSaved) }, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = if (article.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (article.isSaved) "Saved" else "Save",
+                    tint = feedCardInk,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = "Share",
+                    tint = feedCardInk,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.38f)
+                .padding(horizontal = 14.dp)
+                .padding(top = 2.dp, bottom = 10.dp),
+        ) {
+            val captionScroll = rememberScrollState()
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(captionScroll),
+            ) {
+                Text(
+                    text = article.headline.sanitizeNewsText(),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = feedCardInk,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 20.sp,
+                    ),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val caption = article.feedBodyText().takeIf {
+                    it.isNotBlank() && !it.equals("Brief updating…", ignoreCase = true)
                 }
-                if (learnedToday > 0) {
-                    if (streakDays > 0) append(" · ")
-                    append("$learnedToday/$DAILY_RITUAL_GOAL learned today")
+                if (!caption.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = caption,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = feedCardInk.copy(alpha = 0.92f),
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                        ),
+                    )
                 }
             }
-        },
-        modifier = modifier
-            .fillMaxWidth()
-            .background(feedCanvas)
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelMedium.copy(
-            color = feedCardInk.copy(alpha = 0.7f),
-            fontWeight = FontWeight.Medium,
-        ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = article.feedAttributionLine(),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = muted.copy(alpha = 0.88f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1075,102 +1227,40 @@ fun LumenBriefCard(
     listenLabel: String = "Listen",
     stopListeningLabel: String = "Stop listening",
     onToggleSpeak: () -> Unit = {},
-    hubCaption: String? = null,
-    clearTakeBadge: String = "ClearTake",
 ) {
     val accent = feedAccentColor()
     val muted = feedCardMutedColor()
-    val headlineSize = if (expandedLayout) 28.sp else 23.sp
-    val headlineLineHeight = if (expandedLayout) 34.sp else 28.sp
-    val bodySize = if (expandedLayout) 18.sp else 16.5.sp
-    val bodyLineHeight = if (expandedLayout) 28.sp else 25.sp
-    val metaSize = if (expandedLayout) 14.sp else 12.5.sp
-    val imageSectionWeight = if (expandedLayout) 0.38f else 0.37f
+    // Bold headline, readable brief body, faint meta.
+    val headlineSize = if (expandedLayout) 20.sp else 18.sp
+    val headlineLineHeight = if (expandedLayout) 26.sp else 24.sp
+    val bodySize = if (expandedLayout) 17.sp else 16.sp
+    val bodyLineHeight = if (expandedLayout) 24.sp else 22.sp
+    val metaSize = if (expandedLayout) 12.sp else 11.sp
+    val imageSectionWeight = if (expandedLayout) 0.52f else 0.50f
     val textSectionWeight = 1f - imageSectionWeight
+    val bodyScrollState = rememberScrollState()
     val latestOnOpen by rememberUpdatedState(onOpen)
     val pageAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.92f,
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
         label = "lumenPageSettle",
     )
-    val heroParallax by animateFloatAsState(
-        targetValue = if (isActive) 0f else 4f,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = 320f),
-        label = "lumenHeroParallax",
-    )
 
     Card(
         modifier = modifier
             .fillMaxSize()
             .alpha(pageAlpha)
-            .border(1.dp, muted.copy(alpha = 0.18f), RoundedCornerShape(Dimens.CardRadius))
             .pointerInput(article.id) {
                 detectTapGestures(
                     onTap = { latestOnOpen() },
                     onDoubleTap = { latestOnOpen() },
                 )
             },
-        shape = RoundedCornerShape(Dimens.CardRadius),
+        shape = RoundedCornerShape(0.dp),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = buildString {
-                        append(article.publisher.name)
-                        append(" · ")
-                        append(article.relativePublishedTime())
-                    },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = muted,
-                        fontSize = metaSize,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(
-                    onClick = onToggleSpeak,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isSpeaking) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
-                        contentDescription = if (isSpeaking) stopListeningLabel else listenLabel,
-                        tint = if (isSpeaking) accent else feedCardInk,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                IconButton(
-                    onClick = { onSavedChange(!article.isSaved) },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = if (article.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (article.isSaved) "Saved" else "Save",
-                        tint = feedCardInk,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onShare,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = "Share",
-                        tint = feedCardInk,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-
             LumenHeroMedia(
                 article = article,
                 imageModel = imageModel,
@@ -1181,99 +1271,106 @@ fun LumenBriefCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(imageSectionWeight)
-                    .padding(horizontal = 12.dp)
-                    .graphicsLayer { translationY = heroParallax }
-                    .clip(RoundedCornerShape(14.dp)),
+                    .clip(RoundedCornerShape(0.dp)),
             )
+
+            // Actions only — no brand/domain under the hero.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                IconButton(
+                    onClick = onToggleSpeak,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isSpeaking) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
+                        contentDescription = if (isSpeaking) stopListeningLabel else listenLabel,
+                        tint = if (isSpeaking) accent else feedCardInk,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { onSavedChange(!article.isSaved) },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = if (article.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = if (article.isSaved) "Saved" else "Save",
+                        tint = feedCardInk,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = "Share",
+                        tint = feedCardInk,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
 
             Column(
                 modifier = Modifier
                     .weight(textSectionWeight)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 2.dp, bottom = 10.dp),
             ) {
-                if (!hubCaption.isNullOrBlank()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(bodyScrollState),
+                ) {
                     Text(
-                        text = hubCaption.removeSuffix(" ⚡").trim(),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold,
+                        text = article.headline.sanitizeNewsText(),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = headlineSize,
+                            lineHeight = headlineLineHeight,
+                            color = feedCardInk,
                         ),
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-                if (article.isClearTake) {
-                    Text(
-                        text = clearTakeBadge,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-                Text(
-                    text = article.headline,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = headlineSize,
-                        lineHeight = headlineLineHeight,
-                        color = feedCardInk,
-                    ),
-                    maxLines = if (expandedLayout) 3 else 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = article.feedBodyText(),
-                    modifier = Modifier.weight(1f, fill = true),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = bodySize,
-                        lineHeight = bodyLineHeight,
-                        color = muted,
-                    ),
-                    maxLines = if (expandedLayout) 10 else 8,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (article.showRecommendationExplain && !article.recommendationLabel.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = article.recommendationLabel.orEmpty(),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = muted,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                if (isLearned) {
-                    Text(
-                        text = "Share this brief →",
-                        modifier = Modifier.clickable(onClick = onShare),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold,
+                        text = article.feedBodyText(),
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = bodySize,
+                            lineHeight = bodyLineHeight,
+                            color = feedCardInk.copy(alpha = 0.92f),
                         ),
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    if (isLearned) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Share this brief →",
+                            modifier = Modifier.clickable(onClick = onShare),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = buildString {
-                        append(article.publisher.name)
-                        append(" · ")
-                        append(article.absolutePublishedDate())
-                        if (isLearned) append(" · Learned")
-                    },
+                    text = article.feedAttributionLine(),
                     style = MaterialTheme.typography.bodySmall.copy(
-                        color = muted,
+                        color = muted.copy(alpha = 0.88f),
                         fontSize = metaSize,
                         fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.1.sp,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1300,8 +1397,7 @@ private fun LumenHeroMedia(
     )
     Box(
         modifier = modifier
-            .alpha(heroFade)
-            .clip(RoundedCornerShape(14.dp)),
+            .alpha(heroFade),
     ) {
         ArticleHeroMedia(
             article = article,

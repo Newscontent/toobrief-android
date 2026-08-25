@@ -26,9 +26,9 @@ class FormattingTest {
         assertTrue(caption.contains("EyeNewz"))
         assertTrue(caption.contains("https://eyenewz.com/a/story-1"))
         assertTrue(caption.contains("ref=user-42"))
+        assertTrue(caption.contains(article.originalUrl))
         assertFalse(caption.contains(article.summary))
         assertFalse(caption.contains(article.headline))
-        assertFalse(caption.contains(article.originalUrl))
     }
 
     @Test
@@ -37,6 +37,30 @@ class FormattingTest {
         assertTrue(url.startsWith("https://eyenewz.com/a/abc?"))
         assertTrue(url.contains("utm_campaign=story"))
         assertFalse(url.contains("ref="))
+    }
+
+    @Test
+    fun publisherCopyrightLineNamesTheSource() {
+        assertEquals(
+            "© ABP Live. All rights remain with the publisher.",
+            publisherCopyrightLine("ABP Live"),
+        )
+    }
+
+    @Test
+    fun undatedRssShowsRecentlyNotFewMinutesAgo() {
+        val article = Article(
+            id = "lwai",
+            headline = "LWiAI",
+            summary = "Note",
+            originalUrl = "https://lastweekin.ai/x",
+            publisher = Publisher(id = "lwai", name = "Last Week in AI", homeUrl = "https://lastweekin.ai"),
+            publishedAtEpochMillis = 1L,
+            category = NewsCategory.Technology,
+            readingTimeMinutes = 1,
+            tags = listOf(com.prod.contentnews.core.network.RSS_UNDATED_TAG),
+        )
+        assertEquals("Recently", article.relativePublishedTime())
     }
 
     @Test
@@ -50,10 +74,10 @@ class FormattingTest {
     }
 
     @Test
-    fun sanitizeNewsTextStripsTagsAndCollapsesWhitespace() {
-        assertEquals(
-            "Hello world",
-            "<p>Hello&nbsp;world</p>".sanitizeNewsText(),
-        )
+    fun relativeTimeUsesInshortsStylePhrases() {
+        val now = 1_700_000_000_000L
+        assertEquals("few hours ago", formatRelativeTime(now - 3 * 60 * 60 * 1000L, now))
+        assertEquals("an hour ago", formatRelativeTime(now - 70 * 60 * 1000L, now))
+        assertEquals("a day ago", formatRelativeTime(now - 30 * 60 * 60 * 1000L, now))
     }
 }

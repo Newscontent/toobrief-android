@@ -1,6 +1,7 @@
 package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.GeoScope
 import com.prod.contentnews.util.sanitizeNewsText
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
@@ -32,7 +33,7 @@ fun BackendArticleDto.asExternalModel(): Article {
             ),
             TrustSignal(
                 label = "Rights",
-                detail = license.name,
+                detail = license.toClientRightsDetail(),
             ),
             TrustSignal(
                 label = "Locale",
@@ -55,8 +56,38 @@ fun BackendArticleDto.asExternalModel(): Article {
         lede = lede?.sanitizeNewsText()?.takeIf { it.isNotEmpty() },
         recommendationReason = recommendationReason?.trim()?.takeIf { it.isNotEmpty() },
         recommendationLabel = recommendationLabel?.sanitizeNewsText()?.takeIf { it.isNotEmpty() },
+        contentLanguage = language.trim().ifBlank { "en" },
+        geoScope = geoScope.toGeoScopeOrNull() ?: region.toGeoScopeFromRegion(),
+        countryCode = countryCode?.trim()?.takeIf { it.isNotEmpty() } ?: region.trim().ifBlank { "global" },
+        geoState = geoState?.trim()?.takeIf { it.isNotEmpty() },
+        geoCity = geoCity?.trim()?.takeIf { it.isNotEmpty() },
+        isTrending = isTrending,
     )
 }
+
+internal fun ContentLicense.toClientRightsDetail(): String =
+    when (this) {
+        ContentLicense.LicensedSummary, ContentLicense.RssTeaser -> "RssTeaser"
+        ContentLicense.MetadataOnly -> "MetadataOnly"
+        ContentLicense.PublicDomain -> "PublicDomain"
+        ContentLicense.PublisherApi -> "PublisherApi"
+    }
+
+private fun String?.toGeoScopeOrNull(): GeoScope? {
+    val raw = this?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    return runCatching { GeoScope.valueOf(raw.replaceFirstChar { it.uppercase() }) }.getOrNull()
+        ?: when (raw.lowercase()) {
+            "hyperlocal" -> GeoScope.Hyperlocal
+            "local" -> GeoScope.Local
+            "national" -> GeoScope.National
+            "world", "global", "international" -> GeoScope.World
+            else -> null
+        }
+}
+
+private fun String.toGeoScopeFromRegion(): GeoScope =
+    if (trim().equals("global", ignoreCase = true)) GeoScope.World else GeoScope.National
 
 private fun String.toNewsCategoryOrFallback(): NewsCategory =
     runCatching { NewsCategory.valueOf(this) }.getOrElse {
@@ -70,6 +101,17 @@ private fun String.toNewsCategoryOrFallback(): NewsCategory =
             "schemes", "government" -> NewsCategory.GovernmentSchemes
             "jobs" -> NewsCategory.LocalJobs
             "local jobs" -> NewsCategory.LocalJobs
+            "gadgets", "gadgets & devices" -> NewsCategory.Gadgets
+            "automotive", "automotive tech" -> NewsCategory.Automotive
+            "climate", "climate & green tech" -> NewsCategory.Climate
+            "telecom" -> NewsCategory.Telecom
+            "fintech" -> NewsCategory.FinTech
+            "healthtech", "healthtech & biotech" -> NewsCategory.HealthTech
+            "industry", "industry & enterprise" -> NewsCategory.Industry
+            "internet", "internet & social media" -> NewsCategory.Internet
+            "ai policy", "ai & technology policy" -> NewsCategory.AiPolicy
+            "india tech" -> NewsCategory.IndiaTech
+            "education technology", "edtech" -> NewsCategory.Education
             else -> NewsCategory.Technology
         }
     }

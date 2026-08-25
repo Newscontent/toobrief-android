@@ -90,6 +90,7 @@ private class FakePreferencesRepository(
     override suspend fun setOnboardingCompleted(completed: Boolean) = Unit
     override suspend fun setRegion(region: com.prod.contentnews.core.model.NewsRegion) = Unit
     override suspend fun setCity(city: String?) = Unit
+    override suspend fun setState(state: String?) = Unit
     override suspend fun setNotificationsEnabled(enabled: Boolean) = Unit
     override suspend fun setNotificationTopic(topic: String, enabled: Boolean) = Unit
     override suspend fun addRecentSearch(query: String) = Unit

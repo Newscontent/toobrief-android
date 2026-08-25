@@ -17,6 +17,7 @@ fun isPlaceholderOrGenericImageUrl(url: String): Boolean {
     val hints = listOf(
         "placehold.co",
         "placeholder",
+        "emblem_of_india",
         "via.placeholder",
         "dummyimage",
         "favicon",
@@ -56,7 +57,11 @@ fun Article.hasRealCoverImage(): Boolean =
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
     val clampedWidth = widthPx.coerceIn(240, 1440)
     val base = apiBaseUrl.trimEnd('/')
-    val proxy = if (base.isNotBlank() && hasRealCoverImage()) {
+    val proxy = if (
+        base.isNotBlank() &&
+        hasRealCoverImage() &&
+        !id.startsWith("rss-")
+    ) {
         "$base/v1/articles/$id/image?w=$clampedWidth&fmt=webp"
     } else {
         null

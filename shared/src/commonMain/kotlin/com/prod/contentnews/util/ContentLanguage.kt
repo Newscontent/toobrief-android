@@ -1,6 +1,7 @@
 package com.prod.contentnews.util
 
 import com.prod.contentnews.core.model.AppLanguage
+import com.prod.contentnews.core.model.Article
 
 private val spanishHintRegex = Regex(
     """\b(el|la|los|las|del|una|unos|unas|por|para|como|más|esta|este|estos|está|están|invita|comunicación|lanzamiento|telescopio|medios|acreditación|plazo|misión|noticias)\b|[áéíóúñ¿¡]""",
@@ -12,6 +13,15 @@ private val nonLatinScriptRegex = Regex(
 )
 
 private val hindiScriptRegex = Regex("""[\u0900-\u097F]""")
+private val bengaliScriptRegex = Regex("""[\u0980-\u09FF]""")
+private val punjabiScriptRegex = Regex("""[\u0A00-\u0A7F]""")
+private val gujaratiScriptRegex = Regex("""[\u0A80-\u0AFF]""")
+private val odiaScriptRegex = Regex("""[\u0B00-\u0B7F]""")
+private val tamilScriptRegex = Regex("""[\u0B80-\u0BFF]""")
+private val teluguScriptRegex = Regex("""[\u0C00-\u0C7F]""")
+private val kannadaScriptRegex = Regex("""[\u0C80-\u0CFF]""")
+private val malayalamScriptRegex = Regex("""[\u0D00-\u0D7F]""")
+private val urduScriptRegex = Regex("""[\u0600-\u06FF]""")
 
 private val latinWordRegex = Regex("""[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}""")
 
@@ -39,5 +49,72 @@ fun looksLikeHindiContent(headline: String, summary: String): Boolean {
     if (sample.isBlank()) return false
     return hindiScriptRegex.containsMatchIn(sample)
 }
+
+fun looksLikeTeluguContent(headline: String, summary: String): Boolean =
+    teluguScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikeMalayalamContent(headline: String, summary: String): Boolean =
+    malayalamScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikeTamilContent(headline: String, summary: String): Boolean =
+    tamilScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikeKannadaContent(headline: String, summary: String): Boolean =
+    kannadaScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikeBengaliContent(headline: String, summary: String): Boolean =
+    bengaliScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikeGujaratiContent(headline: String, summary: String): Boolean =
+    gujaratiScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikePunjabiContent(headline: String, summary: String): Boolean =
+    punjabiScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikeOdiaContent(headline: String, summary: String): Boolean =
+    odiaScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikeAssameseContent(headline: String, summary: String): Boolean =
+    bengaliScriptRegex.containsMatchIn("$headline $summary")
+
+fun looksLikeUrduContent(headline: String, summary: String): Boolean =
+    urduScriptRegex.containsMatchIn("$headline $summary")
+
+fun Article.matchesPreferredLanguage(language: AppLanguage): Boolean {
+    val tag = contentLanguage.trim().lowercase()
+    if (tag.isNotBlank() && tag != "en") {
+        return tag == language.languageTag || tag.startsWith("${language.languageTag}-")
+    }
+    return when (language) {
+        AppLanguage.English -> true
+        AppLanguage.Hindi, AppLanguage.Marathi -> looksLikeHindiContent(headline, summary)
+        AppLanguage.Telugu -> looksLikeTeluguContent(headline, summary)
+        AppLanguage.Malayalam -> looksLikeMalayalamContent(headline, summary)
+        AppLanguage.Tamil -> looksLikeTamilContent(headline, summary)
+        AppLanguage.Kannada -> looksLikeKannadaContent(headline, summary)
+        AppLanguage.Bengali -> looksLikeBengaliContent(headline, summary)
+        AppLanguage.Gujarati -> looksLikeGujaratiContent(headline, summary)
+        AppLanguage.Punjabi -> looksLikePunjabiContent(headline, summary)
+        AppLanguage.Odia -> looksLikeOdiaContent(headline, summary)
+        AppLanguage.Assamese -> looksLikeAssameseContent(headline, summary)
+        AppLanguage.Urdu -> looksLikeUrduContent(headline, summary)
+    }
+}
+
+fun Article.hasPreferredScript(language: AppLanguage): Boolean =
+    when (language) {
+        AppLanguage.English -> looksLikeEnglishContent(headline, summary)
+        AppLanguage.Hindi, AppLanguage.Marathi -> looksLikeHindiContent(headline, summary)
+        AppLanguage.Telugu -> looksLikeTeluguContent(headline, summary)
+        AppLanguage.Malayalam -> looksLikeMalayalamContent(headline, summary)
+        AppLanguage.Tamil -> looksLikeTamilContent(headline, summary)
+        AppLanguage.Kannada -> looksLikeKannadaContent(headline, summary)
+        AppLanguage.Bengali -> looksLikeBengaliContent(headline, summary)
+        AppLanguage.Gujarati -> looksLikeGujaratiContent(headline, summary)
+        AppLanguage.Punjabi -> looksLikePunjabiContent(headline, summary)
+        AppLanguage.Odia -> looksLikeOdiaContent(headline, summary)
+        AppLanguage.Assamese -> looksLikeAssameseContent(headline, summary)
+        AppLanguage.Urdu -> looksLikeUrduContent(headline, summary)
+    }
 
 fun AppLanguage.requiresEnglishBody(): Boolean = this == AppLanguage.English

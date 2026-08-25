@@ -1,12 +1,14 @@
 package com.prod.contentnews.core.network
 
 import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.serialization.Serializable
 
@@ -64,6 +66,7 @@ class KtorNewsAnalytics(
     private val baseUrl: String,
     private val apiKey: String = "",
     private val deviceIdProvider: suspend () -> String = { "anonymous" },
+    private val idTokenProvider: suspend () -> String? = { null },
     private val httpClient: io.ktor.client.HttpClient = createNewsHttpClient(apiKey),
 ) : NewsAnalytics {
     override suspend fun recordView(articleId: String, durationMs: Long) {
@@ -223,9 +226,7 @@ class KtorNewsAnalytics(
         if (normalizedBase.isBlank() || ref.isEmpty()) return
         runCatching {
             httpClient.post("$normalizedBase/api/v1/referrals/attribute") {
-                if (apiKey.isNotBlank()) {
-                    header("X-API-Key", apiKey)
-                }
+                applyApiAuth()
                 contentType(ContentType.Application.Json)
                 setBody(
                     ReferralAttributePayload(
@@ -243,9 +244,7 @@ class KtorNewsAnalytics(
         if (normalizedBase.isBlank()) return false
         return runCatching {
             val response = httpClient.post("$normalizedBase/api/v1/referrals/complete") {
-                if (apiKey.isNotBlank()) {
-                    header("X-API-Key", apiKey)
-                }
+                applyApiAuth()
                 contentType(ContentType.Application.Json)
                 setBody(
                     ReferralCompletePayload(
@@ -264,13 +263,20 @@ class KtorNewsAnalytics(
         if (normalizedBase.isBlank() || uid.isEmpty()) return false
         return runCatching {
             val response = httpClient.get("$normalizedBase/api/v1/referrals/rewards") {
-                if (apiKey.isNotBlank()) {
-                    header("X-API-Key", apiKey)
-                }
+                applyApiAuth()
                 parameter("userId", uid)
             }
             response.body<ReferralRewardsResponse>().badgeUnlocked
         }.getOrDefault(false)
+    }
+
+    private suspend fun HttpRequestBuilder.applyApiAuth() {
+        if (apiKey.isNotBlank()) {
+            header("X-API-Key", apiKey)
+        }
+        idTokenProvider()?.takeIf { it.isNotBlank() }?.let { token ->
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }
     }
 
     private suspend fun postPostcardEvent(postcardId: String, action: String) {

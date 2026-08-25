@@ -9,6 +9,7 @@ import com.prod.contentnews.core.domain.ObserveTrustedFeedUseCase
 import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.UserPreferencesRepository
+import com.prod.contentnews.core.feed.SessionDwellBoosts
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.FeedHub
@@ -65,7 +66,7 @@ class FeedViewModel(
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage = _refreshMessage.asStateFlow()
 
-    private val _selectedTopic = MutableStateFlow(FeedHub.FOR_YOU_LABEL)
+    private val _selectedTopic = MutableStateFlow(FeedHub.TRENDING_LABEL)
     val selectedTopic = _selectedTopic.asStateFlow()
 
     private val _ritualReadingActive = MutableStateFlow(false)
@@ -109,8 +110,12 @@ class FeedViewModel(
         initialValue = emptyList(),
     )
 
-    val feed = combine(allArticles, selectedTopic) { articles, topic ->
-        filterArticlesByTopic(articles, topic)
+    val feed = combine(
+        allArticles,
+        selectedTopic,
+        preferencesRepository.preferences,
+    ) { articles, topic, prefs ->
+        filterArticlesByTopic(articles, topic, prefs)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -129,7 +134,24 @@ class FeedViewModel(
         get() = loadMoreFeed.hasMore()
 
     init {
-        // Initial refresh is triggered from FeedRoute on first composition.
+        viewModelScope.launch {
+            var lastLanguage = preferencesRepository.preferences.first().language
+            var lastCity = preferencesRepository.preferences.first().city
+            var lastState = preferencesRepository.preferences.first().state
+            preferencesRepository.preferences.collect { prefs ->
+                if (prefs.language != lastLanguage || prefs.city != lastCity || prefs.state != lastState) {
+                    lastLanguage = prefs.language
+                    lastCity = prefs.city
+                    lastState = prefs.state
+                    _selectedTopic.value = FeedHub.TRENDING_LABEL
+                    refresh(
+                        scrollToTop = true,
+                        showUserRefreshIndicator = false,
+                        announceMessage = false,
+                    )
+                }
+            }
+        }
     }
 
     fun hideArticleWithoutHero(articleId: String) {
@@ -151,17 +173,20 @@ class FeedViewModel(
             if (topic == FeedHub.DailyRitual.displayName) {
                 enterRitualReadingIfReady()
             } else {
-                val hasLocalForTopic = filterArticlesByTopic(allArticles.value, topic).isNotEmpty()
-                // Never keep the cold-start skeleton up while switching hubs.
-                if (hasLocalForTopic || allArticles.value.isNotEmpty()) {
-                    _isLoading.value = false
+                viewModelScope.launch {
+                    val prefs = preferencesRepository.preferences.first()
+                    val hasLocalForTopic = filterArticlesByTopic(allArticles.value, topic, prefs).isNotEmpty()
+                    // Never keep the cold-start skeleton up while switching hubs.
+                    if (hasLocalForTopic || allArticles.value.isNotEmpty()) {
+                        _isLoading.value = false
+                    }
+                    refresh(
+                        scrollToTop = true,
+                        showUserRefreshIndicator = false,
+                        announceMessage = false,
+                        allowInitialSkeleton = !hasLocalForTopic && allArticles.value.isEmpty(),
+                    )
                 }
-                refresh(
-                    scrollToTop = true,
-                    showUserRefreshIndicator = false,
-                    announceMessage = false,
-                    allowInitialSkeleton = !hasLocalForTopic && allArticles.value.isEmpty(),
-                )
             }
         }
     }
@@ -263,14 +288,7 @@ class FeedViewModel(
                     }
                 }
                 hasCachedArticles && announceMessage && scrollToTop -> {
-                    _refreshMessage.value = when {
-                        failureDetail.contains("401", ignoreCase = true) ||
-                            failureDetail.contains("API key", ignoreCase = true) -> failureDetail
-                        failureDetail.contains("403") ->
-                            "Server rejected this app (API key). Contact support or update the app."
-                        else ->
-                            "Couldn't reach the news server. Showing cached stories — pull down to retry."
-                    }
+                    _refreshMessage.value = formatFeedRefreshMessage(failureDetail)
                 }
             }
             _isLoading.value = false
@@ -316,6 +334,9 @@ class FeedViewModel(
         val previousId = previousVisibleArticleId
         if (!previousId.isNullOrBlank() && previousId != articleId && visibleSinceMs > 0L) {
             val dwell = (now - visibleSinceMs).coerceAtLeast(0L)
+            allArticles.value.firstOrNull { it.id == previousId }?.let { previous ->
+                SessionDwellBoosts.recordDwell(previous.category, dwell)
+            }
             if (dwell < SKIP_DWELL_MS) {
                 viewModelScope.launch {
                     newsAnalytics.recordSkip(previousId, dwell)
@@ -352,6 +373,9 @@ class FeedViewModel(
             if (_activeVideoArticleId.value == trackedId) {
                 lastTrackedArticleId = trackedId
                 markArticleRead(trackedId, VIEW_DWELL_MS)
+                allArticles.value.firstOrNull { it.id == trackedId }?.let { article ->
+                    SessionDwellBoosts.recordDwell(article.category, VIEW_DWELL_MS)
+                }
                 newsAnalytics.recordLearned(trackedId)
                 newsAnalytics.recordFeedImpression(
                     articleId = trackedId,
@@ -493,21 +517,5 @@ class FeedViewModel(
         const val VIEW_DWELL_MS = 2_000L
         const val SKIP_DWELL_MS = 800L
 
-        fun formatFeedLoadError(detail: String): String = when {
-            detail.contains("Room cannot", ignoreCase = true) ||
-                detail.contains("identity hash", ignoreCase = true) ->
-                "Local news cache is out of date. Reinstall the app or clear its storage, then pull down to reload."
-            detail.contains("401", ignoreCase = true) ||
-                detail.contains("API key", ignoreCase = true) -> detail
-            detail.contains("403", ignoreCase = true) ->
-                "Server rejected this app (API key). Contact support or update the app."
-            detail.contains("Cleartext", ignoreCase = true) ||
-                detail.contains("CLEARTEXT", ignoreCase = true) ->
-                "Blocked HTTP connection. Use HTTPS or enable local HTTP in a debug build."
-            detail.isNotBlank() ->
-                "Can't reach the news server. $detail"
-            else ->
-                "Can't reach the news server. Check your connection and pull down to retry."
-        }
     }
 }

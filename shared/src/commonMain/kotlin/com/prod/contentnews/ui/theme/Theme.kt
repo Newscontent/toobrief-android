@@ -43,13 +43,14 @@ private val LightColorScheme = lightColorScheme(
 fun ContentTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     textScale: Float = 1f,
+    useLatinFonts: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = lumenTypography(textScale),
+        typography = if (useLatinFonts) lumenTypography(textScale) else scaledTypography(textScale),
         content = content,
     )
 }

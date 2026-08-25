@@ -146,10 +146,13 @@ class MainActivity : ComponentActivity() {
                         .padding(bottom = 72.dp),
                 )
             }
-        }
 
-        // After UI is ready: Android 13+ system dialog “Allow notifications?”
-        window.decorView.post { maybeRequestNotificationPermission() }
+            LaunchedEffect(preferences.hasCompletedOnboarding, preferences.notificationsEnabled) {
+                if (preferences.hasCompletedOnboarding && preferences.notificationsEnabled) {
+                    maybeRequestNotificationPermission()
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -226,12 +229,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun maybeRequestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            activityScope.launch {
+                runCatching { PushTokenRegistrar.registerIfAvailable(this@MainActivity) }
+            }
+            return
+        }
         val granted = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
-        if (!granted) {
+        if (granted) {
+            activityScope.launch {
+                runCatching { PushTokenRegistrar.registerIfAvailable(this@MainActivity) }
+            }
+        } else {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }

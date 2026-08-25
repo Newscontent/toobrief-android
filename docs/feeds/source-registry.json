@@ -1,0 +1,941 @@
+{
+  "note": "Only status=approved rows should be copied into backend FEED_SOURCES. RSS is not a license. Client stores RSS description/summary teasers only (max 60 words), never content:encoded. Every card must show publisher_name, a copyright line, and original_url. Do not stamp LicensedSummary without a written contract. rights_basis values: rss_teaser | metadata_only | written_license | paid_api | public_domain | government_open. last_reviewed: 2026-08-19.",
+  "rights_policy": {
+    "rss_is_not_a_license": true,
+    "client_rss_rights_label": "RssTeaser",
+    "never_display": "Licensed summary",
+    "opt_out_email": "legal@eyenewz.com"
+  },
+  "rejected": [
+    {
+      "publisher_name": "The Indian Express",
+      "status": "rejected",
+      "reuse_status": "personal_noncommercial",
+      "reason": "RSS terms prohibit commercial republication without permission."
+    },
+    {
+      "publisher_name": "Reuters",
+      "status": "rejected",
+      "reuse_status": "commercial_permission_required"
+    },
+    {
+      "publisher_name": "BBC",
+      "status": "rejected",
+      "reuse_status": "commercial_rss_restricted"
+    },
+    {
+      "publisher_name": "Associated Press",
+      "status": "rejected",
+      "reuse_status": "license_required"
+    }
+  ],
+  "sources": [
+    {
+      "publisher_name": "OpenAI",
+      "rss_url": "https://openai.com/news/rss.xml",
+      "home_url": "https://openai.com/news",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Google AI",
+      "rss_url": "https://blog.google/technology/ai/rss/",
+      "home_url": "https://blog.google/technology/ai/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Google DeepMind",
+      "rss_url": "https://deepmind.google/blog/rss.xml",
+      "home_url": "https://deepmind.google/blog/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "NVIDIA",
+      "rss_url": "https://blogs.nvidia.com/feed/",
+      "home_url": "https://blogs.nvidia.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Hugging Face",
+      "rss_url": "https://huggingface.co/blog/feed.xml",
+      "home_url": "https://huggingface.co/blog",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "GitHub Blog",
+      "rss_url": "https://github.blog/feed/",
+      "home_url": "https://github.blog/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "arXiv AI",
+      "rss_url": "https://rss.arxiv.org/rss/cs.AI",
+      "home_url": "https://arxiv.org/list/cs.AI/recent",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "arXiv Machine Learning",
+      "rss_url": "https://rss.arxiv.org/rss/cs.LG",
+      "home_url": "https://arxiv.org/list/cs.LG/recent",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "NASA",
+      "rss_url": "https://www.nasa.gov/rss/dyn/breaking_news.rss",
+      "home_url": "https://www.nasa.gov/",
+      "language": "en",
+      "category": "Space",
+      "license": "MetadataOnly",
+      "reuse_status": "government",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Press Information Bureau",
+      "rss_url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",
+      "home_url": "https://pib.gov.in/",
+      "language": "en",
+      "category": "GovernmentPolicies",
+      "license": "LicensedSummary",
+      "reuse_status": "permitted_with_conditions",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Press Information Bureau",
+      "rss_url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=2&Regid=3",
+      "home_url": "https://pib.gov.in/",
+      "language": "hi",
+      "category": "GovernmentPolicies",
+      "license": "LicensedSummary",
+      "reuse_status": "permitted_with_conditions",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Hindi press releases. Photo companion: ModId=8&Lang=2&Regid=3."
+    },
+    {
+      "publisher_name": "Press Information Bureau",
+      "rss_url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=16&Regid=5",
+      "home_url": "https://pib.gov.in/",
+      "language": "te",
+      "category": "GovernmentPolicies",
+      "license": "LicensedSummary",
+      "reuse_status": "permitted_with_conditions",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Telugu Hyderabad bureau. Photo companion: ModId=8&Lang=16&Regid=5."
+    },
+    {
+      "publisher_name": "DD News",
+      "rss_url": "https://ddnews.gov.in/category/top-stories/feed/",
+      "home_url": "https://ddnews.gov.in/",
+      "language": "hi",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "government",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Hindi WordPress RSS. Use excerpt + link-out only, not content:encoded."
+    },
+    {
+      "publisher_name": "DD News",
+      "rss_url": "https://ddnews.gov.in/category/states/feed/",
+      "home_url": "https://ddnews.gov.in/",
+      "language": "hi",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "government",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Hindi state/local roundup. Use excerpt + link-out only."
+    },
+    {
+      "publisher_name": "ABP Live",
+      "rss_url": "https://www.abplive.com/home/feed",
+      "home_url": "https://www.abplive.com/",
+      "language": "hi",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Hindi home + state/section feeds. Headline, excerpt, RSS image, link-out only."
+    },
+    {
+      "publisher_name": "Live Hindustan",
+      "rss_url": "https://api.livehindustan.com/feeds/rss/national/rssfeed.xml",
+      "home_url": "https://www.livehindustan.com/",
+      "language": "hi",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Hindi national + selected city/state feeds. media:content images required."
+    },
+    {
+      "publisher_name": "CISA",
+      "rss_url": "https://www.cisa.gov/cybersecurity-advisories/all.xml",
+      "home_url": "https://www.cisa.gov/",
+      "language": "en",
+      "category": "Cybersecurity",
+      "license": "MetadataOnly",
+      "reuse_status": "government",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Cloudflare",
+      "rss_url": "https://blog.cloudflare.com/rss/",
+      "home_url": "https://blog.cloudflare.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Kubernetes",
+      "rss_url": "https://kubernetes.io/feed.xml",
+      "home_url": "https://kubernetes.io/blog/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "open_source",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "TechCrunch",
+      "rss_url": "https://techcrunch.com/feed/",
+      "home_url": "https://techcrunch.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved",
+      "note": "Headline, excerpt, RSS image, link-out only."
+    },
+    {
+      "publisher_name": "Google Research",
+      "rss_url": "https://blog.google/technology/research/rss/",
+      "home_url": "https://blog.google/technology/research/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "NVIDIA Developer",
+      "rss_url": "https://developer.nvidia.com/blog/feed",
+      "home_url": "https://developer.nvidia.com/blog",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "AWS Machine Learning",
+      "rss_url": "https://aws.amazon.com/blogs/machine-learning/feed/",
+      "home_url": "https://aws.amazon.com/blogs/machine-learning/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Microsoft Azure",
+      "rss_url": "https://azure.microsoft.com/blog/feed/",
+      "home_url": "https://azure.microsoft.com/blog/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Apple Machine Learning",
+      "rss_url": "https://machinelearning.apple.com/rss.xml",
+      "home_url": "https://machinelearning.apple.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Meta Engineering",
+      "rss_url": "https://engineering.fb.com/feed/",
+      "home_url": "https://engineering.fb.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "official_company",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "fast.ai",
+      "rss_url": "https://www.fast.ai/atom.xml",
+      "home_url": "https://www.fast.ai/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "open_source",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "arXiv Computer Vision",
+      "rss_url": "https://rss.arxiv.org/rss/cs.CV",
+      "home_url": "https://arxiv.org/list/cs.CV/recent",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "arXiv NLP",
+      "rss_url": "https://rss.arxiv.org/rss/cs.CL",
+      "home_url": "https://arxiv.org/list/cs.CL/recent",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "arXiv Robotics",
+      "rss_url": "https://rss.arxiv.org/rss/cs.RO",
+      "home_url": "https://arxiv.org/list/cs.RO/recent",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Berkeley AI Research",
+      "rss_url": "https://bair.berkeley.edu/blog/feed.xml",
+      "home_url": "https://bair.berkeley.edu/blog/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Stanford AI Lab",
+      "rss_url": "https://ai.stanford.edu/blog/feed.xml",
+      "home_url": "https://ai.stanford.edu/blog/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "MIT News",
+      "rss_url": "https://news.mit.edu/rss/topic/artificial-intelligence",
+      "home_url": "https://news.mit.edu/topic/artificial-intelligence2",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Distill",
+      "rss_url": "https://distill.pub/rss.xml",
+      "home_url": "https://distill.pub/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "JMLR",
+      "rss_url": "https://www.jmlr.org/jmlr.xml",
+      "home_url": "https://www.jmlr.org/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "TechCrunch AI",
+      "rss_url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+      "home_url": "https://techcrunch.com/category/artificial-intelligence/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "The Verge",
+      "rss_url": "https://www.theverge.com/rss/index.xml",
+      "home_url": "https://www.theverge.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "The Verge AI",
+      "rss_url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+      "home_url": "https://www.theverge.com/ai-artificial-intelligence",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "WIRED",
+      "rss_url": "https://www.wired.com/feed/rss",
+      "home_url": "https://www.wired.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Ars Technica",
+      "rss_url": "https://feeds.arstechnica.com/arstechnica/index",
+      "home_url": "https://arstechnica.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "MIT Technology Review",
+      "rss_url": "https://www.technologyreview.com/feed/",
+      "home_url": "https://www.technologyreview.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "MIT Technology Review AI",
+      "rss_url": "https://www.technologyreview.com/topic/artificial-intelligence/feed/",
+      "home_url": "https://www.technologyreview.com/topic/artificial-intelligence/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "VentureBeat AI",
+      "rss_url": "https://venturebeat.com/category/ai/feed/",
+      "home_url": "https://venturebeat.com/category/ai/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Engadget",
+      "rss_url": "https://www.engadget.com/rss.xml",
+      "home_url": "https://www.engadget.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "CNET",
+      "rss_url": "https://www.cnet.com/rss/news/",
+      "home_url": "https://www.cnet.com/news/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "The Register",
+      "rss_url": "https://www.theregister.com/headlines.atom",
+      "home_url": "https://www.theregister.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "ZDNet",
+      "rss_url": "https://www.zdnet.com/news/rss.xml",
+      "home_url": "https://www.zdnet.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "IEEE Spectrum",
+      "rss_url": "https://spectrum.ieee.org/feeds/feed.rss",
+      "home_url": "https://spectrum.ieee.org/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Hacker News",
+      "rss_url": "https://news.ycombinator.com/rss",
+      "home_url": "https://news.ycombinator.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "open_source",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "MarkTechPost",
+      "rss_url": "https://www.marktechpost.com/feed/",
+      "home_url": "https://www.marktechpost.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "The Gradient",
+      "rss_url": "https://thegradient.pub/rss/",
+      "home_url": "https://thegradient.pub/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Last Week in AI",
+      "rss_url": "https://lastweekin.ai/feed",
+      "home_url": "https://lastweekin.ai/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Ahead of AI",
+      "rss_url": "https://magazine.sebastianraschka.com/feed",
+      "home_url": "https://magazine.sebastianraschka.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "KDnuggets",
+      "rss_url": "https://www.kdnuggets.com/feed",
+      "home_url": "https://www.kdnuggets.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Towards Data Science",
+      "rss_url": "https://towardsdatascience.com/feed",
+      "home_url": "https://towardsdatascience.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "THE DECODER",
+      "rss_url": "https://the-decoder.com/feed/",
+      "home_url": "https://the-decoder.com/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Simon Willison",
+      "rss_url": "https://simonwillison.net/atom/everything/",
+      "home_url": "https://simonwillison.net/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "InfoQ AI",
+      "rss_url": "https://feed.infoq.com/AI-ML-Data-Eng/",
+      "home_url": "https://www.infoq.com/ai-ml-data-eng/",
+      "language": "en",
+      "category": "Technology",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "ScienceDaily",
+      "rss_url": "https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml",
+      "home_url": "https://www.sciencedaily.com/news/computers_math/artificial_intelligence/",
+      "language": "en",
+      "category": "Technology",
+      "license": "MetadataOnly",
+      "reuse_status": "research",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "ABP Telugu",
+      "rss_url": "https://telugu.abplive.com/home/feed",
+      "home_url": "https://telugu.abplive.com/",
+      "language": "te",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Telugu home + Andhra Pradesh/Telangana/sports/entertainment/education/agriculture feeds."
+    },
+    {
+      "publisher_name": "TV9 Telugu",
+      "rss_url": "https://www.tv9telugu.com/feed",
+      "home_url": "https://www.tv9telugu.com/",
+      "language": "te",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Telugu national + AP/Telangana/Hyderabad/Vizag/sports/entertainment WordPress feeds."
+    },
+    {
+      "publisher_name": "NTV Telugu",
+      "rss_url": "https://www.ntvtelugu.com/feed",
+      "home_url": "https://www.ntvtelugu.com/",
+      "language": "te",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Sakshi",
+      "rss_url": "https://www.sakshi.com/rss.xml",
+      "home_url": "https://www.sakshi.com/",
+      "language": "te",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "ABP Majha",
+      "rss_url": "https://marathi.abplive.com/news/maharashtra/feed",
+      "home_url": "https://marathi.abplive.com/",
+      "language": "mr",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Marathi Maharashtra + city/sports/entertainment/education feeds."
+    },
+    {
+      "publisher_name": "TV9 Marathi",
+      "rss_url": "https://www.tv9marathi.com/feed",
+      "home_url": "https://www.tv9marathi.com/",
+      "language": "mr",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Marathi national + Mumbai/Pune/Nagpur city and sports/entertainment feeds."
+    },
+    {
+      "publisher_name": "Mathrubhumi",
+      "rss_url": "https://www.mathrubhumi.com/rss",
+      "home_url": "https://www.mathrubhumi.com/",
+      "language": "ml",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Janmabhumi",
+      "rss_url": "https://www.janmabhumi.in/feed",
+      "home_url": "https://www.janmabhumi.in/",
+      "language": "ml",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Twenty Four News",
+      "rss_url": "https://www.twentyfournews.com/feed",
+      "home_url": "https://www.twentyfournews.com/",
+      "language": "ml",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Suprabhaatham",
+      "rss_url": "https://www.suprabhaatham.com/feed",
+      "home_url": "https://www.suprabhaatham.com/",
+      "language": "ml",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "ABP Tamil",
+      "rss_url": "https://tamil.abplive.com/home/feed",
+      "home_url": "https://tamil.abplive.com/",
+      "language": "ta",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Tamil home + Tamil Nadu/Chennai/Coimbatore/Madurai/sports/cinema/education/agriculture feeds."
+    },
+    {
+      "publisher_name": "Vikatan",
+      "rss_url": "https://www.vikatan.com/feed",
+      "home_url": "https://www.vikatan.com/",
+      "language": "ta",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "TV9 Kannada",
+      "rss_url": "https://www.tv9kannada.com/feed",
+      "home_url": "https://www.tv9kannada.com/",
+      "language": "kn",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Kannada national + Karnataka/Bengaluru/Mysuru/sports/entertainment feeds."
+    },
+    {
+      "publisher_name": "ABP Ananda",
+      "rss_url": "https://bengali.abplive.com/home/feed",
+      "home_url": "https://bengali.abplive.com/",
+      "language": "bn",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Bengali home + West Bengal/Kolkata/sports/cinema/education feeds."
+    },
+    {
+      "publisher_name": "TV9 Bangla",
+      "rss_url": "https://www.tv9bangla.com/feed",
+      "home_url": "https://www.tv9bangla.com/",
+      "language": "bn",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "ABP Asmita",
+      "rss_url": "https://gujarati.abplive.com/home/feed",
+      "home_url": "https://gujarati.abplive.com/",
+      "language": "gu",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Gujarati home + Gujarat/Ahmedabad/Surat/Vadodara/Rajkot/sports/entertainment feeds."
+    },
+    {
+      "publisher_name": "TV9 Gujarati",
+      "rss_url": "https://www.tv9gujarati.com/feed",
+      "home_url": "https://www.tv9gujarati.com/",
+      "language": "gu",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "ABP Sanjha",
+      "rss_url": "https://punjabi.abplive.com/home/feed",
+      "home_url": "https://punjabi.abplive.com/",
+      "language": "pa",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved",
+      "note": "Punjabi home + Punjab/Amritsar/Ludhiana/Chandigarh/sports/entertainment feeds."
+    },
+    {
+      "publisher_name": "Oneindia Odia",
+      "rss_url": "https://odia.oneindia.com/rss/odia-news-fb.xml",
+      "home_url": "https://odia.oneindia.com/",
+      "language": "or",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Orissa Post",
+      "rss_url": "https://www.orissapost.com/feed",
+      "home_url": "https://www.orissapost.com/",
+      "language": "or",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "TIME8",
+      "rss_url": "https://www.time8.in/feed",
+      "home_url": "https://www.time8.in/",
+      "language": "as",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Asomiya Pratidin",
+      "rss_url": "https://www.asomiyapratidin.in/rss",
+      "home_url": "https://www.asomiyapratidin.in/",
+      "language": "as",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Siasat Urdu",
+      "rss_url": "https://urdu.siasat.com/feed",
+      "home_url": "https://urdu.siasat.com/",
+      "language": "ur",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Qaumi Awaz",
+      "rss_url": "https://www.qaumiawaz.com/feed",
+      "home_url": "https://www.qaumiawaz.com/",
+      "language": "ur",
+      "category": "DistrictNews",
+      "license": "LicensedSummary",
+      "reuse_status": "rss_with_attribution",
+      "attribution_requirement": "prominent",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "NASA",
+      "rss_url": "https://www.nasa.gov/news-release/feed/",
+      "home_url": "https://www.nasa.gov/news/",
+      "language": "en",
+      "category": "Space",
+      "license": "PublicDomain",
+      "reuse_status": "us_government_public_domain",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "CISA",
+      "rss_url": "https://www.cisa.gov/news.xml",
+      "home_url": "https://www.cisa.gov/news-events",
+      "language": "en",
+      "category": "Cybersecurity",
+      "license": "PublicDomain",
+      "reuse_status": "us_government_public_domain",
+      "status": "approved"
+    },
+    {
+      "publisher_name": "Reserve Bank of India",
+      "rss_url": "https://www.rbi.org.in/Rss/PressRelease.xml",
+      "home_url": "https://www.rbi.org.in/",
+      "language": "en",
+      "category": "FinTech",
+      "license": "MetadataOnly",
+      "reuse_status": "official_government",
+      "status": "approved"
+    }
+  ]
+}

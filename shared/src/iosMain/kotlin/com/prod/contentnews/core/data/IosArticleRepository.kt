@@ -5,6 +5,7 @@ import com.prod.contentnews.core.domain.FeedLoadMoreResult
 import com.prod.contentnews.core.domain.FeedQuery
 import com.prod.contentnews.core.domain.FeedRefreshResult
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.GeoScope
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.TrustSignal
@@ -20,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
@@ -46,6 +48,7 @@ class IosArticleRepository(
 ) : ArticleRepository {
     private val mutex = Mutex()
     private val articles = MutableStateFlow(loadCache())
+    private val durableReadIds = linkedSetOf<String>().also { it.addAll(loadReadIds()) }
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
     private val protectedArticleIds = linkedSetOf<String>()
@@ -119,7 +122,7 @@ class IosArticleRepository(
         query: FeedQuery,
     ): FeedRefreshResult {
         val existingIds = articles.value.map { it.id }.toSet()
-        val readIds = articles.value.filter { it.isRead }.map { it.id }.toHashSet()
+        val readIds = mutex.withLock { durableReadIdsLocked() }
         val deviceId = deviceIdProvider()
         remoteSync(deviceId, preferences)
         val unseen = collectUnseenArticles(
@@ -129,7 +132,20 @@ class IosArticleRepository(
             readIds = readIds,
             targetCount = FEED_PAGE_SIZE,
             maxPages = UNSEEN_REFRESH_MAX_PAGES,
-        )
+        ).ifEmpty {
+            if (existingIds.isEmpty()) {
+                collectUnseenArticles(
+                    preferences = preferences,
+                    deviceId = deviceId,
+                    query = query,
+                    readIds = emptySet(),
+                    targetCount = FEED_PAGE_SIZE,
+                    maxPages = UNSEEN_REFRESH_MAX_PAGES,
+                )
+            } else {
+                emptyList()
+            }
+        }
         val visibleCount = unseen.count { it.hasFeedVisual() }
         mutex.withLock {
             val keepIds = synchronized(protectedArticleIds) { protectedArticleIds.toSet() }
@@ -137,8 +153,19 @@ class IosArticleRepository(
                 article.isSaved || article.id in keepIds
             }
             val keptIds = kept.map { it.id }.toSet()
-            val next = unseen.filter { it.id !in keptIds } + kept
-            if (next.isNotEmpty() || existingIds.isEmpty()) {
+            val next = if (query.contentType == "video") {
+                val existingNonVideo = articles.value.filter { article ->
+                    article.mediaType != "video" || article.isSaved || article.id in keepIds
+                }
+                val existingIdsKept = existingNonVideo.map { it.id }.toSet()
+                unseen.filter { it.id !in existingIdsKept } + existingNonVideo
+            } else {
+                unseen.filter { it.id !in keptIds } + kept
+            }.map { article ->
+                if (article.id in durableReadIds) article.copy(isRead = true) else article
+            }
+            // Never persist an empty wipe over a good cache.
+            if (next.isNotEmpty()) {
                 persistLocked(next)
             }
         }
@@ -156,9 +183,10 @@ class IosArticleRepository(
         if (!hasMore || cursor.isNullOrBlank()) {
             return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
         }
-        val readIds = articles.value.filter { it.isRead }.map { it.id }.toHashSet()
+        val readIds = mutex.withLock { durableReadIdsLocked() }
         val deviceId = deviceIdProvider()
         var appendedCount = 0
+        // Try current page; if almost all seen, request the next cursor once.
         repeat(2) {
             val pageCursor = nextCursor
             if (!hasMore || pageCursor.isNullOrBlank()) {
@@ -204,13 +232,56 @@ class IosArticleRepository(
     }
 
     override suspend fun markRead(articleId: String) {
+        val trimmed = articleId.trim()
+        if (trimmed.isEmpty()) return
         mutex.withLock {
+            durableReadIds.add(trimmed)
+            trimDurableReadIdsLocked()
+            persistReadIdsLocked()
             persistLocked(
                 articles.value.map { article ->
-                    if (article.id == articleId) article.copy(isRead = true) else article
+                    if (article.id == trimmed) article.copy(isRead = true) else article
                 },
             )
         }
+    }
+
+    private fun durableReadIdsLocked(): Set<String> {
+        // Backfill from article rows (upgrade path).
+        articles.value.filter { it.isRead }.forEach { durableReadIds.add(it.id) }
+        trimDurableReadIdsLocked()
+        persistReadIdsLocked()
+        return durableReadIds.toSet()
+    }
+
+    private fun trimDurableReadIdsLocked() {
+        while (durableReadIds.size > MAX_DURABLE_READ_IDS) {
+            durableReadIds.remove(durableReadIds.first())
+        }
+    }
+
+    private fun persistReadIdsLocked() {
+        runCatching {
+            val encoded = json.encodeToString(
+                ListSerializer(String.serializer()),
+                durableReadIds.toList(),
+            )
+            (encoded as NSString).writeToFile(
+                readIdsFilePath(),
+                atomically = true,
+                encoding = NSUTF8StringEncoding,
+                error = null,
+            )
+        }
+    }
+
+    private fun loadReadIds(): List<String> {
+        val path = readIdsFilePath()
+        val raw = NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null) ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            json.decodeFromString(ListSerializer(String.serializer()), raw)
+        }.getOrDefault(emptyList())
     }
 
     private suspend fun collectUnseenArticles(
@@ -278,7 +349,9 @@ class IosArticleRepository(
 
     private companion object {
         const val UNSEEN_REFRESH_MAX_PAGES = 5
+        const val MAX_DURABLE_READ_IDS = 5_000
         const val CACHE_FILE = "ios_articles_cache.json"
+        const val READ_IDS_FILE = "ios_read_article_ids.json"
         val json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true
@@ -291,14 +364,18 @@ class IosArticleRepository(
                 !thumbnailUrl.isNullOrBlank() ||
                 (mediaType == "video" && !videoUrl.isNullOrBlank())
 
-        fun cacheFilePath(): String {
+        fun cacheFilePath(): String = documentPath(CACHE_FILE)
+
+        fun readIdsFilePath(): String = documentPath(READ_IDS_FILE)
+
+        fun documentPath(fileName: String): String {
             val dirs = NSSearchPathForDirectoriesInDomains(
                 NSDocumentDirectory,
                 NSUserDomainMask,
                 true,
             )
             val dir = dirs.firstOrNull() as? String ?: NSFileManager.defaultManager.currentDirectoryPath
-            return "$dir/$CACHE_FILE"
+            return "$dir/$fileName"
         }
     }
 }
@@ -342,6 +419,12 @@ private data class CachedArticle(
     val lede: String? = null,
     val recommendationReason: String? = null,
     val recommendationLabel: String? = null,
+    val contentLanguage: String = "en",
+    val geoScope: String = "National",
+    val countryCode: String = "global",
+    val geoState: String? = null,
+    val geoCity: String? = null,
+    val isTrending: Boolean = false,
 )
 
 private fun Article.toCached(): CachedArticle = CachedArticle(
@@ -376,6 +459,12 @@ private fun Article.toCached(): CachedArticle = CachedArticle(
     lede = lede,
     recommendationReason = recommendationReason,
     recommendationLabel = recommendationLabel,
+    contentLanguage = contentLanguage,
+    geoScope = geoScope.name,
+    countryCode = countryCode,
+    geoState = geoState,
+    geoCity = geoCity,
+    isTrending = isTrending,
 )
 
 private fun CachedArticle.toArticle(): Article = Article(
@@ -408,4 +497,10 @@ private fun CachedArticle.toArticle(): Article = Article(
     lede = lede,
     recommendationReason = recommendationReason,
     recommendationLabel = recommendationLabel,
+    contentLanguage = contentLanguage,
+    geoScope = runCatching { GeoScope.valueOf(geoScope) }.getOrDefault(GeoScope.National),
+    countryCode = countryCode,
+    geoState = geoState,
+    geoCity = geoCity,
+    isTrending = isTrending,
 )

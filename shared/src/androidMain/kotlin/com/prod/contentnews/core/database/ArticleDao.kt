@@ -38,6 +38,9 @@ interface ArticleDao {
     @Query("UPDATE articles SET isRead = 1 WHERE id = :articleId")
     suspend fun markRead(articleId: String)
 
+    @Query("UPDATE articles SET isRead = 1 WHERE id IN (:ids)")
+    suspend fun markReadIds(ids: List<String>)
+
     @Query("SELECT id FROM articles")
     suspend fun getAllArticleIds(): List<String>
 

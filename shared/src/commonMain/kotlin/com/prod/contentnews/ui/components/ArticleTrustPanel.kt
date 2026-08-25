@@ -14,12 +14,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.TrustSignal
+import com.prod.contentnews.util.publisherCopyrightLine
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ArticleTrustPanel(
     article: Article,
     modifier: Modifier = Modifier,
+    sourcePrefix: String = "Source: ",
+    headlineLinkOnly: String = "Headline and link only — tap below to read the full story at the publisher.",
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -27,8 +30,13 @@ fun ArticleTrustPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Source: ${article.publisher.name}",
+            text = "$sourcePrefix${article.publisher.name}",
             style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+        )
+        Text(
+            text = article.publisherCopyrightLine(),
+            style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
         val licenseLabel = article.licenseLabel()
@@ -36,7 +44,7 @@ fun ArticleTrustPanel(
             licenseLabel.contains("link only", ignoreCase = true)
         ) {
             Text(
-                text = "Headline and link only — tap below to read the full story at the publisher.",
+                text = headlineLinkOnly,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
@@ -46,14 +54,9 @@ fun ArticleTrustPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                article.trustSignals
-                    .filterNot { signal ->
-                        signal.label.equals("Rights", ignoreCase = true) ||
-                            signal.detail.contains("Licensed", ignoreCase = true)
-                    }
-                    .forEach { signal ->
-                        TrustChip(signal = signal)
-                    }
+                article.trustSignals.forEach { signal ->
+                    TrustChip(signal = signal.copy(detail = signal.displayDetail()))
+                }
             }
         }
     }
@@ -88,12 +91,15 @@ private fun TrustChip(signal: TrustSignal) {
 fun Article.licenseLabel(): String =
     trustSignals.firstOrNull { signal ->
         signal.label == "Rights"
-    }?.detail?.toLicenseLabel() ?: "Licensed summary"
+    }?.detail?.toLicenseLabel() ?: "Short RSS teaser — not a licence"
+
+private fun TrustSignal.displayDetail(): String =
+    if (label.equals("Rights", ignoreCase = true)) detail.toLicenseLabel() else detail
 
 private fun String.toLicenseLabel(): String =
     when (this) {
         "MetadataOnly" -> "Link only (metadata)"
-        "LicensedSummary" -> "Licensed summary"
+        "RssTeaser", "LicensedSummary" -> "Short RSS teaser — not a licence"
         "PublicDomain" -> "Public domain"
         "PublisherApi" -> "Publisher API"
         else -> this

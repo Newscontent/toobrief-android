@@ -136,8 +136,9 @@ Full field list: [CHEATSHEET.md](CHEATSHEET.md#api-quick-reference)
 
 | License | Meaning | Summary in app |
 |---------|---------|----------------|
-| `LicensedSummary` | RSS excerpt + link-out | Up to 60-word brief |
+| `RssTeaser` | RSS `<description>` teaser + link-out. Not a licence. | Up to 60-word teaser |
 | `MetadataOnly` | Headline + link only (e.g. Hacker News) | No body text; trust badge |
+| `LicensedSummary` | Legacy API value | Remapped to RssTeaser in the client |
 
 Displayed in `ArticleTrustPanel` and filtered via `Article.feedSummaryText()`.
 

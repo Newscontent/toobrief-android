@@ -4,6 +4,7 @@ import com.prod.contentnews.core.domain.ArticleRepository
 import com.prod.contentnews.core.domain.FeedLoadMoreResult
 import com.prod.contentnews.core.domain.FeedQuery
 import com.prod.contentnews.core.domain.FeedRefreshResult
+import com.prod.contentnews.core.feed.TrendingRanker
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.FeedPageResult
@@ -12,9 +13,11 @@ import com.prod.contentnews.util.hasFeedVisual
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.Clock
 
 class RoomArticleRepository(
     private val articleDao: ArticleDao,
+    private val readArticleIdDao: ReadArticleIdDao,
     private val remoteFeedPage: suspend (
         String?,
         UserNewsPreferences,
@@ -55,11 +58,12 @@ class RoomArticleRepository(
             val remote = remoteSearch(trimmed, preferences, deviceId)
             val existingById =
                 articleDao.articlesById(remote.map { article -> article.id }).associateBy { it.id }
+            val durableRead = durableReadIds()
             val merged = remote.map { article ->
                 val existing = existingById[article.id]
                 article.copy(
                     isSaved = existing?.isSaved ?: article.isSaved,
-                    isRead = existing?.isRead ?: article.isRead,
+                    isRead = existing?.isRead == true || article.id in durableRead || article.isRead,
                 )
             }
             if (merged.isNotEmpty()) {
@@ -69,6 +73,7 @@ class RoomArticleRepository(
                         article.asEntity(feedRank = startRank + index)
                     },
                 )
+                reapplyDurableReadFlags(merged.map { it.id })
             }
             emit(merged)
         }
@@ -83,18 +88,20 @@ class RoomArticleRepository(
         articleDao.articlesById(listOf(trimmed)).firstOrNull()?.asExternalModel()?.let { return it }
         val remote = remoteArticle(trimmed) ?: return null
         val existing = articleDao.articlesById(listOf(remote.id)).firstOrNull()
+        val durableRead = durableReadIds()
         val rank = if (existing != null) existing.feedRank else articleDao.maxFeedRank() + 1
+        val isRead = existing?.isRead == true || remote.id in durableRead || remote.isRead
         articleDao.mergeRemoteArticles(
             listOf(
                 remote.copy(
                     isSaved = existing?.isSaved ?: remote.isSaved,
-                    isRead = existing?.isRead ?: remote.isRead,
+                    isRead = isRead,
                 ).asEntity(feedRank = rank),
             ),
         )
         return remote.copy(
             isSaved = existing?.isSaved ?: remote.isSaved,
-            isRead = existing?.isRead ?: remote.isRead,
+            isRead = isRead,
         )
     }
 
@@ -116,7 +123,7 @@ class RoomArticleRepository(
         query: FeedQuery,
     ): FeedRefreshResult {
         val existingIds = articleDao.getAllArticleIds().toSet()
-        val readIds = articleDao.getReadArticleIds().toHashSet()
+        val readIds = durableReadIds()
         val deviceId = deviceIdProvider()
         remoteSync(deviceId, preferences)
         val categoryNames = query.categories
@@ -132,9 +139,30 @@ class RoomArticleRepository(
             targetCount = FEED_PAGE_SIZE,
             maxPages = UNSEEN_REFRESH_MAX_PAGES,
             startCursor = null,
-        )
+        ).ifEmpty {
+            // Cold cache + everything already in durable reads → still show stories
+            // rather than leaving Trending blank after a Room wipe / failed unread pass.
+            if (existingIds.isEmpty()) {
+                collectUnseenArticles(
+                    preferences = preferences,
+                    deviceId = deviceId,
+                    query = query,
+                    readIds = emptySet(),
+                    targetCount = FEED_PAGE_SIZE,
+                    maxPages = UNSEEN_REFRESH_MAX_PAGES,
+                    startCursor = null,
+                )
+            } else {
+                emptyList()
+            }
+        }
+        val ordered = if (query.contentType != "video" && query.categories.isBlank()) {
+            TrendingRanker.rank(unseen, preferences)
+        } else {
+            unseen
+        }
 
-        val remoteEntities = unseen.mapIndexed { index, article ->
+        val remoteEntities = ordered.mapIndexed { index, article ->
             article.asEntity(feedRank = index)
         }
         val visibleCount = remoteEntities.count { entity ->
@@ -142,20 +170,22 @@ class RoomArticleRepository(
         }
 
         val keepIds = protectedArticleIds.toList()
-        // Always rebuild the unsaved queue from unread candidates (skip already-seen).
-        if (remoteEntities.isNotEmpty()) {
+        val isVideoHub = query.contentType == "video"
+        // Never replace the local feed with an empty remote result — that is the
+        // main path to a permanent blank Trending after API/RSS failure or all-read.
+        val shouldReplace = !isVideoHub && remoteEntities.isNotEmpty()
+        if (isVideoHub) {
+            if (remoteEntities.isNotEmpty()) {
+                articleDao.mergeRemoteArticles(remoteEntities, preserveFeedRank = false)
+            }
+        } else if (shouldReplace) {
             articleDao.replaceFeedFromRemote(
                 remoteArticles = remoteEntities,
                 categoryNames = categoryNames,
                 keepArticleIds = keepIds,
             )
-        } else if (existingIds.isEmpty()) {
-            articleDao.replaceFeedFromRemote(
-                remoteArticles = emptyList(),
-                categoryNames = categoryNames,
-                keepArticleIds = keepIds,
-            )
         }
+        reapplyDurableReadFlags(remoteEntities.map { it.id } + keepIds)
 
         return FeedRefreshResult(
             newArticleCount = unseen.count { article -> article.id !in existingIds },
@@ -171,7 +201,7 @@ class RoomArticleRepository(
         if (!hasMore || cursor.isNullOrBlank()) {
             return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
         }
-        val readIds = articleDao.getReadArticleIds().toHashSet()
+        val readIds = durableReadIds()
         val deviceId = deviceIdProvider()
         var appendedCount = 0
         // Try current page; if almost all seen, request the next cursor once.
@@ -257,11 +287,54 @@ class RoomArticleRepository(
     }
 
     override suspend fun markRead(articleId: String) {
-        articleDao.markRead(articleId)
+        val trimmed = articleId.trim()
+        if (trimmed.isEmpty()) return
+        articleDao.markRead(trimmed)
+        readArticleIdDao.upsert(
+            ReadArticleIdEntity(
+                id = trimmed,
+                readAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
+            ),
+        )
+        trimDurableReadHistory()
+    }
+
+    private suspend fun durableReadIds(): Set<String> {
+        val fromTable = readArticleIdDao.getAllIds()
+        val fromArticles = articleDao.getReadArticleIds()
+        // Backfill article-row reads into durable store (upgrade path).
+        if (fromArticles.isNotEmpty()) {
+            val known = fromTable.toHashSet()
+            val now = Clock.System.now().toEpochMilliseconds()
+            fromArticles.forEach { id ->
+                if (id !in known) {
+                    readArticleIdDao.upsert(ReadArticleIdEntity(id = id, readAtEpochMillis = now))
+                }
+            }
+            trimDurableReadHistory()
+            return known + fromArticles
+        }
+        return fromTable.toSet()
+    }
+
+    private suspend fun reapplyDurableReadFlags(candidateIds: Collection<String>) {
+        val durable = readArticleIdDao.getAllIds().toHashSet()
+        val toMark = candidateIds.filter { it in durable }
+        if (toMark.isNotEmpty()) {
+            articleDao.markReadIds(toMark)
+        }
+    }
+
+    private suspend fun trimDurableReadHistory() {
+        val excess = readArticleIdDao.count() - MAX_DURABLE_READ_IDS
+        if (excess > 0) {
+            readArticleIdDao.deleteOldest(excess)
+        }
     }
 
     private companion object {
         const val UNSEEN_REFRESH_MAX_PAGES = 5
+        const val MAX_DURABLE_READ_IDS = 5_000
 
         fun Article.passesCacheVisualFilter(contentType: String): Boolean =
             contentType == "video" ||

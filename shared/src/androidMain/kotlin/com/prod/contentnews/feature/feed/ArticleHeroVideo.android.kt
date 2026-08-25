@@ -41,6 +41,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.SubcomposeAsyncImage
+import com.prod.contentnews.util.SafeExternalUrl
 import com.prod.contentnews.util.isYouTubeVideoUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
 
@@ -75,6 +76,14 @@ private fun InlineHeroVideo(
     modifier: Modifier,
 ) {
     val context = LocalContext.current
+    if (!SafeExternalUrl.isSafeMediaUrl(videoUrl)) {
+        VideoThumbnailFallback(
+            thumbnailUrl = thumbnailUrl,
+            contentDescription = contentDescription,
+            modifier = modifier,
+        )
+        return
+    }
     val exoPlayer = remember(videoUrl) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(videoUrl))
@@ -149,10 +158,12 @@ private fun YouTubeHeroVideo(
             contentDescription = contentDescription,
             modifier = modifier.clickable {
                 val watchUrl = videoId?.let { "https://www.youtube.com/watch?v=$it" } ?: videoUrl
-                runCatching {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(watchUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
+                SafeExternalUrl.sanitizeBrowsable(watchUrl)?.let { safeUrl ->
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
                 }
             },
             label = "Watch on YouTube",
@@ -193,8 +204,19 @@ private fun YouTubeHeroVideo(
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                    ): Boolean {
+                        val target = request?.url?.toString().orEmpty()
+                        if (target.isBlank()) return false
+                        return !SafeExternalUrl.isAllowedYouTubeEmbedNavigation(target)
+                    }
+
                     override fun onReceivedError(
                         view: WebView?,
                         request: WebResourceRequest?,

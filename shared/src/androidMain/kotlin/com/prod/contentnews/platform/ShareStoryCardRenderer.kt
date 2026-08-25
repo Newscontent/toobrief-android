@@ -15,8 +15,8 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.util.SafeExternalUrl
 import com.prod.contentnews.util.feedBodyText
-import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.toSixtyWordSummary
 import kotlinx.coroutines.Dispatchers
@@ -40,8 +40,7 @@ internal object ShareStoryCardRenderer {
             val context = AndroidAppContext.application ?: return@withContext null
             val heroUrl = article.heroImageModel(apiBaseUrl, widthPx = CARD_WIDTH)
             val hero = heroUrl?.let { downloadBitmap(it) }
-            val summary = article.feedSummaryText()
-                ?: article.feedBodyText().toSixtyWordSummary()
+            val summary = article.feedBodyText().toSixtyWordSummary()
             val bitmap = drawCard(
                 headline = article.headline.trim(),
                 summary = summary,
@@ -174,19 +173,20 @@ internal object ShareStoryCardRenderer {
     }
 
     private suspend fun downloadBitmap(url: String): Bitmap? {
-        val context = AndroidAppContext.application ?: return downloadViaHttp(url)
+        val safeUrl = SafeExternalUrl.sanitizeMedia(url) ?: return null
+        val context = AndroidAppContext.application ?: return downloadViaHttp(safeUrl)
         return runCatching {
             val loader = ImageLoader.Builder(context).build()
             val request = ImageRequest.Builder(context)
-                .data(url)
+                .data(safeUrl)
                 .build()
             val result = loader.execute(request)
             if (result is SuccessResult) {
                 result.image.toBitmap()
             } else {
-                downloadViaHttp(url)
+                downloadViaHttp(safeUrl)
             }
-        }.getOrElse { downloadViaHttp(url) }
+        }.getOrElse { downloadViaHttp(safeUrl) }
     }
 
     private fun downloadViaHttp(url: String): Bitmap? =

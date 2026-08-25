@@ -9,20 +9,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.prod.contentnews.core.localization.localizedLabel
+import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.ui.theme.feedAccentColor
+import com.prod.contentnews.ui.theme.relativeLuminance
 
 @Composable
 fun InterestCardCell(
@@ -30,32 +32,41 @@ fun InterestCardCell(
     selected: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    label: String = card.label,
 ) {
     val accent = feedAccentColor()
+    val dark = MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f
+    val idleFill = if (dark) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+    }
+    val fill = if (selected) accent.copy(alpha = if (dark) 0.22f else 0.14f) else idleFill
+    val borderColor = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val ink = if (selected) {
+        if (dark) Color.White else MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (selected) accent else MaterialTheme.colorScheme.surfaceVariant,
-            )
+            .background(fill)
             .border(
-                width = if (selected) 0.dp else 1.dp,
-                color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outline,
+                width = if (selected) 2.dp else 1.dp,
+                color = borderColor,
                 shape = RoundedCornerShape(14.dp),
             )
             .clickable(onClick = onToggle)
-            .padding(14.dp),
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Column {
-            Text(text = card.emoji, fontSize = 22.sp)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = card.label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = ink,
+            maxLines = 2,
+        )
     }
 }
 
@@ -66,12 +77,14 @@ fun InterestCardGrid(
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
     maxSelection: Int = InterestCard.MAX_SELECTION,
+    language: AppLanguage = AppLanguage.English,
+    cards: List<InterestCard> = InterestCard.onboardingCards,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        InterestCard.entries.chunked(2).forEach { row ->
+        cards.chunked(2).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -81,6 +94,7 @@ fun InterestCardGrid(
                     InterestCardCell(
                         card = card,
                         selected = selected,
+                        label = card.localizedLabel(language),
                         onToggle = {
                             when {
                                 selected -> onToggle(card.label)

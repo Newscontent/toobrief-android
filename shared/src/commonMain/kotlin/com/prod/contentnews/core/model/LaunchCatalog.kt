@@ -37,6 +37,18 @@ object LaunchCatalog {
         NewsCategory.Anthropic,
         NewsCategory.Meta,
         NewsCategory.Google,
+        NewsCategory.Gadgets,
+        NewsCategory.FinTech,
+        NewsCategory.Industry,
+        NewsCategory.Automotive,
+        NewsCategory.Internet,
+        NewsCategory.Telecom,
+        NewsCategory.HealthTech,
+        NewsCategory.AiPolicy,
+        NewsCategory.IndiaTech,
+        NewsCategory.Robotics,
+        NewsCategory.Climate,
+        NewsCategory.WorldNews,
     )
 
     val localPriorityCategories: List<NewsCategory> = listOf(

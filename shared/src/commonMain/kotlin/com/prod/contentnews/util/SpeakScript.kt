@@ -13,15 +13,7 @@ private val multiSpaceRegex = Regex("""\s+""")
 fun buildSpeakScript(article: Article): String {
     val parts = buildList {
         cleanForSpeech(article.headline).takeIf { it.isNotBlank() }?.let { add(it) }
-        cleanForSpeech(article.summary).takeIf { it.isNotBlank() }?.let { add(it) }
-        val why = article.whyItMatters?.let(::cleanForSpeech).orEmpty()
-        if (why.isNotBlank()) add(why)
-        article.takeaways
-            .asSequence()
-            .map(::cleanForSpeech)
-            .filter { it.isNotBlank() }
-            .take(3)
-            .forEach { add(it) }
+        cleanForSpeech(article.feedBodyText()).takeIf { it.isNotBlank() }?.let { add(it) }
     }
     return parts.joinToString(separator = ". ")
 }
@@ -30,24 +22,27 @@ fun speechLanguageTag(
     article: Article,
     preferencesLanguage: AppLanguage,
 ): String {
+    if (preferencesLanguage != AppLanguage.English) {
+        return when (preferencesLanguage) {
+            AppLanguage.Hindi -> "hi-IN"
+            AppLanguage.Marathi -> "mr-IN"
+            AppLanguage.Tamil -> "ta-IN"
+            AppLanguage.Telugu -> "te-IN"
+            AppLanguage.Bengali -> "bn-IN"
+            AppLanguage.Kannada -> "kn-IN"
+            AppLanguage.Malayalam -> "ml-IN"
+            AppLanguage.Gujarati -> "gu-IN"
+            AppLanguage.Punjabi -> "pa-IN"
+            AppLanguage.Odia -> "or-IN"
+            AppLanguage.Assamese -> "as-IN"
+            AppLanguage.Urdu -> "ur-IN"
+            AppLanguage.English -> "en-IN"
+        }
+    }
     if (looksLikeHindiContent(article.headline, article.summary)) {
         return "hi-IN"
     }
-    return when (preferencesLanguage) {
-        AppLanguage.Hindi -> "hi-IN"
-        AppLanguage.Marathi -> "mr-IN"
-        AppLanguage.Tamil -> "ta-IN"
-        AppLanguage.Telugu -> "te-IN"
-        AppLanguage.Bengali -> "bn-IN"
-        AppLanguage.Kannada -> "kn-IN"
-        AppLanguage.Malayalam -> "ml-IN"
-        AppLanguage.Gujarati -> "gu-IN"
-        AppLanguage.Punjabi -> "pa-IN"
-        AppLanguage.Odia -> "or-IN"
-        AppLanguage.Assamese -> "as-IN"
-        AppLanguage.Urdu -> "ur-IN"
-        AppLanguage.English -> "en-IN"
-    }
+    return "en-IN"
 }
 
 internal fun cleanForSpeech(raw: String): String {

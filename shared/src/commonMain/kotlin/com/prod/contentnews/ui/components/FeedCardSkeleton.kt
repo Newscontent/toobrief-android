@@ -15,19 +15,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.ui.theme.Dimens
+import com.prod.contentnews.ui.theme.FeedCanvasDark
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
-import com.prod.contentnews.ui.theme.relativeLuminance
 
 @Composable
 fun FeedCardSkeleton(
@@ -43,42 +41,38 @@ fun FeedCardSkeleton(
         ),
         label = "shimmer_x",
     )
-    val dark = MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f
-    val base = if (dark) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-    }
-    val highlight = if (dark) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val base = Color(0xFF1A2430)
+    val highlight = Color(0xFF2A3542)
     val brush = Brush.linearGradient(
         colors = listOf(base, highlight, base),
         start = Offset(shimmerX - 200f, 0f),
         end = Offset(shimmerX, 400f),
     )
-    Card(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(4.dp),
-        shape = RoundedCornerShape(Dimens.CardRadius),
-        colors = CardDefaults.cardColors(containerColor = feedCardSurfaceColor()),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            .background(FeedCanvasDark)
+            .padding(horizontal = Dimens.CardOuterMargin, vertical = 4.dp),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(Dimens.CardRadius))
+                .background(feedCardSurfaceColor()),
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.92f)
+                    .weight(0.42f)
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(brush),
             )
             Column(
                 modifier = Modifier
-                    .weight(0.88f)
+                    .weight(0.58f)
                     .fillMaxWidth()
-                    .padding(horizontal = Dimens.CardPadding, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth().height(22.dp))
                 Spacer(modifier = Modifier.height(10.dp))

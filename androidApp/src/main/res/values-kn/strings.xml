@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">EyeNewz</string>
+    <string name="notification_action_bookmark">ಬುಕ್‌ಮಾರ್ಕ್</string>
+    <string name="notification_action_open">ತೆರೆಯಿರಿ</string>
+    <string name="daily_spark_widget_label">EyeNewz Daily Spark</string>
+    <string name="daily_spark_widget_title">Mind Fuel</string>
+    <string name="daily_spark_widget_progress">ಕಲಿಯಲು EyeNewz ತೆರೆಯಿರಿ</string>
+    <string name="daily_spark_widget_cta">ಮುಂದುವರಿಸಲು ಟ್ಯಾಪ್ ಮಾಡಿ</string>
+</resources>

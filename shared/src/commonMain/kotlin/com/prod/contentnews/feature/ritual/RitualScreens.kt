@@ -159,7 +159,7 @@ fun RitualGateScreen(
             delayMs = 0,
         ) {
             RitualEmberHero(
-                title = "Mind Fuel ⚡",
+                title = "Mind Fuel",
                 subtitle = "EyeNewz Mind Fuel — 10 crisp briefs a day so learning sticks.",
             )
         }
@@ -201,7 +201,7 @@ fun RitualGateScreen(
                             .padding(14.dp),
                     ) {
                         Text(
-                            text = "Sign in to unlock Mind Fuel ⚡ and keep your streak on this device.",
+                            text = "Sign in to unlock Mind Fuel and keep your streak on this device.",
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 color = Color.White.copy(alpha = 0.85f),
                             ),
@@ -286,7 +286,7 @@ fun RitualOnboardingScreen(
         ) {
             RitualEnter(visible = showHero) {
                 RitualEmberHero(
-                    title = "Welcome to Mind Fuel ⚡",
+                    title = "Welcome to Mind Fuel",
                     subtitle = "Replace doomscroll with 8 minutes of Mind Fuel.",
                 )
             }
@@ -346,7 +346,7 @@ fun RitualOnboardingScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Why do you want Mind Fuel ⚡?",
+                text = "Why do you want Mind Fuel?",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
                     color = RitualInkSoft,
@@ -478,7 +478,7 @@ fun RitualDashboardScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Mind Fuel ⚡",
+                    text = "Mind Fuel",
                     style = MaterialTheme.typography.displaySmall.copy(
                         color = Color.White,
                         fontWeight = FontWeight.Black,
@@ -600,9 +600,9 @@ fun RitualDashboardScreen(
             ) {
                 Text(
                     text = when {
-                        learned == 0 -> "⚡  Ignite reading"
-                        goalDone -> "⚡  Keep exploring"
-                        else -> "⚡  Resume · $remaining left"
+                        learned == 0 -> "Start reading"
+                        goalDone -> "Keep exploring"
+                        else -> "Resume · $remaining left"
                     },
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,

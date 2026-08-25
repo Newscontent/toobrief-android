@@ -26,6 +26,7 @@ fun createIosAppDependencies(): AppDependencies {
     val apiKey = IosBuildConfig.NEWS_API_KEY
     val useFakeRemote = IosBuildConfig.USE_FAKE_NEWS
     val deviceIdProvider = DeviceIdProvider()
+    val authRepository = IosAuthRepository()
     val newsAnalytics = if (useFakeRemote) {
         NoOpNewsAnalytics
     } else {
@@ -33,6 +34,7 @@ fun createIosAppDependencies(): AppDependencies {
             baseUrl = apiBaseUrl,
             apiKey = apiKey,
             deviceIdProvider = { deviceIdProvider.deviceId() },
+            idTokenProvider = { authRepository.getIdToken() },
         )
     }
     val remoteDataSource: NewsRemoteDataSource = if (useFakeRemote) {
@@ -87,7 +89,7 @@ fun createIosAppDependencies(): AppDependencies {
         refreshNews = RefreshNewsUseCase(articleRepository, preferencesRepository),
         loadMoreFeed = LoadMoreFeedUseCase(articleRepository, preferencesRepository),
         preferencesRepository = preferencesRepository,
-        authRepository = IosAuthRepository(),
+        authRepository = authRepository,
         notificationInbox = inboxRepository,
         newsAnalytics = newsAnalytics,
         remoteDataSource = remoteDataSource,

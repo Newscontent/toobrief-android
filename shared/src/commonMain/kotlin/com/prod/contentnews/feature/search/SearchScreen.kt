@@ -52,6 +52,7 @@ import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.DiscoverCategory
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.Publisher
@@ -60,23 +61,13 @@ import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
+import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
-
-private val DiscoverTopics = listOf(
-    "AI",
-    "Tech",
-    "Science",
-    "Space",
-    "Startups",
-    "Jobs",
-    "India",
-    "World",
-)
 
 private data class MosaicLane(
     val title: String,
@@ -106,15 +97,17 @@ fun SearchRoute(
             searchArticles = dependencies.searchArticles,
             saveArticle = dependencies.saveArticle,
             preferencesRepository = dependencies.preferencesRepository,
+            remoteDataSource = dependencies.remoteDataSource,
         )
     }
     val query by viewModel.currentQuery.collectAsState()
+    val selectedDiscover by viewModel.selectedDiscoverCategory.collectAsState()
     val results by viewModel.results.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     val canvas = feedCanvasColor()
     val cardSurface = feedCardSurfaceColor()
-    var visibleCount by remember(query) { mutableStateOf(SEARCH_PAGE_SIZE) }
+    var visibleCount by remember(query, selectedDiscover) { mutableStateOf(SEARCH_PAGE_SIZE) }
     val featured = results.firstOrNull()
     val listArticles = if (featured == null) {
         results.take(visibleCount)
@@ -203,16 +196,16 @@ fun SearchRoute(
 
         item {
             TopicChipRow(
-                topics = DiscoverTopics,
-                selected = query,
+                topics = DiscoverCategory.entries.map { it.label },
+                selected = selectedDiscover?.label.orEmpty(),
                 onTopic = { topic ->
-                    viewModel.setQuery(topic)
-                    viewModel.commitRecentSearch(topic)
+                    val category = DiscoverCategory.fromLabel(topic)
+                    viewModel.selectDiscover(category)
                 },
             )
         }
 
-        if (query.isBlank()) {
+        if (query.isBlank() && selectedDiscover == null) {
             if (breakingStories.isNotEmpty()) {
                 item {
                     DiscoverSectionHeader(
@@ -321,7 +314,7 @@ fun SearchRoute(
             }
         }
 
-        if (query.isNotBlank()) {
+        if (query.isNotBlank() || selectedDiscover != null) {
             item {
                 Text(
                     text = "Results",
@@ -668,7 +661,7 @@ private fun FeaturedStoryCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = article.summary,
+                        text = article.feedSummaryText().orEmpty(),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

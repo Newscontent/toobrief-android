@@ -126,7 +126,7 @@ Restart API or wait for scheduled ingest.
 
 - [ ] No secrets committed
 - [ ] `USE_FAKE_NEWS` remains false
-- [ ] New RSS sources have correct `license` (`LicensedSummary` vs `MetadataOnly`)
+- [ ] New RSS sources have correct `license` (`RssTeaser` vs `MetadataOnly`)
 - [ ] `LaunchCatalog` updated if categories change
 - [ ] Unit tests pass
 - [ ] Backend changes won’t break ingest on startup

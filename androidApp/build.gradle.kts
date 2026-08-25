@@ -114,8 +114,7 @@ android {
             resValue("string", "default_web_client_id", googleWebClientId)
         }
 
-        // V1: English only — strips translated resources from dependencies.
-        resourceConfigurations += listOf("en")
+        resourceConfigurations += listOf("en", "hi", "mr", "ml", "te")
     }
 
     buildFeatures {

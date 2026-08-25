@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
+import com.prod.contentnews.core.model.IndiaCityCatalog
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
@@ -54,13 +55,18 @@ class DataStoreUserPreferencesRepository(
                     blockedPublisherIds = preferences[PreferenceKeys.blockedPublisherIds].orEmpty(),
                     blockedKeywords = preferences[PreferenceKeys.blockedKeywords].orEmpty(),
                     favoriteTopics = preferences[PreferenceKeys.favoriteTopics].orEmpty(),
-                    language = AppLanguage.English,
+                    language = preferences[PreferenceKeys.language]
+                        .toEnumOrDefault(AppLanguage.English)
+                        .let { stored ->
+                            if (stored in AppLanguage.launchLanguages) stored else AppLanguage.English
+                        },
                     themeMode = preferences[PreferenceKeys.themeMode].toEnumOrDefault(AppThemeMode.System),
                     textSize = preferences[PreferenceKeys.textSize].toEnumOrDefault(TextSizePreference.Default),
                     videoWifiOnly = preferences[PreferenceKeys.videoWifiOnly] ?: false,
                     hasCompletedOnboarding = preferences[PreferenceKeys.hasCompletedOnboarding] ?: false,
                     region = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.India),
                     city = preferences[PreferenceKeys.city]?.trim()?.takeIf { it.isNotEmpty() },
+                    state = preferences[PreferenceKeys.state]?.trim()?.takeIf { it.isNotEmpty() },
                     notificationsEnabled = preferences[PreferenceKeys.notificationsEnabled] ?: true,
                     notificationTopics = preferences[PreferenceKeys.notificationTopics].orEmpty(),
                     recentSearches = preferences[PreferenceKeys.recentSearches]
@@ -128,9 +134,9 @@ class DataStoreUserPreferencesRepository(
     }
 
     override suspend fun setLanguage(language: AppLanguage) {
-        // Product is English-only; ignore other selections.
+        val allowed = if (language in AppLanguage.launchLanguages) language else AppLanguage.English
         dataStore.edit { preferences ->
-            preferences[PreferenceKeys.language] = AppLanguage.English.name
+            preferences[PreferenceKeys.language] = allowed.name
         }
     }
 
@@ -166,11 +172,28 @@ class DataStoreUserPreferencesRepository(
 
     override suspend fun setCity(city: String?) {
         dataStore.edit { preferences ->
-            val normalized = city?.trim().orEmpty()
-            if (normalized.isEmpty()) {
+            val (resolvedCity, resolvedState) = IndiaCityCatalog.resolveCityAndState(
+                city,
+                preferences[PreferenceKeys.state],
+            )
+            if (resolvedCity == null) {
                 preferences.remove(PreferenceKeys.city)
             } else {
-                preferences[PreferenceKeys.city] = normalized.take(80)
+                preferences[PreferenceKeys.city] = resolvedCity
+                if (!resolvedState.isNullOrBlank()) {
+                    preferences[PreferenceKeys.state] = resolvedState.take(80)
+                }
+            }
+        }
+    }
+
+    override suspend fun setState(state: String?) {
+        dataStore.edit { preferences ->
+            val normalized = state?.trim().orEmpty()
+            if (normalized.isEmpty()) {
+                preferences.remove(PreferenceKeys.state)
+            } else {
+                preferences[PreferenceKeys.state] = normalized.take(80)
             }
         }
     }
@@ -308,6 +331,7 @@ private object PreferenceKeys {
     val hasCompletedOnboarding = booleanPreferencesKey("has_completed_onboarding")
     val region = stringPreferencesKey("region")
     val city = stringPreferencesKey("city")
+    val state = stringPreferencesKey("state")
     val notificationsEnabled = booleanPreferencesKey("notifications_enabled")
     val notificationTopics = stringSetPreferencesKey("notification_topics")
     val recentSearches = stringPreferencesKey("recent_searches")

@@ -56,6 +56,7 @@ interface UserPreferencesRepository {
     suspend fun setOnboardingCompleted(completed: Boolean = true)
     suspend fun setRegion(region: NewsRegion)
     suspend fun setCity(city: String?)
+    suspend fun setState(state: String?)
     suspend fun setNotificationsEnabled(enabled: Boolean)
     suspend fun setNotificationTopic(topic: String, enabled: Boolean)
     suspend fun addRecentSearch(query: String)

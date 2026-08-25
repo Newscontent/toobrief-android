@@ -11,6 +11,7 @@ import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.InboxNotification
+import com.prod.contentnews.core.model.IndiaCityCatalog
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
@@ -27,6 +28,7 @@ class InMemoryArticleRepository(
 ) : ArticleRepository {
     private val mutex = Mutex()
     private val articles = MutableStateFlow<List<Article>>(emptyList())
+    private val durableReadIds = linkedSetOf<String>()
 
     private var hasMoreFeed = false
 
@@ -66,7 +68,7 @@ class InMemoryArticleRepository(
             val existing = articles.value.associateBy { it.id }
             val merged = remote.copy(
                 isSaved = existing[remote.id]?.isSaved ?: false,
-                isRead = existing[remote.id]?.isRead ?: false,
+                isRead = existing[remote.id]?.isRead == true || remote.id in durableReadIds,
             )
             articles.value = listOf(merged) + articles.value.filter { it.id != merged.id }
             return merged
@@ -85,7 +87,8 @@ class InMemoryArticleRepository(
     ): FeedRefreshResult {
         mutex.withLock {
             val existingIds = articles.value.map { it.id }.toSet()
-            val readIds = articles.value.filter { it.isRead }.map { it.id }.toHashSet()
+            articles.value.filter { it.isRead }.forEach { durableReadIds.add(it.id) }
+            val readIds = durableReadIds.toSet()
             val unseen = ArrayList<Article>()
             val collectedIds = HashSet<String>()
             var cursor: String? = null
@@ -115,12 +118,15 @@ class InMemoryArticleRepository(
                 val existing = existingById[article.id]
                 article.copy(
                     isSaved = existing?.isSaved ?: false,
-                    isRead = false,
+                    isRead = article.id in durableReadIds,
                 )
             }
             val queueIds = unreadQueue.map { it.id }.toSet()
             val savedKept = articles.value.filter { it.isSaved && it.id !in queueIds }
-            articles.value = unreadQueue + savedKept
+            val next = unreadQueue + savedKept
+            if (next.isNotEmpty()) {
+                articles.value = next
+            }
             return FeedRefreshResult(
                 newArticleCount = unseen.count { article -> article.id !in existingIds },
                 totalSynced = unseen.size,
@@ -145,6 +151,7 @@ class InMemoryArticleRepository(
 
     override suspend fun markRead(articleId: String) {
         mutex.withLock {
+            durableReadIds.add(articleId)
             articles.value = articles.value.map { article ->
                 if (article.id == articleId) article.copy(isRead = true) else article
             }
@@ -207,7 +214,8 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
     }
 
     override suspend fun setLanguage(language: AppLanguage) {
-        mutablePreferences.value = mutablePreferences.value.copy(language = AppLanguage.English)
+        val allowed = if (language in AppLanguage.launchLanguages) language else AppLanguage.English
+        mutablePreferences.value = mutablePreferences.value.copy(language = allowed)
     }
 
     override suspend fun setThemeMode(themeMode: AppThemeMode) {
@@ -231,8 +239,17 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
     }
 
     override suspend fun setCity(city: String?) {
+        val current = mutablePreferences.value
+        val (resolvedCity, resolvedState) = IndiaCityCatalog.resolveCityAndState(city, current.state)
+        mutablePreferences.value = current.copy(
+            city = resolvedCity,
+            state = resolvedState ?: current.state,
+        )
+    }
+
+    override suspend fun setState(state: String?) {
         mutablePreferences.value = mutablePreferences.value.copy(
-            city = city?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+            state = state?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
         )
     }
 

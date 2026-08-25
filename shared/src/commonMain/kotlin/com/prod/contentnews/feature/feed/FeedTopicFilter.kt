@@ -1,29 +1,101 @@
 package com.prod.contentnews.feature.feed
 
 import com.prod.contentnews.core.domain.FeedQuery
+import com.prod.contentnews.core.feed.TrendingHomePolicy
+import com.prod.contentnews.core.feed.resolvedAgainst
 import com.prod.contentnews.core.model.Article
+import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.FeedHub
+import com.prod.contentnews.core.model.DiscoverCategory
+import com.prod.contentnews.core.model.GeoScope
 import com.prod.contentnews.core.model.NewsCategory
+import com.prod.contentnews.core.model.NewsRegion
+import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.network.interleaveViralAndTechVideos
+import com.prod.contentnews.util.hasFeedVisual
 
-internal fun isForYouHomeTopic(topic: String): Boolean =
-    topic == FeedHub.FOR_YOU_LABEL ||
+internal fun isTrendingHomeTopic(topic: String): Boolean =
+    topic == FeedHub.TRENDING_LABEL ||
         topic == FeedHub.ALL_LABEL ||
+        topic.equals("Mix", ignoreCase = true) ||
+        topic.equals("For You", ignoreCase = true) ||
+        topic.equals("Today", ignoreCase = true) ||
         topic == "My Feed"
 
-internal fun filterArticlesByTopic(articles: List<Article>, topic: String): List<Article> {
+/** @deprecated Use [isTrendingHomeTopic]. */
+internal fun isForYouHomeTopic(topic: String): Boolean = isTrendingHomeTopic(topic)
+
+internal fun filterArticlesByTopic(
+    articles: List<Article>,
+    topic: String,
+    preferences: UserNewsPreferences? = null,
+): List<Article> {
     // Product rule: only show cards with a real hero image (no imageless placeholders).
-    val withHero = articles.filter { article ->
-        !article.imageUrl.isNullOrBlank() || !article.posterUrl.isNullOrBlank()
-    }
-    if (isForYouHomeTopic(topic)) return withHero
-    if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
+    val withHero = articles.filter { article -> article.hasFeedVisual() }
+    if (isTrendingHomeTopic(topic)) {
+        val prefs = preferences ?: UserNewsPreferences()
         return withHero.filter { article ->
-            article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+            article.mediaType != "video" &&
+                TrendingHomePolicy.belongsInTrendingHome(article, prefs)
         }
+    }
+    if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
+        return interleaveViralAndTechVideos(
+            withHero.filter { article ->
+                article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+            },
+        )
     }
     val categories = topicCategories(topic)
     if (categories.isEmpty()) return emptyList()
-    return withHero.filter { article -> article.category in categories }
+    if (topic == FeedHub.Local.displayName) {
+        val resolved = if (preferences != null) {
+            withHero.map { it.resolvedAgainst(preferences) }
+        } else {
+            withHero
+        }
+        val userCity = preferences?.city?.trim().orEmpty()
+        val userState = preferences?.state?.trim().orEmpty()
+        val nearby = resolved.filter { article ->
+            article.geoScope == GeoScope.Hyperlocal || article.geoScope == GeoScope.Local
+        }
+        val placeMatched = if (userCity.isNotBlank() || userState.isNotBlank()) {
+            nearby.filter { article ->
+                (userCity.isNotBlank() &&
+                    article.geoCity?.equals(userCity, ignoreCase = true) == true) ||
+                    (userState.isNotBlank() &&
+                        article.geoState?.equals(userState, ignoreCase = true) == true) ||
+                    article.geoScope == GeoScope.Hyperlocal ||
+                    article.geoScope == GeoScope.Local
+            }.sortedByDescending { article ->
+                when {
+                    userCity.isNotBlank() &&
+                        article.geoCity?.equals(userCity, ignoreCase = true) == true -> 3
+                    article.geoScope == GeoScope.Hyperlocal -> 2
+                    userState.isNotBlank() &&
+                        article.geoState?.equals(userState, ignoreCase = true) == true -> 1
+                    else -> 0
+                }
+            }
+        } else {
+            nearby
+        }
+        return placeMatched.ifEmpty {
+            resolved.filter { article ->
+                article.category in categories && article.geoScope != GeoScope.World
+            }
+        }
+    }
+    return withHero.filter { article ->
+        when (topic) {
+            FeedHub.India.displayName ->
+                (article.geoScope == GeoScope.National && article.countryCode == "in") ||
+                    article.category in categories
+            FeedHub.World.displayName ->
+                article.geoScope == GeoScope.World || article.category in categories
+            else -> article.category in categories
+        }
+    }
 }
 
 /** Server feed query for the selected hub strip label. */
@@ -31,8 +103,20 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
     if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
         return FeedQuery(contentType = "video")
     }
-    if (isForYouHomeTopic(topic)) {
+    if (isTrendingHomeTopic(topic)) {
         return FeedQuery(contentType = "image")
+    }
+    FeedHub.fromDisplayName(topic)?.let { hub ->
+        return FeedQuery(
+            categories = hub.categories.joinToString(",") { it.name },
+            contentType = "image",
+        )
+    }
+    DiscoverCategory.fromLabel(topic)?.let { discover ->
+        return FeedQuery(
+            categories = discover.feedCategoryParam,
+            contentType = "image",
+        )
     }
     val categories = topicCategories(topic)
     return FeedQuery(
@@ -43,6 +127,9 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
 
 internal fun topicCategories(topic: String): Set<NewsCategory> {
     FeedHub.fromDisplayName(topic)?.let { return it.categories }
+    DiscoverCategory.fromLabel(topic)?.let { discover ->
+        return discover.articleCategories
+    }
     return when (topic) {
         "AI" -> setOf(
             NewsCategory.ArtificialIntelligence,
@@ -94,22 +181,31 @@ internal val stripVisibleHubs: List<FeedHub> = FeedHub.entries.filter {
 }
 
 internal val allFeedTopicLabels: List<String> = buildList {
-    add(FeedHub.FOR_YOU_LABEL)
+    add(FeedHub.TRENDING_LABEL)
     add(FeedHub.DailyRitual.displayName)
     add(FeedHub.VIDEOS_LABEL)
     addAll(stripVisibleHubs.map { it.displayName })
 }
 
-/** Personalized strip: For You + Daily Ritual + Videos + selected hubs (+ More for full list). */
-internal fun buildFeedTopicLabels(favoriteTopics: Set<String>, showAllTopics: Boolean): List<String> {
+/** Personalized strip: Trending + Daily Ritual + Videos + selected hubs (+ More for full list). */
+internal fun buildFeedTopicLabels(
+    favoriteTopics: Set<String>,
+    showAllTopics: Boolean,
+    language: AppLanguage = AppLanguage.English,
+    region: NewsRegion = NewsRegion.India,
+): List<String> {
     if (showAllTopics) {
-        return allFeedTopicLabels
+        return FeedHub.stripLabelsForFeed(favoriteTopics, language, region)
     }
-    val labels = FeedHub.stripLabelsForFeed(favoriteTopics)
+    val labels = FeedHub.stripLabelsForFeed(favoriteTopics, language, region)
     val hubCount = labels.count {
-        !isForYouHomeTopic(it) &&
+        !isTrendingHomeTopic(it) &&
             it != FeedHub.DailyRitual.displayName &&
             it != FeedHub.VIDEOS_LABEL
     }
-    return if (hubCount < stripVisibleHubs.size) labels + "More" else labels
+    return if (language.usesLatinTypography && hubCount < 8) {
+        labels + "More"
+    } else {
+        labels
+    }
 }

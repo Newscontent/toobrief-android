@@ -4,6 +4,7 @@ import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.AppThemeMode
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
+import com.prod.contentnews.core.model.IndiaCityCatalog
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
@@ -86,7 +87,8 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
     }
 
     override suspend fun setLanguage(language: AppLanguage) {
-        update { current -> current.copy(language = AppLanguage.English) }
+        val allowed = if (language in AppLanguage.launchLanguages) language else AppLanguage.English
+        update { current -> current.copy(language = allowed) }
     }
 
     override suspend fun setThemeMode(themeMode: AppThemeMode) {
@@ -111,7 +113,20 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
 
     override suspend fun setCity(city: String?) {
         update { current ->
-            current.copy(city = city?.trim()?.takeIf { it.isNotEmpty() }?.take(80))
+            val (resolvedCity, resolvedState) = IndiaCityCatalog.resolveCityAndState(
+                city,
+                current.state,
+            )
+            current.copy(
+                city = resolvedCity,
+                state = resolvedState ?: current.state,
+            )
+        }
+    }
+
+    override suspend fun setState(state: String?) {
+        update { current ->
+            current.copy(state = state?.trim()?.takeIf { it.isNotEmpty() }?.take(80))
         }
     }
 
@@ -265,12 +280,14 @@ private data class IosPrefsSnapshot(
     val blockedPublisherIds: List<String> = emptyList(),
     val blockedKeywords: List<String> = emptyList(),
     val favoriteTopics: List<String> = emptyList(),
+    val language: String = AppLanguage.English.name,
     val themeMode: String = AppThemeMode.System.name,
     val textSize: String = TextSizePreference.Default.name,
     val videoWifiOnly: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val region: String = NewsRegion.India.name,
     val city: String? = null,
+    val state: String? = null,
     val notificationsEnabled: Boolean = true,
     val notificationTopics: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
@@ -292,12 +309,14 @@ private fun UserNewsPreferences.toSnapshot(): IosPrefsSnapshot = IosPrefsSnapsho
     blockedPublisherIds = blockedPublisherIds.toList(),
     blockedKeywords = blockedKeywords.toList(),
     favoriteTopics = favoriteTopics.toList(),
+    language = language.name,
     themeMode = themeMode.name,
     textSize = textSize.name,
     videoWifiOnly = videoWifiOnly,
     hasCompletedOnboarding = hasCompletedOnboarding,
     region = region.name,
     city = city,
+    state = state,
     notificationsEnabled = notificationsEnabled,
     notificationTopics = notificationTopics.toList(),
     recentSearches = recentSearches,
@@ -319,13 +338,15 @@ private fun IosPrefsSnapshot.toPreferences(sameDay: Boolean): UserNewsPreference
     blockedPublisherIds = blockedPublisherIds.toSet(),
     blockedKeywords = blockedKeywords.toSet(),
     favoriteTopics = favoriteTopics.toSet(),
-    language = AppLanguage.English,
+    language = runCatching { AppLanguage.valueOf(language) }.getOrDefault(AppLanguage.English)
+        .let { stored -> if (stored in AppLanguage.launchLanguages) stored else AppLanguage.English },
     themeMode = runCatching { AppThemeMode.valueOf(themeMode) }.getOrDefault(AppThemeMode.System),
     textSize = runCatching { TextSizePreference.valueOf(textSize) }.getOrDefault(TextSizePreference.Default),
     videoWifiOnly = videoWifiOnly,
     hasCompletedOnboarding = hasCompletedOnboarding,
     region = runCatching { NewsRegion.valueOf(region) }.getOrDefault(NewsRegion.India),
     city = city?.trim()?.takeIf { it.isNotEmpty() },
+    state = state?.trim()?.takeIf { it.isNotEmpty() },
     notificationsEnabled = notificationsEnabled,
     notificationTopics = notificationTopics.toSet(),
     recentSearches = recentSearches.filter { it.isNotBlank() },

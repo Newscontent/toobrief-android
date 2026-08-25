@@ -111,8 +111,7 @@ val generateIosSecrets by tasks.registering {
                 .trim()
                 .trimEnd('/'),
         ).ifBlank { "https://api.eyenewz.com" }
-        val useFake = props.getProperty("USE_FAKE_NEWS", "false").trim()
-            .equals("true", ignoreCase = true)
+        val useFake = false
         val dir = outputDir.get().asFile
         dir.mkdirs()
         dir.resolve("IosGradleSecrets.kt").writeText(

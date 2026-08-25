@@ -1,8 +1,8 @@
 package com.prod.contentnews.core.model
 
 /**
- * General-news interest cards for For You onboarding.
- * Each card expands to [NewsCategory] display names stored in favoriteTopics.
+ * Interest cards for onboarding / settings. Expand to [NewsCategory] display names
+ * stored in favoriteTopics. Soft-boosts the Trending home feed.
  */
 enum class InterestCard(
     val emoji: String,
@@ -10,22 +10,25 @@ enum class InterestCard(
     val categories: Set<NewsCategory>,
 ) {
     Trending(
-        emoji = "🔥",
+        emoji = "",
         label = "Trending",
         categories = setOf(
-            NewsCategory.ArtificialIntelligence,
-            NewsCategory.Technology,
-            NewsCategory.WorldNews,
-            NewsCategory.Business,
+            NewsCategory.GovernmentPolicies,
+            NewsCategory.GovernmentSchemes,
+            NewsCategory.DistrictNews,
+            NewsCategory.Entertainment,
+            NewsCategory.Bollywood,
+            NewsCategory.Weather,
+            NewsCategory.Transport,
         ),
     ),
     MoneyAndBusiness(
-        emoji = "💰",
+        emoji = "",
         label = "Money & Business",
         categories = setOf(NewsCategory.Business, NewsCategory.Finance),
     ),
     AiAndTechnology(
-        emoji = "🤖",
+        emoji = "",
         label = "AI & Technology",
         categories = setOf(
             NewsCategory.ArtificialIntelligence,
@@ -34,17 +37,17 @@ enum class InterestCard(
         ),
     ),
     CricketAndSports(
-        emoji = "🏏",
+        emoji = "",
         label = "Cricket & Sports",
         categories = setOf(NewsCategory.Sports),
     ),
     Entertainment(
-        emoji = "🎬",
+        emoji = "",
         label = "Entertainment",
         categories = setOf(NewsCategory.Entertainment, NewsCategory.Bollywood),
     ),
     India(
-        emoji = "🇮🇳",
+        emoji = "",
         label = "India",
         categories = setOf(
             NewsCategory.DistrictNews,
@@ -53,27 +56,27 @@ enum class InterestCard(
         ),
     ),
     World(
-        emoji = "🌍",
+        emoji = "",
         label = "World",
         categories = setOf(NewsCategory.WorldNews),
     ),
     LocalNews(
-        emoji = "📍",
+        emoji = "",
         label = "Local News",
         categories = setOf(NewsCategory.DistrictNews),
     ),
     Startups(
-        emoji = "🚀",
+        emoji = "",
         label = "Startups",
         categories = setOf(NewsCategory.Startups, NewsCategory.Business),
     ),
     Health(
-        emoji = "❤️",
+        emoji = "",
         label = "Health",
-        categories = setOf(NewsCategory.Healthcare),
+        categories = setOf(NewsCategory.Healthcare, NewsCategory.HealthTech),
     ),
     Learning(
-        emoji = "📚",
+        emoji = "",
         label = "Learning",
         categories = setOf(
             NewsCategory.Education,
@@ -81,20 +84,118 @@ enum class InterestCard(
             NewsCategory.GovernmentSchemes,
         ),
     ),
+    Cybersecurity(
+        emoji = "",
+        label = "Cybersecurity",
+        categories = setOf(NewsCategory.Cybersecurity),
+    ),
+    Space(
+        emoji = "",
+        label = "Space",
+        categories = setOf(NewsCategory.Space),
+    ),
+    Gaming(
+        emoji = "",
+        label = "Gaming",
+        categories = setOf(NewsCategory.Gaming),
+    ),
+    Climate(
+        emoji = "",
+        label = "Climate",
+        categories = setOf(NewsCategory.Climate),
+    ),
+    Gadgets(
+        emoji = "",
+        label = "Gadgets",
+        categories = setOf(NewsCategory.Gadgets, NewsCategory.Technology),
+    ),
+    FinTech(
+        emoji = "",
+        label = "FinTech",
+        categories = setOf(NewsCategory.FinTech, NewsCategory.Finance),
+    ),
+    Automotive(
+        emoji = "",
+        label = "Automotive Tech",
+        categories = setOf(NewsCategory.Automotive),
+    ),
+    Robotics(
+        emoji = "",
+        label = "Robotics",
+        categories = setOf(NewsCategory.Robotics),
+    ),
+    Programming(
+        emoji = "",
+        label = "Programming",
+        categories = setOf(
+            NewsCategory.Programming,
+            NewsCategory.DeveloperTools,
+            NewsCategory.OpenSource,
+            NewsCategory.Cloud,
+        ),
+    ),
+    AiPolicy(
+        emoji = "",
+        label = "AI Policy",
+        categories = setOf(NewsCategory.AiPolicy, NewsCategory.GovernmentPolicies),
+    ),
+    IndiaTech(
+        emoji = "",
+        label = "India Tech",
+        categories = setOf(NewsCategory.IndiaTech, NewsCategory.Startups),
+    ),
     ;
 
     companion object {
         const val MIN_SELECTION = 3
         const val MAX_SELECTION = 8
 
-        val defaultSkipSelection: Set<String> = setOf(
-            India.label,
-            Trending.label,
-            AiAndTechnology.label,
+        /** Onboarding page-2 cards: Trending + core topics. */
+        val onboardingCards: List<InterestCard> = listOf(
+            Trending,
+            India,
+            World,
+            MoneyAndBusiness,
+            AiAndTechnology,
+            CricketAndSports,
+            Entertainment,
+            Health,
+            LocalNews,
+            Learning,
         )
 
-        fun fromLabel(label: String): InterestCard? =
-            entries.firstOrNull { it.label.equals(label, ignoreCase = true) }
+        /** Niche cards kept for Settings “More” / Discover — not shown in onboarding. */
+        val moreCards: List<InterestCard> = listOf(
+            Startups,
+            Cybersecurity,
+            Space,
+            Gaming,
+            Climate,
+            Gadgets,
+            FinTech,
+            Automotive,
+            Robotics,
+            Programming,
+            AiPolicy,
+            IndiaTech,
+        )
+
+        val defaultSkipSelection: Set<String> = setOf(Trending.label)
+
+        fun fromLabel(label: String): InterestCard? {
+            if (label.equals("Mix", ignoreCase = true)) return Trending
+            return entries.firstOrNull { it.label.equals(label, ignoreCase = true) }
+        }
+
+        /** Trending alone, or ≥3 topics. Legacy "Mix" counts as Trending. */
+        fun selectionSatisfiesMinimum(selectedLabels: Set<String>): Boolean {
+            if (selectedLabels.isEmpty()) return false
+            val normalized = selectedLabels.map {
+                if (it.equals("Mix", ignoreCase = true)) Trending.label else it
+            }.toSet()
+            if (Trending.label in normalized && normalized.size == 1) return true
+            return normalized.size >= MIN_SELECTION
+        }
 
         /**
          * Resolve selected InterestCard labels from stored [favoriteTopics].

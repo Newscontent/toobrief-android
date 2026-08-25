@@ -2,23 +2,60 @@ package com.prod.contentnews.util
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ArticleSummaryDisplayTest {
 
     @Test
-    fun buildFeedBodyTextPadsShortSummariesToWordLimit() {
+    fun buildFeedBodyTextDoesNotPadShortSummaries() {
+        val summary = "Meta has automatically opted all public accounts into its Muse Image AI."
         val text = buildFeedBodyText(
             headline = "Here's how to block Meta from using your Instagram pictures for its AI",
-            summary = "Meta has automatically opted all public accounts into its Muse Image AI.",
+            summary = summary,
             whyItMatters = null,
-            tags = listOf("Meta", "Instagram", "Privacy"),
+            tags = emptyList(),
             publisherName = "Engadget",
             categoryName = "Technology",
         )
 
         val wordCount = text.split(Regex("\\s+")).count { it.isNotEmpty() }
-        assertEquals(FEED_SUMMARY_WORD_LIMIT, wordCount)
+        assertTrue(wordCount < FEED_SUMMARY_WORD_LIMIT)
+        assertFalse(text.contains("More context is in the original report", ignoreCase = true))
+        assertEquals(summary, text)
+    }
+
+    @Test
+    fun feedBodyTextPrefersLongerSummaryOverShortLede() {
+        val article = com.prod.contentnews.core.model.Article(
+            id = "1",
+            headline = "Maharashtra police dogs to spend retirement with their handlers",
+            summary = "Retired police dogs in Maharashtra will now be allowed to stay with the security force for life rather than being sent to adoptive homes, following a directive from the state home department that covers kennel care and handler bonding.",
+            originalUrl = "https://example.com/1",
+            publisher = com.prod.contentnews.core.model.Publisher("rediff", "rediff.com", "https://rediff.com"),
+            publishedAtEpochMillis = 1L,
+            category = com.prod.contentnews.core.model.NewsCategory.DistrictNews,
+            readingTimeMinutes = 1,
+            lede = "Police dogs can retire with handlers.",
+            summaryOrigin = "cleartake",
+        )
+        val text = article.feedBodyText()
+        assertTrue(text.length > 80)
+        assertTrue(text.contains("adoptive homes", ignoreCase = true))
+        assertFalse(text.equals("Brief updating…", ignoreCase = true))
+    }
+
+    @Test
+    fun pickBestBriefDoesNotDuplicateOverlappingTruncatedTeaser() {
+        val truncated =
+            "Aishwarya Lekshmi has carved a space for herself as one of the most recognised names in Malayalam c…"
+        val fuller =
+            "Aishwarya Lekshmi has carved a space for herself as one of the most recognised names in Malayalam cinema. The actress chose films over medicine and is now among the most bankable stars in the industry."
+        val picked = pickBestBrief(truncated, fuller)
+        assertEquals(fuller, picked)
+        assertFalse(picked.contains("Malayalam c… Malayalam", ignoreCase = true))
+        val count = picked.lowercase().split("aishwarya lekshmi").size - 1
+        assertEquals(1, count)
     }
 
     @Test
@@ -34,7 +71,124 @@ class ArticleSummaryDisplayTest {
         )
 
         val wordCount = text.split(Regex("\\s+")).count { it.isNotEmpty() }
-        assertEquals(FEED_SUMMARY_WORD_LIMIT, wordCount)
-        assertTrue(text.endsWith("…"))
+        assertTrue(wordCount <= FEED_SUMMARY_WORD_LIMIT + FEED_SUMMARY_SOFT_STRETCH)
+        assertTrue(text.endsWith("…") || text.last() in setOf('.', '!', '?'))
+    }
+
+    @Test
+    fun buildFeedBodyTextSnapsToSentenceNearWordLimit() {
+        val sentences = buildString {
+            repeat(8) { i ->
+                append("This is complete sentence number ${i + 1} with enough words to fill the brief. ")
+            }
+            append("This trailing clause has no period and would otherwise leave a mid-sentence cut")
+        }
+        val text = buildFeedBodyText(
+            headline = "Headline",
+            summary = sentences,
+            whyItMatters = null,
+            tags = emptyList(),
+            publisherName = "Publisher",
+            categoryName = "Technology",
+        )
+        assertTrue(text.last() in setOf('.', '!', '?'))
+        assertFalse(text.endsWith("cut") || text.endsWith("cut…"))
+        assertTrue(
+            text.split(Regex("\\s+")).count { it.isNotEmpty() } <=
+                FEED_SUMMARY_WORD_LIMIT + FEED_SUMMARY_SOFT_STRETCH,
+        )
+    }
+
+    @Test
+    fun toFeedHeadlineDisplayKeepsFullShortTitles() {
+        val title = "India-Japan business mission to focus on semiconductors and electronics"
+        assertEquals(title, title.toFeedHeadlineDisplay())
+    }
+
+    @Test
+    fun emptySummaryReturnsBriefUpdatingInsteadOfCategoryFiller() {
+        val text = buildFeedBodyText(
+            headline = "",
+            summary = "",
+            whyItMatters = null,
+            tags = emptyList(),
+            publisherName = "Publisher",
+            categoryName = "Technology",
+        )
+        assertEquals(BRIEF_UPDATING_COPY, text)
+    }
+
+    @Test
+    fun trimDoesNotCutAtEarlySentence() {
+        val longSummary = buildString {
+            append("First short sentence. ")
+            append(
+                "Then a much longer second sentence that continues with more detail about the story so the brief stays useful for readers who want context before opening the full publisher page online today.",
+            )
+        }
+        val text = buildFeedBodyText(
+            headline = "Headline",
+            summary = longSummary,
+            whyItMatters = null,
+            tags = emptyList(),
+            publisherName = "Publisher",
+            categoryName = "Technology",
+        )
+        assertTrue(text.contains("much longer second sentence", ignoreCase = true))
+        assertTrue(text.split(Regex("\\s+")).count { it.isNotEmpty() } > 20)
+    }
+
+    @Test
+    fun dedupeRepeatedBriefRemovesRestartedCopy() {
+        val duplicated =
+            "Veteran Indian leg-spinner Karn Sharma announced his retirement from all formats. " +
+                "He made the call during the UPT20 League 2026. The spinner won four IPL titles. " +
+                "Veteran Indian leg-spinner Karn Sharma announced his retirement from all formats. " +
+                "He made the call during the UPT20 League 2026 while playing for his team."
+        val once = dedupeRepeatedBrief(duplicated)
+        assertFalse(once.contains("UPT20 League 2026 while"))
+        assertTrue(once.startsWith("Veteran Indian leg-spinner"))
+    }
+
+    @Test
+    fun feedAttributionLineMatchesInshortsOrder() {
+        val article = com.prod.contentnews.core.model.Article(
+            id = "1",
+            headline = "Test",
+            summary = "A full summary with enough words to not look weak for the card body display path.",
+            originalUrl = "https://example.com/1",
+            publisher = com.prod.contentnews.core.model.Publisher("livemint", "Livemint", "https://livemint.com"),
+            publishedAtEpochMillis = 1_700_000_000_000L,
+            category = com.prod.contentnews.core.model.NewsCategory.Technology,
+            readingTimeMinutes = 1,
+            summaryOrigin = "cleartake",
+        )
+        val line = article.feedAttributionLine()
+        assertTrue(line.contains(" | "))
+        assertTrue(line.contains("Technology"))
+        assertTrue(line.endsWith("Livemint"))
+        assertTrue(line.indexOf("Technology") < line.indexOf("Livemint"))
+    }
+
+    @Test
+    fun feedAttributionLineRejectsHeadlineLikePublisher() {
+        val article = com.prod.contentnews.core.model.Article(
+            id = "1",
+            headline = "Shubman Gill joins 3",
+            summary = "A full summary with enough words to not look weak for the card body display path.",
+            originalUrl = "https://example.com/1",
+            publisher = com.prod.contentnews.core.model.Publisher(
+                "bad",
+                "SECTIONS Shubman Gill joins 3",
+                "https://www.livemint.com",
+            ),
+            publishedAtEpochMillis = 1_700_000_000_000L,
+            category = com.prod.contentnews.core.model.NewsCategory.Technology,
+            readingTimeMinutes = 1,
+            summaryOrigin = "cleartake",
+        )
+        val line = article.feedAttributionLine()
+        assertFalse(line.contains("Shubman Gill", ignoreCase = true))
+        assertTrue(line.endsWith("livemint.com"))
     }
 }
