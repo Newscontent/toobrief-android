@@ -38,6 +38,8 @@ interface ArticleRepository {
 data class FeedLoadMoreResult(
     val appendedCount: Int,
     val hasMore: Boolean,
+    /** When true, UI should loop the pager to the first story (endless feed). */
+    val loopToStart: Boolean = false,
 )
 
 interface UserPreferencesRepository {

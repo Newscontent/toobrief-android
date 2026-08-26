@@ -57,6 +57,9 @@ class FeedViewModel(
     private val _scrollToTopSignal = MutableStateFlow(0)
     val scrollToTopSignal = _scrollToTopSignal.asStateFlow()
 
+    private val _loopToStartSignal = MutableStateFlow(0)
+    val loopToStartSignal = _loopToStartSignal.asStateFlow()
+
     private val _loadError = MutableStateFlow(false)
     val loadError = _loadError.asStateFlow()
 
@@ -297,13 +300,16 @@ class FeedViewModel(
     }
 
     fun loadMoreIfNeeded(currentIndex: Int, storyCount: Int) {
-        if (!hasMoreFeed || _isLoadingMore.value) return
+        if (_isLoadingMore.value) return
+        if (storyCount <= 0) return
         if (currentIndex < storyCount - 3) return
         viewModelScope.launch {
             _isLoadingMore.value = true
             val result = runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
-            if (result.isFailure) {
-                // Soft failure — user can pull to refresh; no top banner.
+            result.getOrNull()?.let { more ->
+                if (more.loopToStart) {
+                    _loopToStartSignal.value += 1
+                }
             }
             _isLoadingMore.value = false
         }

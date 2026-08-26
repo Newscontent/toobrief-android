@@ -138,7 +138,7 @@ class InMemoryArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedLoadMoreResult {
-        return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
+        return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
     }
 
     override suspend fun setSaved(articleId: String, saved: Boolean) {

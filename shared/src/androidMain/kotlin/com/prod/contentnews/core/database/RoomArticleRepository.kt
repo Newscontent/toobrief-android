@@ -33,6 +33,7 @@ class RoomArticleRepository(
 ) : ArticleRepository {
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
+    private var lastWrapEpochMs: Long = 0L
     private val protectedArticleIds =
         java.util.Collections.synchronizedSet(linkedSetOf<String>())
 
@@ -199,7 +200,7 @@ class RoomArticleRepository(
     ): FeedLoadMoreResult {
         val cursor = nextCursor
         if (!hasMore || cursor.isNullOrBlank()) {
-            return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
+            return wrapFromStart(preferences, query)
         }
         val readIds = durableReadIds()
         val deviceId = deviceIdProvider()
@@ -208,7 +209,11 @@ class RoomArticleRepository(
         repeat(2) {
             val pageCursor = nextCursor
             if (!hasMore || pageCursor.isNullOrBlank()) {
-                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = false)
+                return if (appendedCount > 0) {
+                    FeedLoadMoreResult(appendedCount = appendedCount, hasMore = true, loopToStart = false)
+                } else {
+                    wrapFromStart(preferences, query)
+                }
             }
             val page = remoteFeedPage(
                 pageCursor,
@@ -234,10 +239,81 @@ class RoomArticleRepository(
                     },
                 )
                 appendedCount = unread.size
-                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = hasMore)
+                // Exhausted server pages → keep hasMore so the next call wraps.
+                if (!hasMore) {
+                    hasMore = true
+                }
+                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = true)
+            }
+            if (!hasMore) {
+                return wrapFromStart(preferences, query)
             }
         }
-        return FeedLoadMoreResult(appendedCount = 0, hasMore = hasMore)
+        return if (hasMore) {
+            FeedLoadMoreResult(appendedCount = 0, hasMore = true)
+        } else {
+            wrapFromStart(preferences, query)
+        }
+    }
+
+    /**
+     * Restart pagination from the first ranked page so the feed never ends.
+     * If nothing new can be appended, signal the UI to loop to the first story.
+     */
+    private suspend fun wrapFromStart(
+        preferences: UserNewsPreferences,
+        query: FeedQuery,
+    ): FeedLoadMoreResult {
+        val now = Clock.System.now().toEpochMilliseconds()
+        if (now - lastWrapEpochMs < WRAP_COOLDOWN_MS) {
+            hasMore = true
+            nextCursor = null
+            return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
+        }
+        lastWrapEpochMs = now
+        val deviceId = deviceIdProvider()
+        val readIds = durableReadIds()
+        val page = remoteFeedPage(
+            null,
+            preferences,
+            deviceId,
+            FEED_PAGE_SIZE,
+            query.categories,
+            query.contentType,
+        )
+        nextCursor = page.nextCursor
+        hasMore = true
+        val existingIds = articleDao.articlesById(page.articles.map { it.id }).map { it.id }.toSet()
+        // Prefer unseen; if all seen, re-queue the page at the end so scrolling continues.
+        val candidates = page.articles
+            .asSequence()
+            .filter { article -> article.passesCacheVisualFilter(query.contentType) }
+            .distinctBy { article -> article.id }
+            .toList()
+        val preferred = candidates.filter { article -> article.id !in readIds }
+        val toAppend = when {
+            preferred.isNotEmpty() -> preferred
+            candidates.isNotEmpty() -> candidates
+            else -> emptyList()
+        }
+        if (toAppend.isEmpty()) {
+            nextCursor = null
+            return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
+        }
+        val startRank = articleDao.maxFeedRank() + 1
+        val onlyRequeueExisting = toAppend.all { it.id in existingIds } && preferred.isEmpty()
+        articleDao.mergeRemoteArticles(
+            toAppend.mapIndexed { index, article ->
+                article.asEntity(feedRank = startRank + index)
+            },
+            preserveFeedRank = false,
+        )
+        // After a full re-queue of already-cached stories, loop UI to the start of that block.
+        return FeedLoadMoreResult(
+            appendedCount = toAppend.size,
+            hasMore = true,
+            loopToStart = onlyRequeueExisting,
+        )
     }
 
     /**
@@ -335,6 +411,7 @@ class RoomArticleRepository(
     private companion object {
         const val UNSEEN_REFRESH_MAX_PAGES = 5
         const val MAX_DURABLE_READ_IDS = 5_000
+        const val WRAP_COOLDOWN_MS = 3_000L
 
         fun Article.passesCacheVisualFilter(contentType: String): Boolean =
             contentType == "video" ||

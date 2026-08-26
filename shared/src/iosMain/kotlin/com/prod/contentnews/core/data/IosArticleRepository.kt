@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.Clock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -51,6 +52,7 @@ class IosArticleRepository(
     private val durableReadIds = linkedSetOf<String>().also { it.addAll(loadReadIds()) }
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
+    private var lastWrapEpochMs: Long = 0L
     private val protectedArticleIds = linkedSetOf<String>()
 
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> = articles
@@ -181,16 +183,19 @@ class IosArticleRepository(
     ): FeedLoadMoreResult {
         val cursor = nextCursor
         if (!hasMore || cursor.isNullOrBlank()) {
-            return FeedLoadMoreResult(appendedCount = 0, hasMore = false)
+            return wrapFromStart(preferences, query)
         }
         val readIds = mutex.withLock { durableReadIdsLocked() }
         val deviceId = deviceIdProvider()
         var appendedCount = 0
-        // Try current page; if almost all seen, request the next cursor once.
         repeat(2) {
             val pageCursor = nextCursor
             if (!hasMore || pageCursor.isNullOrBlank()) {
-                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = false)
+                return if (appendedCount > 0) {
+                    FeedLoadMoreResult(appendedCount = appendedCount, hasMore = true)
+                } else {
+                    wrapFromStart(preferences, query)
+                }
             }
             val page = remoteFeedPage(
                 pageCursor,
@@ -215,10 +220,72 @@ class IosArticleRepository(
                     persistLocked(articles.value + unread)
                 }
                 appendedCount = unread.size
-                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = hasMore)
+                if (!hasMore) hasMore = true
+                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = true)
+            }
+            if (!hasMore) {
+                return wrapFromStart(preferences, query)
             }
         }
-        return FeedLoadMoreResult(appendedCount = 0, hasMore = hasMore)
+        return if (hasMore) {
+            FeedLoadMoreResult(appendedCount = 0, hasMore = true)
+        } else {
+            wrapFromStart(preferences, query)
+        }
+    }
+
+    private suspend fun wrapFromStart(
+        preferences: UserNewsPreferences,
+        query: FeedQuery,
+    ): FeedLoadMoreResult {
+        val now = Clock.System.now().toEpochMilliseconds()
+        if (now - lastWrapEpochMs < WRAP_COOLDOWN_MS) {
+            hasMore = true
+            nextCursor = null
+            return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
+        }
+        lastWrapEpochMs = now
+        val deviceId = deviceIdProvider()
+        val readIds = mutex.withLock { durableReadIdsLocked() }
+        val page = remoteFeedPage(
+            null,
+            preferences,
+            deviceId,
+            FEED_PAGE_SIZE,
+            query.categories,
+            query.contentType,
+        )
+        nextCursor = page.nextCursor
+        hasMore = true
+        val existingIds = articles.value.map { it.id }.toSet()
+        val candidates = page.articles
+            .asSequence()
+            .filter { article -> article.passesCacheVisualFilter(query.contentType) }
+            .distinctBy { article -> article.id }
+            .toList()
+        val preferred = candidates.filter { article ->
+            article.id !in readIds && article.id !in existingIds
+        }
+        val toAppend = when {
+            preferred.isNotEmpty() -> preferred
+            candidates.isNotEmpty() -> candidates
+            else -> emptyList()
+        }
+        if (toAppend.isEmpty()) {
+            nextCursor = null
+            return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
+        }
+        val onlyRequeueExisting = toAppend.all { it.id in existingIds } && preferred.isEmpty()
+        mutex.withLock {
+            val withoutDupes = articles.value.filter { article -> article.id !in toAppend.map { it.id }.toSet() }
+            // Move re-queued stories to the end of the in-memory feed.
+            persistLocked(withoutDupes + toAppend)
+        }
+        return FeedLoadMoreResult(
+            appendedCount = toAppend.size,
+            hasMore = true,
+            loopToStart = onlyRequeueExisting,
+        )
     }
 
     override suspend fun setSaved(articleId: String, saved: Boolean) {
@@ -350,6 +417,7 @@ class IosArticleRepository(
     private companion object {
         const val UNSEEN_REFRESH_MAX_PAGES = 5
         const val MAX_DURABLE_READ_IDS = 5_000
+        const val WRAP_COOLDOWN_MS = 3_000L
         const val CACHE_FILE = "ios_articles_cache.json"
         const val READ_IDS_FILE = "ios_read_article_ids.json"
         val json = Json {

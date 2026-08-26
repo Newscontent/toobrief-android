@@ -48,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -162,6 +161,7 @@ fun FeedRoute(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val scrollToTopSignal by viewModel.scrollToTopSignal.collectAsState()
+    val loopToStartSignal by viewModel.loopToStartSignal.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
     val loadErrorMessage by viewModel.loadErrorMessage.collectAsState()
     val selectedTopic by viewModel.selectedTopic.collectAsState()
@@ -391,9 +391,9 @@ fun FeedRoute(
                             val n = preferences.learnedCountToday.coerceAtMost(DAILY_RITUAL_GOAL)
                             "$n/$DAILY_RITUAL_GOAL"
                         }
-                        val extraPages = if (viewModel.hasMoreFeed || isLoadingMore) 1 else 1
+                        // Trailing page only while a load-more is in flight (never "caught up").
+                        val extraPages = if (isLoadingMore) 1 else 0
                         val pagerState = rememberPagerState(pageCount = { feedPages.size + extraPages })
-                        val lastPage = feedPages.size
 
                         LaunchedEffect(pagerState.settledPage, feedPages.size) {
                             val page = feedPages.getOrNull(pagerState.settledPage)
@@ -415,6 +415,17 @@ fun FeedRoute(
                         // When true, background Room sync may re-seek the current story.
                         // Disabled while an open/stale/pull refresh forces a fresh top.
                         var restoreReadingPosition by remember { mutableStateOf(true) }
+
+                        // Endless feed: when the pool wraps with nothing new, restart at first story.
+                        LaunchedEffect(loopToStartSignal) {
+                            if (loopToStartSignal > 0 && feedPages.isNotEmpty()) {
+                                restoreReadingPosition = false
+                                readingPageKey = feedPages.first().stableKey()
+                                pagerState.animateScrollToPage(0)
+                                restoreReadingPosition = true
+                            }
+                        }
+
                         LaunchedEffect(pagerState.settledPage, feedPages) {
                             if (!restoreReadingPosition) return@LaunchedEffect
                             feedPages.getOrNull(pagerState.settledPage)?.stableKey()?.let { key ->
@@ -448,8 +459,8 @@ fun FeedRoute(
                             if (!restoreReadingPosition) return@LaunchedEffect
                             if (pagerState.isScrollInProgress) return@LaunchedEffect
                             if (feedPages.isEmpty()) return@LaunchedEffect
-                            if (pagerState.currentPage > lastPage) {
-                                pagerState.scrollToPage(lastPage.coerceAtLeast(0))
+                            if (pagerState.currentPage > feedPages.lastIndex) {
+                                pagerState.scrollToPage(feedPages.lastIndex.coerceAtLeast(0))
                                 return@LaunchedEffect
                             }
                             val showingKey = feedPages.getOrNull(pagerState.currentPage)?.stableKey()
@@ -524,43 +535,12 @@ fun FeedRoute(
                                         .background(feedCanvas)
                                         .feedSwipeTransform(pagerState, page)
                                     when {
-                                        page == lastPage -> {
-                                            if (isLoadingMore) {
-                                                Box(
-                                                    modifier = pageModifier,
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    CircularProgressIndicator()
-                                                }
-                                            } else if (viewModel.hasMoreFeed) {
-                                                Box(
-                                                    modifier = pageModifier,
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text(
-                                                            text = "More stories available",
-                                                            color = feedCardInk,
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                        )
-                                                        Spacer(modifier = Modifier.height(12.dp))
-                                                        TextButton(
-                                                            onClick = {
-                                                                viewModel.loadMoreIfNeeded(
-                                                                    currentIndex = lastPage,
-                                                                    storyCount = feedPages.size,
-                                                                )
-                                                            },
-                                                        ) {
-                                                            Text("Load more")
-                                                        }
-                                                    }
-                                                }
-                                            } else {
-                                                AllCaughtUpCard(
-                                                    onRefresh = { viewModel.refresh(scrollToTop = true) },
-                                                    modifier = pageModifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                                                )
+                                        page >= feedPages.size -> {
+                                            Box(
+                                                modifier = pageModifier,
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                CircularProgressIndicator()
                                             }
                                         }
                                         else -> {
@@ -909,48 +889,6 @@ private fun FeedTopicStrip(
                             .background(if (selected) accent else Color.Transparent, RoundedCornerShape(1.dp)),
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AllCaughtUpCard(
-    onRefresh: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val feedCardSurface = feedCardSurfaceColor()
-    val feedCardInk = feedCardInkColor()
-    Card(
-        modifier = modifier.fillMaxSize(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = feedCardSurface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "You're all caught up",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = feedCardInk,
-                ),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "You have read all the latest updates. Pull down or tap below when you want fresh stories.",
-                style = MaterialTheme.typography.bodyLarge.copy(color = feedCardMutedColor()),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            OutlinedButton(onClick = onRefresh) {
-                Text("Refresh feed")
             }
         }
     }
