@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -49,16 +48,16 @@ import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.ui.components.ArticleTrustPanel
 import com.prod.contentnews.ui.theme.feedAccentColor
+import com.prod.contentnews.util.SafeExternalUrl
 import com.prod.contentnews.util.absolutePublishedDate
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.heroThumbnailUrl
-import kotlinx.coroutines.launch
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.relativePublishedTime
-import com.prod.contentnews.util.SafeExternalUrl
-import com.prod.contentnews.util.toFeedHeadlineDisplay
+import com.prod.contentnews.util.sanitizeNewsText
+import kotlinx.coroutines.launch
 
 @Composable
 fun ArticleRoute(
@@ -206,15 +205,13 @@ fun ArticleRoute(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = currentArticle.headline.toFeedHeadlineDisplay(maxChars = 160),
+                text = currentArticle.headline.sanitizeNewsText(),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
                     lineHeight = 26.sp,
                     color = colors.onSurface,
                 ),
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(10.dp))
             currentArticle.feedSummaryText()?.let { summaryText ->

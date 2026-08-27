@@ -159,11 +159,11 @@ private fun Int.toUnicodeString(): String? =
 fun String.toSixtyWordSummary(): String = toSentenceAwareWordLimit(FEED_SUMMARY_WORD_LIMIT)
 
 /**
- * Feed headline display: keep full wording; only soft-trim extremely long titles at a word.
+ * Prefer the full cleaned headline. Soft-trim only for extreme lengths (share cards / legacy).
  */
-fun String.toFeedHeadlineDisplay(maxChars: Int = 140): String {
+fun String.toFeedHeadlineDisplay(maxChars: Int = Int.MAX_VALUE): String {
     val cleaned = sanitizeNewsText()
-    if (cleaned.length <= maxChars) return cleaned
+    if (maxChars == Int.MAX_VALUE || cleaned.length <= maxChars) return cleaned
     val truncated = cleaned.take(maxChars)
     val lastSpace = truncated.lastIndexOf(' ')
     val cut = if (lastSpace >= (maxChars * 0.55).toInt()) {

@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
@@ -35,6 +34,7 @@ import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
+import com.prod.contentnews.util.sanitizeNewsText
 
 @Composable
 fun SavedRoute(
@@ -136,11 +136,9 @@ private fun SavedArticleRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = article.headline,
+                    text = article.headline.sanitizeNewsText(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "${article.publisher.name} · ${article.relativePublishedTime()}",

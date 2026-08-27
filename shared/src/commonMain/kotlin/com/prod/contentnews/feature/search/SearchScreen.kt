@@ -66,6 +66,7 @@ import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
+import com.prod.contentnews.util.sanitizeNewsText
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 
@@ -642,11 +643,9 @@ private fun FeaturedStoryCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = article.headline,
+                    text = article.headline.sanitizeNewsText(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "${article.publisher.name} · ${article.relativePublishedTime()}",

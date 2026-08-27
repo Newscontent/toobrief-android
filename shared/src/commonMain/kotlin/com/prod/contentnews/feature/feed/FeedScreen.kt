@@ -1112,8 +1112,6 @@ private fun VideoFeedPost(
                         fontWeight = FontWeight.Medium,
                         lineHeight = 20.sp,
                     ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 val caption = article.feedBodyText().takeIf {
                     it.isNotBlank() && !it.equals("Brief updating…", ignoreCase = true)
@@ -1276,8 +1274,6 @@ fun LumenBriefCard(
                             lineHeight = headlineLineHeight,
                             color = feedCardInk,
                         ),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
