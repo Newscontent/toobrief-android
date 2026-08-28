@@ -1,4 +1,4 @@
-package com.prod.contentnews.feature.feedback
+﻿package com.prod.contentnews.feature.feedback
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -424,7 +424,7 @@ fun FeedbackComposeScreen(
                     text = if (attachmentUri == null) {
                         strings.attachMedia
                     } else {
-                        "Media attached · tap to remove"
+                        "Media attached ┬╖ tap to remove"
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,

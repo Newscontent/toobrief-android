@@ -15,17 +15,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.ui.theme.Dimens
-import com.prod.contentnews.ui.theme.FeedCanvasDark
+import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
+import com.prod.contentnews.ui.theme.relativeLuminance
 
 @Composable
 fun FeedCardSkeleton(
@@ -41,8 +42,17 @@ fun FeedCardSkeleton(
         ),
         label = "shimmer_x",
     )
-    val base = Color(0xFF1A2430)
-    val highlight = Color(0xFF2A3542)
+    val dark = MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f
+    val base = if (dark) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+    }
+    val highlight = if (dark) {
+        MaterialTheme.colorScheme.outlineVariant
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    }
     val brush = Brush.linearGradient(
         colors = listOf(base, highlight, base),
         start = Offset(shimmerX - 200f, 0f),
@@ -51,7 +61,7 @@ fun FeedCardSkeleton(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(FeedCanvasDark)
+            .background(feedCanvasColor())
             .padding(horizontal = Dimens.CardOuterMargin, vertical = 4.dp),
     ) {
         Column(

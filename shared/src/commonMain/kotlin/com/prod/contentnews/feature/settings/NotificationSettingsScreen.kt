@@ -45,8 +45,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.LaunchCatalog
 import com.prod.contentnews.core.model.UserNewsPreferences
-import com.prod.contentnews.ui.theme.BrandRed
 import com.prod.contentnews.ui.theme.Dimens
+import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +65,7 @@ fun NotificationSettingsRoute(
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
     val topics = LaunchCatalog.supportedCategories.map { it.displayName }
     val canvas = feedCanvasColor()
+    val accent = feedAccentColor()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -100,7 +101,7 @@ fun NotificationSettingsRoute(
                     onCheckedChange = viewModel::setNotificationsEnabled,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
-                        checkedTrackColor = BrandRed,
+                        checkedTrackColor = accent,
                     ),
                 )
             }
@@ -131,8 +132,8 @@ fun NotificationSettingsRoute(
                             .clip(RoundedCornerShape(Dimens.ChipRadius))
                             .background(
                                 when {
-                                    selected && enabled -> BrandRed
-                                    selected -> BrandRed.copy(alpha = 0.45f)
+                                    selected && enabled -> accent
+                                    selected -> accent.copy(alpha = 0.45f)
                                     else -> MaterialTheme.colorScheme.surfaceVariant.copy(
                                         alpha = if (enabled) 1f else 0.5f,
                                     )
@@ -179,7 +180,7 @@ fun NotificationSettingsRoute(
                     .fillMaxWidth()
                     .heightIn(min = Dimens.MinTouch)
                     .padding(vertical = 16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
+                colors = ButtonDefaults.buttonColors(containerColor = accent),
             ) {
                 Text("Done")
             }

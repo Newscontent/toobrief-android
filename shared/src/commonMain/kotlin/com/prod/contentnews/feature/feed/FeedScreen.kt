@@ -51,6 +51,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -164,6 +166,8 @@ fun FeedRoute(
     val loopToStartSignal by viewModel.loopToStartSignal.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
     val loadErrorMessage by viewModel.loadErrorMessage.collectAsState()
+    val refreshMessage by viewModel.refreshMessage.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
     val selectedTopic by viewModel.selectedTopic.collectAsState()
     val ritualReadingActive by viewModel.ritualReadingActive.collectAsState()
     val authUser by viewModel.authUser.collectAsState()
@@ -180,6 +184,12 @@ fun FeedRoute(
             viewModel.selectTopic(FeedHub.DailyRitual.displayName)
             onOpenMindFuelConsumed()
         }
+    }
+
+    LaunchedEffect(refreshMessage) {
+        val message = refreshMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearRefreshMessage()
     }
 
     LaunchedEffect(authUser?.uid) {
@@ -267,10 +277,16 @@ fun FeedRoute(
             .fillMaxSize()
             .background(feedCanvas),
     ) {
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 8.dp),
+        )
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = {
-                viewModel.refresh(scrollToTop = true, announceMessage = false)
+                viewModel.refresh(scrollToTop = true, announceMessage = true)
             },
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -355,7 +371,7 @@ fun FeedRoute(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    isLoading && articles.isEmpty() && isForYouHomeTopic(selectedTopic) -> {
+                    isLoading && articles.isEmpty() -> {
                         FeedCardSkeleton(modifier = Modifier.fillMaxSize())
                     }
                     articles.isEmpty() -> {
@@ -1353,7 +1369,7 @@ private fun CategoryImagePlaceholder(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFE8EDF2)),
+            .background(feedCardSurfaceColor()),
         contentAlignment = Alignment.Center,
     ) {
         Column(

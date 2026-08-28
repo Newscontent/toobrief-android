@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -17,14 +18,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.core.localization.localizedLabel
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.ui.theme.feedAccentColor
-import com.prod.contentnews.ui.theme.relativeLuminance
+import com.prod.contentnews.ui.theme.feedCardInkColor
 
 @Composable
 fun InterestCardCell(
@@ -35,36 +35,30 @@ fun InterestCardCell(
     label: String = card.label,
 ) {
     val accent = feedAccentColor()
-    val dark = MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f
-    val idleFill = if (dark) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+    val ink = feedCardInkColor()
+    val shape = RoundedCornerShape(12.dp)
+    val fill = if (selected) accent.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface
+    val borderColor = if (selected) {
+        accent.copy(alpha = 0.55f)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-    }
-    val fill = if (selected) accent.copy(alpha = if (dark) 0.22f else 0.14f) else idleFill
-    val borderColor = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    val ink = if (selected) {
-        if (dark) Color.White else MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 52.dp)
+            .clip(shape)
             .background(fill)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(14.dp),
-            )
+            .border(width = 1.dp, color = borderColor, shape = shape)
             .clickable(onClick = onToggle)
-            .padding(horizontal = 14.dp, vertical = 16.dp),
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = ink,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = if (selected) accent else ink,
             maxLines = 2,
         )
     }
@@ -82,12 +76,12 @@ fun InterestCardGrid(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         cards.chunked(2).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 row.forEach { card ->
                     val selected = card.label in selectedLabels

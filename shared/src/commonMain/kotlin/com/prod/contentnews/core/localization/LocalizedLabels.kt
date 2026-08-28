@@ -285,6 +285,30 @@ fun FeedHub.localizedName(language: AppLanguage): String {
         FeedHub.Cinema -> strings.cinemaHub
         FeedHub.Schemes -> strings.schemesHub
         FeedHub.DailyRitual -> displayName
+        FeedHub.General -> when (language) {
+            AppLanguage.Hindi -> "सामान्य"
+            else -> displayName
+        }
+        FeedHub.BusinessNews -> when (language) {
+            AppLanguage.Hindi -> "व्यापार"
+            else -> displayName
+        }
+        FeedHub.EntertainmentNews -> when (language) {
+            AppLanguage.Hindi -> "मनोरंजन"
+            else -> displayName
+        }
+        FeedHub.HealthNews -> when (language) {
+            AppLanguage.Hindi -> "स्वास्थ्य"
+            else -> displayName
+        }
+        FeedHub.ScienceNews -> when (language) {
+            AppLanguage.Hindi -> "विज्ञान"
+            else -> displayName
+        }
+        FeedHub.PoliticsNews -> when (language) {
+            AppLanguage.Hindi -> "राजनीति"
+            else -> displayName
+        }
         else -> if (language == AppLanguage.English) displayName else displayName
     }
 }

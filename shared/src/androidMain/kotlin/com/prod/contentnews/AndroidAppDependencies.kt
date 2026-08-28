@@ -13,6 +13,7 @@ import com.prod.contentnews.core.database.RoomArticleRepository
 import com.prod.contentnews.core.datastore.DataStoreFeedbackRepository
 import com.prod.contentnews.core.datastore.DataStoreNotificationInboxRepository
 import com.prod.contentnews.core.datastore.DataStoreUserPreferencesRepository
+import com.prod.contentnews.feature.feedback.FeedbackRepository
 import com.prod.contentnews.core.domain.LoadMoreFeedUseCase
 import com.prod.contentnews.core.domain.MarkArticleReadUseCase
 import com.prod.contentnews.core.domain.ObserveArticleUseCase

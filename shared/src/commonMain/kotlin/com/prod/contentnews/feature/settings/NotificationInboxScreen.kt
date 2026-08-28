@@ -46,8 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.InboxNotification
-import com.prod.contentnews.ui.theme.BrandRed
 import com.prod.contentnews.ui.theme.Dimens
+import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.util.formatRelativeTime
@@ -67,6 +67,7 @@ fun NotificationInboxRoute(
     val scope = rememberCoroutineScope()
     val canvas = feedCanvasColor()
     val cardSurface = feedCardSurfaceColor()
+    val accent = feedAccentColor()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -89,11 +90,11 @@ fun NotificationInboxRoute(
                         Icon(
                             imageVector = Icons.Outlined.Settings,
                             contentDescription = null,
-                            tint = BrandRed,
+                            tint = accent,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Manage", color = BrandRed)
+                        Text("Manage", color = accent)
                     }
                     if (notifications.isNotEmpty()) {
                         var confirmClear by remember { mutableStateOf(false) }
@@ -159,7 +160,7 @@ fun NotificationInboxRoute(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     TextButton(onClick = onManage) {
-                        Text("Manage notification preferences", color = BrandRed)
+                        Text("Manage notification preferences", color = accent)
                     }
                 }
             }
@@ -212,7 +213,7 @@ private fun NotificationInboxRow(
                     .padding(top = 6.dp, end = 10.dp)
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(BrandRed),
+                    .background(feedAccentColor()),
             )
         } else {
             Spacer(modifier = Modifier.width(18.dp))

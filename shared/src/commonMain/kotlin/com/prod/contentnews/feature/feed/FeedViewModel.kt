@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class FeedViewModel(
     observeTrustedFeed: ObserveTrustedFeedUseCase,
@@ -179,8 +181,9 @@ class FeedViewModel(
                 viewModelScope.launch {
                     val prefs = preferencesRepository.preferences.first()
                     val hasLocalForTopic = filterArticlesByTopic(allArticles.value, topic, prefs).isNotEmpty()
-                    // Never keep the cold-start skeleton up while switching hubs.
-                    if (hasLocalForTopic || allArticles.value.isNotEmpty()) {
+                    if (!hasLocalForTopic) {
+                        _isLoading.value = true
+                    } else if (allArticles.value.isNotEmpty()) {
                         _isLoading.value = false
                     }
                     refresh(
@@ -248,6 +251,10 @@ class FeedViewModel(
         _refreshMessage.value = null
     }
 
+    private var refreshGeneration = 0
+    private val refreshGenMutex = Mutex()
+    private var refreshJob: Job? = null
+
     /**
      * Rebuilds the feed from stories the user has not marked read yet.
      * @param scrollToTop Jump to the first unread card (PTR, cold start, topic).
@@ -261,41 +268,51 @@ class FeedViewModel(
         announceMessage: Boolean = false,
         allowInitialSkeleton: Boolean = true,
     ) {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val gen = refreshGenMutex.withLock { ++refreshGeneration }
+            val topicAtStart = _selectedTopic.value
             val showInitialLoader = allowInitialSkeleton && allArticles.value.isEmpty()
             if (showInitialLoader) {
                 _isLoading.value = true
             } else if (showUserRefreshIndicator) {
                 _isRefreshing.value = true
             }
-            refreshPostcards()
-            // Keep previously hidden imageless cards hidden across refresh so
-            // broken-URL rows cannot flicker back as "World News" placeholders.
-            val feedQuery = feedQueryForTopic(_selectedTopic.value).copy(
-                replaceLocalFeed = true,
-            )
-            val refreshResult = runCatching { refreshNews(feedQuery) }
-            val hasCachedArticles = allArticles.value.isNotEmpty()
-            val failureDetail = refreshResult.exceptionOrNull()?.message.orEmpty()
-            _loadError.value = refreshResult.isFailure && !hasCachedArticles
-            _loadErrorMessage.value = if (refreshResult.isFailure && !hasCachedArticles) {
-                formatFeedLoadError(failureDetail)
-            } else {
-                null
-            }
-            when {
-                refreshResult.isSuccess -> {
-                    lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
-                    if (scrollToTop) {
-                        _scrollToTopSignal.value += 1
+            try {
+                refreshPostcards()
+                val feedQuery = feedQueryForTopic(topicAtStart).copy(
+                    replaceLocalFeed = true,
+                )
+                val refreshResult = runCatching { refreshNews(feedQuery) }
+                val hasCachedArticles = allArticles.value.isNotEmpty()
+                val failureDetail = refreshResult.exceptionOrNull()?.message.orEmpty()
+                val latestGen = refreshGenMutex.withLock { refreshGeneration }
+                val stale = gen != latestGen || topicAtStart != _selectedTopic.value
+                if (stale) return@launch
+                _loadError.value = refreshResult.isFailure && !hasCachedArticles
+                _loadErrorMessage.value = if (refreshResult.isFailure && !hasCachedArticles) {
+                    formatFeedLoadError(failureDetail)
+                } else {
+                    null
+                }
+                when {
+                    refreshResult.isSuccess -> {
+                        lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                        if (scrollToTop) {
+                            _scrollToTopSignal.value += 1
+                        }
+                    }
+                    hasCachedArticles && announceMessage && scrollToTop -> {
+                        _refreshMessage.value = formatFeedRefreshMessage(failureDetail)
                     }
                 }
-                hasCachedArticles && announceMessage && scrollToTop -> {
-                    _refreshMessage.value = formatFeedRefreshMessage(failureDetail)
+            } finally {
+                val latestGen = refreshGenMutex.withLock { refreshGeneration }
+                if (gen == latestGen) {
+                    _isLoading.value = false
+                    _isRefreshing.value = false
                 }
             }
-            _isLoading.value = false
-            _isRefreshing.value = false
         }
     }
 
@@ -388,8 +405,16 @@ class FeedViewModel(
                     position = position,
                     dwellMs = VIEW_DWELL_MS,
                 )
-                val ritualDone = preferencesRepository.markArticleLearned(trackedId)
-                maybeCompleteReferralAndPromptShare(trackedId)
+                val countsForRitual = _ritualReadingActive.value ||
+                    _selectedTopic.value == FeedHub.DailyRitual.displayName
+                val ritualDone = if (countsForRitual) {
+                    preferencesRepository.markArticleLearned(trackedId)
+                } else {
+                    false
+                }
+                if (countsForRitual) {
+                    maybeCompleteReferralAndPromptShare(trackedId)
+                }
                 if (ritualDone) {
                     val prefs = preferencesRepository.preferences.first()
                     newsAnalytics.recordRitualComplete(

@@ -106,12 +106,22 @@ private enum class ProfileSubScreen {
 fun SettingsRoute(
     dependencies: AppDependencies,
     onOpenArticle: (String) -> Unit = {},
+    onOpenMindFuel: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showNotificationInbox by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showFeedback by remember { mutableStateOf(false) }
     var subScreen by remember { mutableStateOf<ProfileSubScreen?>(null) }
+    var returnToOptions by remember { mutableStateOf(false) }
+    val popSubScreen: () -> Unit = {
+        if (returnToOptions) {
+            subScreen = ProfileSubScreen.Options
+            returnToOptions = false
+        } else {
+            subScreen = null
+        }
+    }
 
     val nestedOpen =
         showNotificationSettings || showNotificationInbox || showFeedback || subScreen != null
@@ -120,7 +130,7 @@ fun SettingsRoute(
             showNotificationSettings -> showNotificationSettings = false
             showNotificationInbox -> showNotificationInbox = false
             showFeedback -> showFeedback = false
-            else -> subScreen = null
+            else -> popSubScreen()
         }
     }
 
@@ -176,7 +186,7 @@ fun SettingsRoute(
                 preferences = preferences,
                 onThemeMode = viewModel::setThemeMode,
                 onTextSize = viewModel::setTextSize,
-                onBack = { subScreen = null },
+                onBack = popSubScreen,
                 modifier = modifier,
                 canvas = canvas,
                 cardSurface = cardSurface,
@@ -187,7 +197,7 @@ fun SettingsRoute(
             LanguageSettingsRoute(
                 preferences = preferences,
                 onLanguage = viewModel::setLanguage,
-                onBack = { subScreen = null },
+                onBack = popSubScreen,
                 modifier = modifier,
                 canvas = canvas,
                 cardSurface = cardSurface,
@@ -200,7 +210,7 @@ fun SettingsRoute(
                 onLanguage = viewModel::setLanguage,
                 onRegion = viewModel::setRegion,
                 onVideoWifiOnly = viewModel::setVideoWifiOnly,
-                onBack = { subScreen = null },
+                onBack = popSubScreen,
                 modifier = modifier,
                 canvas = canvas,
                 cardSurface = cardSurface,
@@ -211,7 +221,7 @@ fun SettingsRoute(
             FeedPreferencesRoute(
                 viewModel = viewModel,
                 preferences = preferences,
-                onBack = { subScreen = null },
+                onBack = popSubScreen,
                 modifier = modifier,
                 canvas = canvas,
                 cardSurface = cardSurface,
@@ -220,7 +230,7 @@ fun SettingsRoute(
         }
         ProfileSubScreen.Legal -> {
             LegalSettingsRoute(
-                onBack = { subScreen = null },
+                onBack = popSubScreen,
                 onOpenUri = { url ->
                     SafeExternalUrl.sanitizeBrowsable(url)?.let { safeUrl ->
                         uriHandler.openUri(safeUrl)
@@ -235,18 +245,37 @@ fun SettingsRoute(
         ProfileSubScreen.Options -> {
             OptionsOverviewRoute(
                 preferences = preferences,
-                onBack = { subScreen = null },
+                onBack = {
+                    subScreen = null
+                    returnToOptions = false
+                },
                 onOpen = { destination ->
                     when (destination) {
-                        ProfileDestination.Language -> subScreen = ProfileSubScreen.Language
+                        ProfileDestination.Language -> {
+                            returnToOptions = true
+                            subScreen = ProfileSubScreen.Language
+                        }
                         ProfileDestination.Notifications -> {
                             subScreen = null
+                            returnToOptions = false
                             showNotificationInbox = true
                         }
-                        ProfileDestination.Appearance -> subScreen = ProfileSubScreen.Appearance
-                        ProfileDestination.Reading -> subScreen = ProfileSubScreen.Reading
-                        ProfileDestination.Feed -> subScreen = ProfileSubScreen.Feed
-                        ProfileDestination.Legal -> subScreen = ProfileSubScreen.Legal
+                        ProfileDestination.Appearance -> {
+                            returnToOptions = true
+                            subScreen = ProfileSubScreen.Appearance
+                        }
+                        ProfileDestination.Reading -> {
+                            returnToOptions = true
+                            subScreen = ProfileSubScreen.Reading
+                        }
+                        ProfileDestination.Feed -> {
+                            returnToOptions = true
+                            subScreen = ProfileSubScreen.Feed
+                        }
+                        ProfileDestination.Legal -> {
+                            returnToOptions = true
+                            subScreen = ProfileSubScreen.Legal
+                        }
                     }
                 },
                 modifier = modifier,

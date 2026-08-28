@@ -48,6 +48,11 @@ internal fun filterArticlesByTopic(
     }
     val categories = topicCategories(topic)
     if (categories.isEmpty()) return emptyList()
+    if (topic == FeedHub.Technology.displayName) {
+        return withHero.filter { article ->
+            TrendingHomePolicy.isTechCategory(article.category)
+        }
+    }
     if (topic == FeedHub.Local.displayName) {
         val resolved = if (preferences != null) {
             withHero.map { it.resolvedAgainst(preferences) }
@@ -187,25 +192,14 @@ internal val allFeedTopicLabels: List<String> = buildList {
     addAll(stripVisibleHubs.map { it.displayName })
 }
 
-/** Personalized strip: Trending + Daily Ritual + Videos + selected hubs (+ More for full list). */
+/** Personalized strip: fixed product categories (no Videos / Local / More). */
 internal fun buildFeedTopicLabels(
     favoriteTopics: Set<String>,
     showAllTopics: Boolean,
     language: AppLanguage = AppLanguage.English,
     region: NewsRegion = NewsRegion.India,
 ): List<String> {
-    if (showAllTopics) {
-        return FeedHub.stripLabelsForFeed(favoriteTopics, language, region)
-    }
-    val labels = FeedHub.stripLabelsForFeed(favoriteTopics, language, region)
-    val hubCount = labels.count {
-        !isTrendingHomeTopic(it) &&
-            it != FeedHub.DailyRitual.displayName &&
-            it != FeedHub.VIDEOS_LABEL
-    }
-    return if (language.usesLatinTypography && hubCount < 8) {
-        labels + "More"
-    } else {
-        labels
-    }
+    @Suppress("UNUSED_PARAMETER")
+    val ignoredShowAll = showAllTopics
+    return FeedHub.stripLabelsForFeed(favoriteTopics, language, region)
 }

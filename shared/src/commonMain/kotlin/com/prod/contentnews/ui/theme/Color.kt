@@ -27,12 +27,12 @@ val AccentSoftDark = Color(0xFF134E4A)
 
 /** @deprecated Use SignalTeal / FeedAccent. Kept for gradual migration. */
 val BrandRed = SignalTeal
-/** Soft accent fill for chips / selected surfaces. */
+/** Soft accent fill for chips / selected surfaces. Prefer accent.copy(alpha) in UI. */
 val BrandRedSoft = AccentSoft
 val BrandPinkChip = AccentSoft
 
-/** Feed outer canvas — cool paper / near-black. */
-val FeedCanvasLight = Color(0xFFF3F5F7)
+/** Feed outer canvas — quiet cool paper / near-black. */
+val FeedCanvasLight = Color(0xFFF5F6F8)
 val FeedCanvasDark = Color(0xFF0B0D10)
 val FeedCardSurface = Color(0xFFFFFFFF)
 val FeedCardSurfaceDark = Color(0xFF161A1F)

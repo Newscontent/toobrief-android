@@ -19,7 +19,7 @@ import com.prod.contentnews.core.network.KtorNewsAnalytics
 import com.prod.contentnews.core.network.KtorNewsRemoteDataSource
 import com.prod.contentnews.core.network.NewsRemoteDataSource
 import com.prod.contentnews.core.network.NoOpNewsAnalytics
-import com.prod.contentnews.feature.feedback.InMemoryFeedbackRepository
+import com.prod.contentnews.feature.feedback.IosFeedbackRepository
 import com.prod.contentnews.platform.createArticleSpeechReader
 
 fun createIosAppDependencies(): AppDependencies {
@@ -49,6 +49,7 @@ fun createIosAppDependencies(): AppDependencies {
     }
     val preferencesRepository = IosUserPreferencesRepository()
     val inboxRepository = IosNotificationInboxRepository()
+    val feedbackRepository = IosFeedbackRepository()
     val articleRepository = IosArticleRepository(
         remoteFeedPage = { cursor, preferences, deviceId, pageSize, categories, contentType ->
             remoteDataSource.fetchFeedPage(
@@ -92,7 +93,7 @@ fun createIosAppDependencies(): AppDependencies {
         preferencesRepository = preferencesRepository,
         authRepository = authRepository,
         notificationInbox = inboxRepository,
-        feedbackRepository = InMemoryFeedbackRepository(),
+        feedbackRepository = feedbackRepository,
         newsAnalytics = newsAnalytics,
         remoteDataSource = remoteDataSource,
         articleSpeechReader = createArticleSpeechReader(),

@@ -1,5 +1,6 @@
 package com.prod.contentnews.core.model
 
+import com.prod.contentnews.feature.feed.buildFeedTopicLabels
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -7,15 +8,26 @@ import kotlin.test.assertTrue
 
 class FeedHubTest {
     @Test
-    fun englishStripStartsWithTrending() {
+    fun englishStripMatchesProductCategories() {
         val labels = FeedHub.stripLabelsForFeed(emptySet(), AppLanguage.English)
-        assertEquals(FeedHub.TRENDING_LABEL, labels.first())
-        assertFalse("New AI Models" in labels)
-        val videosIndex = labels.indexOf(FeedHub.VIDEOS_LABEL)
-        assertTrue(videosIndex >= 0)
-        assertTrue(labels.indexOf(FeedHub.Local.displayName) > videosIndex)
-        assertTrue(labels.indexOf(FeedHub.World.displayName) > videosIndex)
-        assertTrue(FeedHub.HowToUseAi.displayName in labels)
+        assertEquals(
+            listOf(
+                FeedHub.TRENDING_LABEL,
+                FeedHub.DailyRitual.displayName,
+                FeedHub.General.displayName,
+                FeedHub.EntertainmentNews.displayName,
+                FeedHub.Sports.displayName,
+                FeedHub.Technology.displayName,
+                FeedHub.PoliticsNews.displayName,
+            ),
+            labels,
+        )
+        assertFalse("Videos" in labels)
+        assertFalse("Local" in labels)
+        assertFalse("India" in labels)
+        assertFalse("World" in labels)
+        assertFalse("Policy" in labels)
+        assertFalse("More" in labels)
     }
 
     @Test
@@ -24,6 +36,9 @@ class FeedHubTest {
         assertEquals(FeedHub.Technology, FeedHub.fromDisplayName("Technology"))
         assertEquals(FeedHub.HowToUseAi, FeedHub.fromDisplayName("AI Learning"))
         assertEquals(FeedHub.HowToUseAi, FeedHub.fromDisplayName("How to Use AI"))
+        assertEquals(FeedHub.PoliticsNews, FeedHub.fromDisplayName("Policy"))
+        assertEquals(FeedHub.EntertainmentNews, FeedHub.fromDisplayName("Cinema"))
+        assertEquals(FeedHub.BusinessNews, FeedHub.fromDisplayName("Money"))
     }
 
     @Test
@@ -33,5 +48,17 @@ class FeedHubTest {
         assertTrue(NewsCategory.Internet in FeedHub.Technology.categories)
         assertTrue(NewsCategory.Telecom in FeedHub.Technology.categories)
         assertTrue(NewsCategory.Automotive in FeedHub.Technology.categories)
+    }
+
+    @Test
+    fun buildFeedTopicLabelsDoesNotAppendMore() {
+        val labels = buildFeedTopicLabels(
+            favoriteTopics = emptySet(),
+            showAllTopics = false,
+            language = AppLanguage.English,
+            region = NewsRegion.India,
+        )
+        assertFalse("More" in labels)
+        assertEquals(7, labels.size)
     }
 }

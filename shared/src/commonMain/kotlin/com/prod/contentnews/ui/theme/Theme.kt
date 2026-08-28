@@ -32,10 +32,10 @@ private val LightColorScheme = lightColorScheme(
     onBackground = FeedCardInk,
     surface = FeedCardSurface,
     onSurface = FeedCardInk,
-    surfaceVariant = Color(0xFFE8ECEF),
+    surfaceVariant = Color(0xFFE6E8EC),
     onSurfaceVariant = FeedCardMuted,
     outline = FeedCardMuted,
-    outlineVariant = Color(0xFFD1D7DD),
+    outlineVariant = Color(0xFFD0D3D8),
     error = DangerRed,
 )
 

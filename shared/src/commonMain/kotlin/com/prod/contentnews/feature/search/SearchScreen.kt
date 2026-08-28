@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -103,6 +104,7 @@ fun SearchRoute(
     }
     val query by viewModel.currentQuery.collectAsState()
     val selectedDiscover by viewModel.selectedDiscoverCategory.collectAsState()
+    val isDiscoverLoading by viewModel.isDiscoverLoading.collectAsState()
     val results by viewModel.results.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
@@ -358,7 +360,18 @@ fun SearchRoute(
                 }
             }
 
-            if (results.isEmpty()) {
+            if (results.isEmpty() && isDiscoverLoading && selectedDiscover != null) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = feedAccentColor())
+                    }
+                }
+            } else if (results.isEmpty()) {
                 item {
                     EmptyDiscoverState(query = query, cardSurface = cardSurface)
                 }
@@ -735,8 +748,6 @@ private fun DiscoverStoryRow(
                     text = article.headline,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "${article.publisher.name} · ${article.relativePublishedTime()}",

@@ -3,8 +3,8 @@ package com.prod.contentnews.feature.feedback
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Local-first feedback store. Swap [submit] to call POST /v1/feedback later
- * without changing the compose UI.
+ * Device-local feedback store. Shape is intentional so a future
+ * `POST /v1/feedback` implementation can replace persistence without UI rewrites.
  */
 interface FeedbackRepository {
     val items: Flow<List<FeedbackItem>>

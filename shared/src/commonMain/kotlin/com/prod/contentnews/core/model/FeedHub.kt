@@ -219,6 +219,69 @@ enum class FeedHub(
             NewsCategory.Jobs,
         ),
     ),
+    General(
+        displayName = "General",
+        subtitle = "Everyday news and civic updates",
+        categories = setOf(
+            NewsCategory.WorldNews,
+            NewsCategory.DistrictNews,
+            NewsCategory.Education,
+            NewsCategory.Industry,
+            NewsCategory.Weather,
+            NewsCategory.Transport,
+            NewsCategory.Agriculture,
+            NewsCategory.WomenSafety,
+            NewsCategory.LocalJobs,
+            NewsCategory.MandiPrices,
+        ),
+    ),
+    BusinessNews(
+        displayName = "Business",
+        subtitle = "Markets, economy, and companies",
+        categories = setOf(
+            NewsCategory.Business,
+            NewsCategory.Finance,
+            NewsCategory.FinTech,
+            NewsCategory.Industry,
+            NewsCategory.Startups,
+        ),
+    ),
+    EntertainmentNews(
+        displayName = "Entertainment",
+        subtitle = "Movies, shows, and culture",
+        categories = setOf(
+            NewsCategory.Entertainment,
+            NewsCategory.Bollywood,
+            NewsCategory.Gaming,
+        ),
+    ),
+    HealthNews(
+        displayName = "Health",
+        subtitle = "Healthcare and wellness",
+        categories = setOf(
+            NewsCategory.Healthcare,
+            NewsCategory.HealthTech,
+        ),
+    ),
+    ScienceNews(
+        displayName = "Science",
+        subtitle = "Science, space, and discovery",
+        categories = setOf(
+            NewsCategory.Science,
+            NewsCategory.Space,
+            NewsCategory.Robotics,
+            NewsCategory.Climate,
+        ),
+    ),
+    PoliticsNews(
+        displayName = "Politics",
+        subtitle = "Policy, governance, and elections",
+        categories = setOf(
+            NewsCategory.GovernmentPolicies,
+            NewsCategory.GovernmentSchemes,
+            NewsCategory.AiPolicy,
+        ),
+    ),
     ;
 
     companion object {
@@ -236,11 +299,23 @@ enum class FeedHub(
             HowToUseAi.displayName,
         )
 
+        /** Fixed home category strip (after Trending + Mind Fuel). */
+        val feedStripHubs: List<FeedHub> = listOf(
+            General,
+            EntertainmentNews,
+            Sports,
+            Technology,
+            PoliticsNews,
+        )
+
         fun fromDisplayName(name: String): FeedHub? {
             if (name.equals("New AI Models", ignoreCase = true)) return Technology
             if (name.equals("For Everyone", ignoreCase = true)) return ForEveryone
             if (name.equals("How to Use AI", ignoreCase = true)) return HowToUseAi
             if (name.equals("India + AI", ignoreCase = true)) return IndiaAi
+            if (name.equals("Policy", ignoreCase = true)) return PoliticsNews
+            if (name.equals("Cinema", ignoreCase = true)) return EntertainmentNews
+            if (name.equals("Money", ignoreCase = true)) return BusinessNews
             if (name.equals("Mind Fuel ⚡", ignoreCase = true) || name.equals("Mind Fuel", ignoreCase = true)) {
                 return DailyRitual
             }
@@ -275,42 +350,17 @@ enum class FeedHub(
             language: AppLanguage = AppLanguage.English,
             region: NewsRegion = NewsRegion.India,
         ): List<String> {
-            val geoPrefix = buildList {
+            @Suppress("UNUSED_PARAMETER")
+            val ignoredFavorites = favoriteTopics
+            @Suppress("UNUSED_PARAMETER")
+            val ignoredLanguage = language
+            @Suppress("UNUSED_PARAMETER")
+            val ignoredRegion = region
+            return buildList {
                 add(TRENDING_LABEL)
                 add(DailyRitual.displayName)
-                add(VIDEOS_LABEL)
-                if (region == NewsRegion.India || !language.usesLatinTypography) {
-                    add(Local.displayName)
-                    add(India.displayName)
-                    add(World.displayName)
-                } else {
-                    add(World.displayName)
-                }
+                addAll(feedStripHubs.map { it.displayName })
             }
-            if (!language.usesLatinTypography) {
-                return geoPrefix + indicLaunchHubs
-                    .filter { it != Local && it != India && it != World }
-                    .map { it.displayName }
-            }
-            val topicHubs = listOf(
-                ForEveryone,
-                Technology,
-                HowToUseAi,
-                BuildersTech,
-                ScienceFuture,
-                Money,
-                Policy,
-                IndiaTechnology,
-                JobsAndCareers,
-            )
-            val selectedHubs = topicHubs.filter { hub ->
-                hub.displayName in favoriteTopics ||
-                    hub.categories.any { it.displayName in favoriteTopics }
-            }
-            val hubs = selectedHubs.ifEmpty {
-                listOf(ForEveryone, HowToUseAi, ScienceFuture)
-            }
-            return geoPrefix + hubs.map { it.displayName }
         }
     }
 }

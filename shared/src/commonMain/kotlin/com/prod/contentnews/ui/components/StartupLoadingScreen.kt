@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,23 +26,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.prod.contentnews.ui.theme.BrandRed
-import com.prod.contentnews.ui.theme.FeedCanvasDark
+import com.prod.contentnews.ui.theme.feedAccentColor
+import com.prod.contentnews.ui.theme.feedCanvasColor
+import com.prod.contentnews.ui.theme.feedCardInkColor
+import com.prod.contentnews.ui.theme.feedCardMutedColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private val SplashInk = FeedCanvasDark
-private val SplashInkLift = Color(0xFF132433)
 
 /**
  * Brand entrance: EyeNewz wordmark fade+rise + thin teal progress.
  * Caps around 800–1200ms so cold start never feels stuck.
+ * Canvas follows the active light/dark theme.
  */
 @Composable
 fun StartupLoadingScreen(
@@ -53,6 +53,10 @@ fun StartupLoadingScreen(
     val logoRise = remember { Animatable(18f) }
     val logoAlpha = remember { Animatable(0f) }
     val cappedDuration = durationMillis.coerceIn(800L, 1_200L)
+    val canvas = feedCanvasColor()
+    val ink = feedCardInkColor()
+    val muted = feedCardMutedColor()
+    val accent = feedAccentColor()
 
     LaunchedEffect(Unit) {
         launch {
@@ -75,11 +79,7 @@ fun StartupLoadingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(SplashInk, SplashInkLift, SplashInk),
-                ),
-            ),
+            .background(canvas),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -93,18 +93,26 @@ fun StartupLoadingScreen(
                     translationY = logoRise.value
                 },
         ) {
-            TealEMark()
+            TealEMark(accent = accent, onAccent = MaterialTheme.colorScheme.onPrimary)
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = "EyeNewz",
-                color = Color.White,
+                color = ink,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Brief. Clear. Local.",
+                color = muted,
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Spacer(modifier = Modifier.height(28.dp))
             ThinTealProgress(
                 progress = progress.value,
+                accent = accent,
+                track = muted.copy(alpha = 0.22f),
                 modifier = Modifier
                     .width(160.dp)
                     .height(3.dp),
@@ -114,17 +122,20 @@ fun StartupLoadingScreen(
 }
 
 @Composable
-private fun TealEMark() {
+private fun TealEMark(
+    accent: Color,
+    onAccent: Color,
+) {
     Box(
         modifier = Modifier
             .size(56.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(BrandRed),
+            .background(accent),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = "e",
-            color = Color.White,
+            color = onAccent,
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
         )
@@ -134,19 +145,21 @@ private fun TealEMark() {
 @Composable
 private fun ThinTealProgress(
     progress: Float,
+    accent: Color,
+    track: Color,
     modifier: Modifier = Modifier,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(Color.White.copy(alpha = 0.14f)),
+            .background(track),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val fillWidth = size.width * clamped
             if (fillWidth > 0f) {
                 drawRoundRect(
-                    color = BrandRed,
+                    color = accent,
                     size = Size(fillWidth, size.height),
                     cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
                 )
