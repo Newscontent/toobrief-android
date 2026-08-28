@@ -28,7 +28,7 @@ data class Article(
     val videoMimeType: String? = null,
     val videoDurationMs: Long? = null,
     val posterUrl: String? = null,
-    /** Backend ClearTake origin, e.g. "bart". */
+    /** Backend brief origin, e.g. "bart" / "lumen". */
     val summaryOrigin: String? = null,
     val lede: String? = null,
     val recommendationReason: String? = null,
@@ -45,7 +45,11 @@ data class Article(
     val isClearTake: Boolean
         get() {
             val origin = summaryOrigin?.trim()?.lowercase().orEmpty()
-            return origin == "bart" || origin == "cleartake" || origin == "clear_take"
+            return origin == "bart" ||
+                origin == "lumen" ||
+                origin == "gemini" ||
+                origin == "cleartake" ||
+                origin == "clear_take"
         }
 
     val showRecommendationExplain: Boolean

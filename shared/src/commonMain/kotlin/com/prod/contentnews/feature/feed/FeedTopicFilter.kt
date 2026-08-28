@@ -111,6 +111,20 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
     if (isTrendingHomeTopic(topic)) {
         return FeedQuery(contentType = "image")
     }
+    if (topic.equals(FeedHub.TECH_AND_AI_LABEL, ignoreCase = true) ||
+        topic.equals("Technology and AI", ignoreCase = true)
+    ) {
+        return FeedQuery(
+            categories = FeedHub.techAndAiCategories.joinToString(",") { it.name },
+            contentType = "image",
+        )
+    }
+    mediastackFeedCategories(topic)?.let { categories ->
+        return FeedQuery(
+            categories = categories.joinToString(",") { it.name },
+            contentType = "image",
+        )
+    }
     FeedHub.fromDisplayName(topic)?.let { hub ->
         return FeedQuery(
             categories = hub.categories.joinToString(",") { it.name },
@@ -130,7 +144,26 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
     )
 }
 
+/** Mediastack chip → EyeNewz [NewsCategory] set used for API filter + local filter. */
+internal fun mediastackFeedCategories(topic: String): Set<NewsCategory>? = when {
+    topic.equals(FeedHub.GENERAL_LABEL, ignoreCase = true) -> setOf(NewsCategory.DistrictNews)
+    topic.equals(FeedHub.BUSINESS_LABEL, ignoreCase = true) -> setOf(NewsCategory.Business)
+    topic.equals(FeedHub.ENTERTAINMENT_LABEL, ignoreCase = true) -> setOf(NewsCategory.Entertainment)
+    topic.equals(FeedHub.HEALTH_LABEL, ignoreCase = true) -> setOf(NewsCategory.Healthcare)
+    topic.equals(FeedHub.SCIENCE_LABEL, ignoreCase = true) -> setOf(NewsCategory.Science)
+    topic.equals(FeedHub.SPORTS_LABEL, ignoreCase = true) -> setOf(NewsCategory.Sports)
+    topic.equals(FeedHub.TECHNOLOGY_LABEL, ignoreCase = true) -> setOf(NewsCategory.Technology)
+    topic.equals(FeedHub.POLITICS_LABEL, ignoreCase = true) -> setOf(NewsCategory.GovernmentPolicies)
+    else -> null
+}
+
 internal fun topicCategories(topic: String): Set<NewsCategory> {
+    if (topic.equals(FeedHub.TECH_AND_AI_LABEL, ignoreCase = true) ||
+        topic.equals("Technology and AI", ignoreCase = true)
+    ) {
+        return FeedHub.techAndAiCategories
+    }
+    mediastackFeedCategories(topic)?.let { return it }
     FeedHub.fromDisplayName(topic)?.let { return it.categories }
     DiscoverCategory.fromLabel(topic)?.let { discover ->
         return discover.articleCategories
@@ -185,12 +218,7 @@ internal val stripVisibleHubs: List<FeedHub> = FeedHub.entries.filter {
     it != FeedHub.DailyRitual
 }
 
-internal val allFeedTopicLabels: List<String> = buildList {
-    add(FeedHub.TRENDING_LABEL)
-    add(FeedHub.DailyRitual.displayName)
-    add(FeedHub.VIDEOS_LABEL)
-    addAll(stripVisibleHubs.map { it.displayName })
-}
+internal val allFeedTopicLabels: List<String> = FeedHub.primaryStripLabels
 
 /** Personalized strip: fixed product categories (no Videos / Local / More). */
 internal fun buildFeedTopicLabels(

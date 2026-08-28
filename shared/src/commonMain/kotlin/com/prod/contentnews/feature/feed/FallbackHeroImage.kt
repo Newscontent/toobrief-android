@@ -74,15 +74,18 @@ fun FallbackHeroImage(
         modifier = modifier.fillMaxSize(),
         contentScale = ContentScale.Crop,
         loading = {
-            if (thumbRequest != null) {
-                AsyncImage(
-                    model = thumbRequest,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Box(modifier = Modifier.fillMaxSize().background(loadingColor))
+            // Always paint a surface under the progressive thumb so a cold
+            // proxy does not leave a pure-white blank hero (detail uses a
+            // simpler AsyncImage path and does not hit this slot).
+            Box(modifier = Modifier.fillMaxSize().background(loadingColor)) {
+                if (thumbRequest != null) {
+                    AsyncImage(
+                        model = thumbRequest,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
             }
         },
         error = {

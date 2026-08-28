@@ -39,6 +39,7 @@ class FeedHubTest {
         assertEquals(FeedHub.PoliticsNews, FeedHub.fromDisplayName("Policy"))
         assertEquals(FeedHub.EntertainmentNews, FeedHub.fromDisplayName("Cinema"))
         assertEquals(FeedHub.BusinessNews, FeedHub.fromDisplayName("Money"))
+        assertEquals(FeedHub.Technology, FeedHub.fromDisplayName(FeedHub.TECH_AND_AI_LABEL))
     }
 
     @Test
@@ -48,6 +49,8 @@ class FeedHubTest {
         assertTrue(NewsCategory.Internet in FeedHub.Technology.categories)
         assertTrue(NewsCategory.Telecom in FeedHub.Technology.categories)
         assertTrue(NewsCategory.Automotive in FeedHub.Technology.categories)
+        assertTrue(NewsCategory.ArtificialIntelligence in FeedHub.techAndAiCategories)
+        assertTrue(NewsCategory.Technology in FeedHub.techAndAiCategories)
     }
 
     @Test

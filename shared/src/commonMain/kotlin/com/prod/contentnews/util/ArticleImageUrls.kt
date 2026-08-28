@@ -34,6 +34,12 @@ fun isPlaceholderOrGenericImageUrl(url: String): Boolean {
     return path.endsWith(".svg") || path.endsWith(".ico") || path.endsWith(".gif")
 }
 
+/** CDNs that block our API proxy — load directly on device with Referer. */
+fun isHotlinkProtectedImageUrl(url: String): Boolean {
+    val lowered = url.trim().lowercase()
+    return lowered.contains("ndtvimg.com")
+}
+
 /**
  * Story has a real cover photo the feed is allowed to show.
  * Videos with a playable URL are allowed even without a poster.
@@ -80,6 +86,8 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
         },
     ).filterNot(::isOurProxy).distinct()
 
+    val hotlinkDirect = publisherUrls.filter(::isHotlinkProtectedImageUrl)
+
     if (publisherUrls.isEmpty()) {
         // Allow an already-proxied imageUrl left in old cache, otherwise hide.
         val proxied = listOfNotNull(
@@ -87,6 +95,10 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
             proxy,
         )
         return proxied.distinct()
+    }
+    // NDTV and similar: publisher CDN blocks server proxy — prefer direct URL first.
+    if (hotlinkDirect.isNotEmpty()) {
+        return (hotlinkDirect + listOfNotNull(proxy) + publisherUrls).distinct()
     }
     // Proxy first for fast downloads; publisher URLs remain fallbacks.
     return (listOfNotNull(proxy) + publisherUrls).distinct()
@@ -106,14 +118,28 @@ fun Article.directImageUrls(): List<String> =
 
 /**
  * Best small URL for progressive placeholder (thumb before full hero).
+ * Prefer a non-proxy publisher URL so the feed is not blank while our
+ * image proxy is cold; fall back to the API 320px thumb.
  */
-fun Article.heroThumbnailUrl(): String? =
-    thumbnailUrl?.takeIf {
+fun Article.heroThumbnailUrl(): String? {
+    fun isOurProxy(url: String): Boolean =
+        url.contains("/v1/articles/") && url.contains("/image")
+
+    val publisher = listOfNotNull(posterUrl, imageUrl, thumbnailUrl)
+        .firstOrNull {
+            isHttpUrl(it) &&
+                !isPlaceholderOrGenericImageUrl(it) &&
+                !isOurProxy(it)
+        }
+    if (publisher != null) return publisher
+
+    return thumbnailUrl?.takeIf {
         isHttpUrl(it) &&
             !isPlaceholderOrGenericImageUrl(it) &&
             it != imageUrl &&
             it != posterUrl
     }
+}
 
 /**
  * Map of category → up to a few working image URLs from other articles in the feed.

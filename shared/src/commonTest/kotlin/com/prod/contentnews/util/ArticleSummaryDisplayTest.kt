@@ -37,7 +37,7 @@ class ArticleSummaryDisplayTest {
             category = com.prod.contentnews.core.model.NewsCategory.DistrictNews,
             readingTimeMinutes = 1,
             lede = "Police dogs can retire with handlers.",
-            summaryOrigin = "cleartake",
+            summaryOrigin = "bart",
         )
         val text = article.feedBodyText()
         assertTrue(text.length > 80)
@@ -71,8 +71,9 @@ class ArticleSummaryDisplayTest {
         )
 
         val wordCount = text.split(Regex("\\s+")).count { it.isNotEmpty() }
-        assertTrue(wordCount <= FEED_SUMMARY_WORD_LIMIT + FEED_SUMMARY_SOFT_STRETCH)
-        assertTrue(text.endsWith("…") || text.last() in setOf('.', '!', '?'))
+        assertTrue(wordCount <= FEED_SUMMARY_WORD_LIMIT)
+        assertTrue(text.last() in setOf('.', '!', '?'))
+        assertFalse(text.endsWith("…"))
     }
 
     @Test
@@ -95,7 +96,7 @@ class ArticleSummaryDisplayTest {
         assertFalse(text.endsWith("cut") || text.endsWith("cut…"))
         assertTrue(
             text.split(Regex("\\s+")).count { it.isNotEmpty() } <=
-                FEED_SUMMARY_WORD_LIMIT + FEED_SUMMARY_SOFT_STRETCH,
+                FEED_SUMMARY_WORD_LIMIT,
         )
     }
 
@@ -103,6 +104,47 @@ class ArticleSummaryDisplayTest {
     fun toFeedHeadlineDisplayKeepsFullShortTitles() {
         val title = "India-Japan business mission to focus on semiconductors and electronics"
         assertEquals(title, title.toFeedHeadlineDisplay())
+    }
+
+    @Test
+    fun toFeedHeadlineDisplayKeepsFullLongTitlesByDefault() {
+        val title = List(40) { "headline$it" }.joinToString(" ")
+        assertEquals(title, title.toFeedHeadlineDisplay())
+        assertFalse(title.toFeedHeadlineDisplay().endsWith("…"))
+    }
+
+    @Test
+    fun shortSummaryWithoutPunctuationEndsWithFullStop() {
+        val text = buildFeedBodyText(
+            headline = "Headline",
+            summary = "Officials announced the updated policy after completing their review",
+            whyItMatters = null,
+            tags = emptyList(),
+            publisherName = "Publisher",
+            categoryName = "India",
+        )
+
+        assertEquals(
+            "Officials announced the updated policy after completing their review.",
+            text,
+        )
+    }
+
+    @Test
+    fun longSummaryWithoutSentenceBoundaryStopsAtSeventyWordsAndFullStop() {
+        val summary = List(100) { "word$it" }.joinToString(" ")
+        val text = buildFeedBodyText(
+            headline = "Headline",
+            summary = summary,
+            whyItMatters = null,
+            tags = emptyList(),
+            publisherName = "Publisher",
+            categoryName = "India",
+        )
+
+        assertEquals(FEED_SUMMARY_WORD_LIMIT, text.split(Regex("\\s+")).size)
+        assertTrue(text.endsWith("word69."))
+        assertFalse(text.endsWith("…"))
     }
 
     @Test
@@ -161,7 +203,7 @@ class ArticleSummaryDisplayTest {
             publishedAtEpochMillis = 1_700_000_000_000L,
             category = com.prod.contentnews.core.model.NewsCategory.Technology,
             readingTimeMinutes = 1,
-            summaryOrigin = "cleartake",
+            summaryOrigin = "bart",
         )
         val line = article.feedAttributionLine()
         assertTrue(line.contains(" | "))
@@ -185,7 +227,7 @@ class ArticleSummaryDisplayTest {
             publishedAtEpochMillis = 1_700_000_000_000L,
             category = com.prod.contentnews.core.model.NewsCategory.Technology,
             readingTimeMinutes = 1,
-            summaryOrigin = "cleartake",
+            summaryOrigin = "bart",
         )
         val line = article.feedAttributionLine()
         assertFalse(line.contains("Shubman Gill", ignoreCase = true))

@@ -128,6 +128,7 @@ import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.rememberVideoAutoplayEnabled
 import com.prod.contentnews.util.sanitizeNewsText
+import com.prod.contentnews.util.toFeedHeadlineDisplay
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
@@ -175,7 +176,6 @@ fun FeedRoute(
     val sharePromptArticleId by viewModel.sharePromptArticleId.collectAsState()
     val appStrings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     val videoAutoplayEnabled = rememberVideoAutoplayEnabled(preferences.videoWifiOnly)
-    var showAllFeedTopics by remember { mutableStateOf(false) }
     var showRegionSheet by remember { mutableStateOf(false) }
     val regionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -214,17 +214,15 @@ fun FeedRoute(
         }
     }
     val feedAccent = feedAccentColor()
-    val feedTopics = remember(preferences.favoriteTopics, showAllFeedTopics, preferences.language) {
+    val feedTopics = remember(preferences.language, preferences.region) {
         buildFeedTopicLabels(
-            preferences.favoriteTopics,
-            showAllFeedTopics,
-            preferences.language,
-            preferences.region,
+            favoriteTopics = preferences.favoriteTopics,
+            showAllTopics = false,
+            language = preferences.language,
+            region = preferences.region,
         )
     }
-    val navigableTopics = remember(feedTopics) {
-        feedTopics.filter { it != "More" }
-    }
+    val navigableTopics = remember(feedTopics) { feedTopics }
     val topicScrollState = rememberScrollState()
     val density = LocalDensity.current
     val categorySwipeThresholdPx = with(density) { 56.dp.toPx() }
@@ -244,6 +242,12 @@ fun FeedRoute(
     val feedCanvas = feedCanvasColor()
     val feedCardSurface = feedCardSurfaceColor()
     val feedCardInk = feedCardInkColor()
+
+    LaunchedEffect(navigableTopics, selectedTopic) {
+        if (navigableTopics.isNotEmpty() && selectedTopic !in navigableTopics) {
+            viewModel.selectTopic(FeedHub.TRENDING_LABEL)
+        }
+    }
 
     LaunchedEffect(Unit) {
         // Notification deep-link: soft refresh without yanking to a new unread top.
@@ -296,13 +300,7 @@ fun FeedRoute(
                     selectedTopic = selectedTopic,
                     regionLabel = preferences.region.localizedName(preferences.language),
                     onRegionClick = { showRegionSheet = true },
-                    onTopicSelected = { topic ->
-                        if (topic == "More") {
-                            showAllFeedTopics = true
-                        } else {
-                            viewModel.selectTopic(topic)
-                        }
-                    },
+                    onTopicSelected = { topic -> viewModel.selectTopic(topic) },
                     scrollState = topicScrollState,
                     expandedLayout = expandedLayout,
                     language = preferences.language,
@@ -572,7 +570,7 @@ fun FeedRoute(
                                                                     append(feedPage.postcard.shareText.trim())
                                                                     append("\n\n")
                                                                     append(feedPage.postcard.shareUrl)
-                                                                    append("\n\n— EyeNewz · ClearTake")
+                                                                    append("\n\n— EyeNewz · Lumen")
                                                                 },
                                                             )
                                                         },
@@ -1122,7 +1120,7 @@ private fun VideoFeedPost(
                     .verticalScroll(captionScroll),
             ) {
                 Text(
-                    text = article.headline.sanitizeNewsText(),
+                    text = article.headline.toFeedHeadlineDisplay(),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = feedCardInk,
                         fontWeight = FontWeight.Medium,
@@ -1283,7 +1281,7 @@ fun LumenBriefCard(
                         .verticalScroll(bodyScrollState),
                 ) {
                     Text(
-                        text = article.headline.sanitizeNewsText(),
+                        text = article.headline.toFeedHeadlineDisplay(),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = headlineSize,

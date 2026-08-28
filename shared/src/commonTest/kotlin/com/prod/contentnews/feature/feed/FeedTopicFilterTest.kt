@@ -17,6 +17,50 @@ import kotlin.test.assertTrue
 
 class FeedTopicFilterTest {
     @Test
+    fun primaryStripIsMediastackAligned() {
+        val labels = buildFeedTopicLabels(
+            favoriteTopics = emptySet(),
+            showAllTopics = false,
+            language = AppLanguage.English,
+            region = NewsRegion.India,
+        )
+        assertEquals(FeedHub.primaryStripLabels, labels)
+        assertTrue(FeedHub.TRENDING_LABEL in labels)
+        assertTrue(FeedHub.DailyRitual.displayName in labels)
+        assertTrue(FeedHub.GENERAL_LABEL in labels)
+        assertTrue(FeedHub.POLITICS_LABEL in labels)
+        assertTrue(FeedHub.Local.displayName !in labels)
+        assertTrue(FeedHub.India.displayName !in labels)
+        assertTrue(FeedHub.Policy.displayName !in labels)
+        assertTrue(FeedHub.VIDEOS_LABEL !in labels)
+        assertTrue(FeedHub.Money.displayName !in labels)
+        assertTrue(FeedHub.TECH_AND_AI_LABEL !in labels)
+        assertTrue("More" !in labels)
+    }
+
+    @Test
+    fun techAndAiCombinesTechnologyAndAiCategories() {
+        val query = feedQueryForTopic(FeedHub.TECH_AND_AI_LABEL)
+        assertTrue(query.categories.contains(NewsCategory.Technology.name))
+        assertTrue(query.categories.contains(NewsCategory.ArtificialIntelligence.name))
+    }
+
+    @Test
+    fun mediastackChipsMapToEyeNewzCategories() {
+        assertEquals(NewsCategory.DistrictNews.name, feedQueryForTopic(FeedHub.GENERAL_LABEL).categories)
+        assertEquals(NewsCategory.Business.name, feedQueryForTopic(FeedHub.BUSINESS_LABEL).categories)
+        assertEquals(NewsCategory.Entertainment.name, feedQueryForTopic(FeedHub.ENTERTAINMENT_LABEL).categories)
+        assertEquals(NewsCategory.Healthcare.name, feedQueryForTopic(FeedHub.HEALTH_LABEL).categories)
+        assertEquals(NewsCategory.Science.name, feedQueryForTopic(FeedHub.SCIENCE_LABEL).categories)
+        assertEquals(NewsCategory.Sports.name, feedQueryForTopic(FeedHub.SPORTS_LABEL).categories)
+        assertEquals(NewsCategory.Technology.name, feedQueryForTopic(FeedHub.TECHNOLOGY_LABEL).categories)
+        assertEquals(
+            NewsCategory.GovernmentPolicies.name,
+            feedQueryForTopic(FeedHub.POLITICS_LABEL).categories,
+        )
+    }
+
+    @Test
     fun discoverChipLoadsBackendCategoryQuery() {
         val query = feedQueryForTopic(DiscoverCategory.Cybersecurity.label)
         assertEquals(NewsCategory.Cybersecurity.name, query.categories)

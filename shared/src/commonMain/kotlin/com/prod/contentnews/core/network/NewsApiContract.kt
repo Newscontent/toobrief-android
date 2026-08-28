@@ -149,7 +149,7 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
         title = title,
         imageUrl = resolvedImage,
         shareText = shareText.ifBlank {
-            "EyeNewz · ClearTake — news made clear in under a minute.\n\n" +
+            "EyeNewz · Lumen — news made clear in under a minute.\n\n" +
                 "Open EyeNewz for today's briefs."
         },
         ctaLabel = ctaLabel.ifBlank { "Share on WhatsApp" },

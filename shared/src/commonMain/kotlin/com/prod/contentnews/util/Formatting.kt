@@ -97,9 +97,6 @@ const val FEED_SUMMARY_WORD_LIMIT = 70
 /** Soft floor when snapping a long brief back to the previous sentence. */
 internal const val FEED_SUMMARY_SENTENCE_FLOOR = 25
 
-/** Extra words allowed so the last sentence can finish instead of cutting mid-thought. */
-internal const val FEED_SUMMARY_SOFT_STRETCH = 30
-
 private val htmlTagPattern = Regex("<[^>]+>")
 private val decimalEntityPattern = Regex("&#(\\d+);")
 private val hexEntityPattern = Regex("&#x([0-9a-fA-F]+);", RegexOption.IGNORE_CASE)
@@ -175,17 +172,22 @@ fun String.toFeedHeadlineDisplay(maxChars: Int = Int.MAX_VALUE): String {
 }
 
 /**
- * Cap near [wordLimit] words, always preferring a complete sentence ending in `.!?`.
- * Stretches a little past the cap when needed so users never see a mid-sentence cut.
+ * Cap at [wordLimit] words, preferring a complete sentence ending in `.!?`.
+ * If the source has no usable sentence boundary, keep whole words and add a full stop.
  */
 fun String.toSentenceAwareWordLimit(
     wordLimit: Int = FEED_SUMMARY_WORD_LIMIT,
     sentenceFloor: Int = FEED_SUMMARY_SENTENCE_FLOOR,
-    softStretch: Int = FEED_SUMMARY_SOFT_STRETCH,
 ): String {
     val cleaned = trim().trimEnd('…').trim()
     val words = cleaned.split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (words.isEmpty()) return ""
+
+    fun withTerminalPunctuation(text: String): String {
+        val trimmed = text.trim().trimEnd(',', ';', ':', '—', '-', '…').trim()
+        if (trimmed.isEmpty() || trimmed.last() in ".!?") return trimmed
+        return "$trimmed."
+    }
 
     fun snapToLastSentence(text: String, minWords: Int): String? {
         val end = text.indexOfLast { ch -> ch == '.' || ch == '!' || ch == '?' }
@@ -196,28 +198,20 @@ fun String.toSentenceAwareWordLimit(
     }
 
     if (words.size <= wordLimit) {
-        // Drop a trailing incomplete clause left by RSS "…".
-        return snapToLastSentence(words.joinToString(" "), minWords = 1)
-            ?: words.joinToString(" ")
+        return withTerminalPunctuation(words.joinToString(" "))
     }
 
     val limited = words.take(wordLimit).joinToString(" ")
     snapToLastSentence(limited, minWords = minOf(sentenceFloor, (wordLimit * 0.4).toInt().coerceAtLeast(1)))
         ?.let { return it }
 
-    val softCap = wordLimit + softStretch
-    val extended = words.take(softCap).joinToString(" ")
-    snapToLastSentence(extended, minWords = sentenceFloor)?.let { return it }
-    // Any sentence end in the soft window is better than a mid-clause cut.
-    snapToLastSentence(extended, minWords = 1)?.let { return it }
-
-    for (n in minOf(words.size, softCap) downTo sentenceFloor) {
+    for (n in minOf(words.size, wordLimit) downTo sentenceFloor) {
         val candidate = words.take(n).joinToString(" ")
         if (candidate.isNotEmpty() && candidate.last() in ".!?") return candidate
     }
 
-    // Last resort: whole-word cut only (never mid-word).
-    return words.take(wordLimit).joinToString(" ").trimEnd(',', ';', ':', '—', '-', '…') + "…"
+    // Last resort: whole-word cut only (never mid-word), closed with a full stop.
+    return withTerminalPunctuation(limited)
 }
 
 internal fun String.toWordLimit(wordLimit: Int): String = toSentenceAwareWordLimit(wordLimit)

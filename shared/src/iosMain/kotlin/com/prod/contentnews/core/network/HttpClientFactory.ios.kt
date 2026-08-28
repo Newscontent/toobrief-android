@@ -2,9 +2,17 @@ package com.prod.contentnews.core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
+import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
+
+private fun applyPublisherImageReferer(request: io.ktor.client.request.HttpRequestBuilder) {
+    val host = request.url.host.lowercase()
+    if (host.contains("ndtvimg.com")) {
+        request.headers.append(HttpHeaders.Referer, "https://www.ndtv.com/")
+    }
+}
 
 actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Darwin) {
@@ -24,6 +32,12 @@ actual fun createImageHttpClient(apiKey: String): HttpClient =
     HttpClient(Darwin) {
         configureRequest {
             setTimeoutInterval(30.0)
+        }
+        install(HttpSend) {
+            intercept { request ->
+                applyPublisherImageReferer(request)
+                execute(request)
+            }
         }
         defaultRequest {
             header(

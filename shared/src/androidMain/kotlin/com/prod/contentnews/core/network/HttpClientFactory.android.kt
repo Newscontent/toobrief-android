@@ -2,9 +2,17 @@ package com.prod.contentnews.core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
+
+private fun applyPublisherImageReferer(request: io.ktor.client.request.HttpRequestBuilder) {
+    val host = request.url.host.lowercase()
+    if (host.contains("ndtvimg.com")) {
+        request.headers.append(HttpHeaders.Referer, "https://www.ndtv.com/")
+    }
+}
 
 actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Android) {
@@ -26,6 +34,12 @@ actual fun createImageHttpClient(apiKey: String): HttpClient =
         engine {
             connectTimeout = 30_000
             socketTimeout = 30_000
+        }
+        install(HttpSend) {
+            intercept { request ->
+                applyPublisherImageReferer(request)
+                execute(request)
+            }
         }
         defaultRequest {
             // Browser-like UA so publisher CDNs (e.g. images.indianexpress.com) are not blocked.

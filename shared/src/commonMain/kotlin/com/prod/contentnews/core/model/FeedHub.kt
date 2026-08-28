@@ -293,6 +293,39 @@ enum class FeedHub(
         const val FOR_YOU_LABEL = TRENDING_LABEL
         const val VIDEOS_LABEL = "Videos"
 
+        /** Pinned combined hub: Technology + AI category sets. */
+        const val TECH_AND_AI_LABEL = "Technology & AI"
+
+        /** Mediastack-aligned category chips (after Money). */
+        const val GENERAL_LABEL = "General"
+        const val BUSINESS_LABEL = "Business"
+        const val ENTERTAINMENT_LABEL = "Entertainment"
+        const val HEALTH_LABEL = "Health"
+        const val SCIENCE_LABEL = "Science"
+        const val SPORTS_LABEL = "Sports"
+        const val TECHNOLOGY_LABEL = "Technology"
+        const val POLITICS_LABEL = "Politics"
+
+        val mediastackStripLabels: List<String> = listOf(
+            GENERAL_LABEL,
+            BUSINESS_LABEL,
+            ENTERTAINMENT_LABEL,
+            HEALTH_LABEL,
+            SCIENCE_LABEL,
+            SPORTS_LABEL,
+            TECHNOLOGY_LABEL,
+            POLITICS_LABEL,
+        )
+
+        /** Fixed primary strip: Trending + Mind Fuel + Mediastack categories only. */
+        val primaryStripLabels: List<String> = listOf(
+            TRENDING_LABEL,
+            DailyRitual.displayName,
+        ) + mediastackStripLabels
+
+        val techAndAiCategories: Set<NewsCategory> =
+            Technology.categories + ForEveryone.categories
+
         val defaultOnboardingSelection: Set<String> = setOf(
             ForEveryone.displayName,
             ExamAndCurrentAffairs.displayName,
@@ -316,6 +349,11 @@ enum class FeedHub(
             if (name.equals("Policy", ignoreCase = true)) return PoliticsNews
             if (name.equals("Cinema", ignoreCase = true)) return EntertainmentNews
             if (name.equals("Money", ignoreCase = true)) return BusinessNews
+            if (name.equals(TECH_AND_AI_LABEL, ignoreCase = true) ||
+                name.equals("Technology and AI", ignoreCase = true)
+            ) {
+                return Technology
+            }
             if (name.equals("Mind Fuel ⚡", ignoreCase = true) || name.equals("Mind Fuel", ignoreCase = true)) {
                 return DailyRitual
             }
@@ -330,6 +368,14 @@ enum class FeedHub(
                 hubs.forEach { hub ->
                     add(hub.displayName)
                     hub.categories.forEach { add(it.displayName) }
+                }
+                if (hubNames.any {
+                        it.equals(TECH_AND_AI_LABEL, ignoreCase = true) ||
+                            it.equals("Technology and AI", ignoreCase = true)
+                    }
+                ) {
+                    add(TECH_AND_AI_LABEL)
+                    techAndAiCategories.forEach { add(it.displayName) }
                 }
             }
         }

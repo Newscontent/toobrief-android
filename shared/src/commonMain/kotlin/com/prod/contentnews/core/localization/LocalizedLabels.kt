@@ -332,7 +332,14 @@ fun stripLabelLocalized(label: String, language: AppLanguage): String {
     val strings = LocalizedStrings.forLanguage(language)
     return when (label) {
         FeedHub.TRENDING_LABEL, "Trending", "For You", "Mix", "Today", "My Feed" -> strings.forYou
-        FeedHub.VIDEOS_LABEL, "Videos" -> strings.videos
+        FeedHub.GENERAL_LABEL -> "General"
+        FeedHub.BUSINESS_LABEL -> "Business"
+        FeedHub.ENTERTAINMENT_LABEL -> "Entertainment"
+        FeedHub.HEALTH_LABEL -> "Health"
+        FeedHub.SCIENCE_LABEL -> "Science"
+        FeedHub.SPORTS_LABEL -> "Sports"
+        FeedHub.TECHNOLOGY_LABEL -> "Technology"
+        FeedHub.POLITICS_LABEL -> "Politics"
         "More" -> strings.more
         else -> FeedHub.fromDisplayName(label)?.localizedName(language) ?: label
     }

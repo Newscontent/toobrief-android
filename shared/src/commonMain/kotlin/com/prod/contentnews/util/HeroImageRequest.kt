@@ -1,6 +1,7 @@
 package com.prod.contentnews.util
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
@@ -20,19 +21,21 @@ fun rememberHeroImageRequest(
 ): ImageRequest? {
     if (imageUrl.isNullOrBlank()) return null
     val context = LocalPlatformContext.current
-    val builder = ImageRequest.Builder(context)
-        .data(imageUrl)
-        .size(Size(widthPx, heightPx))
-        .crossfade(120)
     val thumb = placeholderUrl?.takeIf {
         it.isNotBlank() && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
     }
-    if (thumb != null) {
-        // Progressive: show cached/low-res thumb while full hero downloads.
-        builder.placeholderMemoryCacheKey(thumb)
-        builder.memoryCacheKey(imageUrl)
+    return remember(imageUrl, widthPx, heightPx, thumb, context) {
+        val builder = ImageRequest.Builder(context)
+            .data(imageUrl)
+            .size(Size(widthPx, heightPx))
+            .crossfade(120)
+        if (thumb != null) {
+            // Progressive: show cached/low-res thumb while full hero downloads.
+            builder.placeholderMemoryCacheKey(thumb)
+            builder.memoryCacheKey(imageUrl)
+        }
+        builder.build()
     }
-    return builder.build()
 }
 
 /**
