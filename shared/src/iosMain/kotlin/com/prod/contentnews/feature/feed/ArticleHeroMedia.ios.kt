@@ -21,8 +21,11 @@ import com.prod.contentnews.util.heroImageCandidatesWithRelated
 import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.isYouTubeVideoUrl
 import com.prod.contentnews.util.playbackVideoUrl
+import com.prod.contentnews.util.refererForImageUrl
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 import kotlinx.cinterop.ExperimentalForeignApi
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
 import platform.AVFoundation.currentItem
@@ -58,12 +61,18 @@ actual fun ArticleHeroMedia(
     LaunchedEffect(isActive, imageCandidates.firstOrNull()) {
         if (!isActive) return@LaunchedEffect
         val primary = imageCandidates.firstOrNull() ?: return@LaunchedEffect
-        imageLoader.enqueue(
-            ImageRequest.Builder(context)
-                .data(primary)
-                .size(Size(heroWidthPx, heroWidthPx * 2 / 3))
-                .build(),
-        )
+        val req = ImageRequest.Builder(context)
+            .data(primary)
+            .size(Size(heroWidthPx, heroWidthPx * 2 / 3))
+        refererForImageUrl(primary)?.let { referer ->
+            req.httpHeaders(
+                NetworkHeaders.Builder()
+                    .set("Referer", referer)
+                    .set("Origin", referer.trimEnd('/'))
+                    .build(),
+            )
+        }
+        imageLoader.enqueue(req.build())
     }
 
     if (imageCandidates.isEmpty() && article.mediaType != "video") {

@@ -4,12 +4,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
 
 private const val MIN_HERO_WIDTH_PX = 480
 private const val MAX_HERO_WIDTH_PX = 1440
+
+/**
+ * Referer (and Origin) so hotlink-protected CDNs (NDTV Akamai, some Hindu
+ * edges) accept the phone's request. Without this, Coil gets 403 and the
+ * feed shows a gray publisher placeholder.
+ */
+fun refererForImageUrl(imageUrl: String): String? {
+    if (!isHotlinkProtectedImageUrl(imageUrl)) return null
+    val lowered = imageUrl.trim().lowercase()
+    return when {
+        "ndtvimg.com" in lowered || "ndtv.com" in lowered -> "https://www.ndtv.com/"
+        "thgim.com" in lowered || "thehindu.com" in lowered -> "https://www.thehindu.com/"
+        else -> null
+    }
+}
 
 @Composable
 fun rememberHeroImageRequest(
@@ -24,6 +41,20 @@ fun rememberHeroImageRequest(
         .data(imageUrl)
         .size(Size(widthPx, heightPx))
         .crossfade(120)
+
+    val referer = refererForImageUrl(imageUrl)
+    if (referer != null) {
+        val headers = NetworkHeaders.Builder()
+            .set("Referer", referer)
+            .set("Origin", referer.trimEnd('/'))
+            .set(
+                "Accept",
+                "image/avif,image/webp,image/apng,image/jpeg,image/png,image/*,*/*;q=0.8",
+            )
+            .build()
+        builder.httpHeaders(headers)
+    }
+
     val thumb = placeholderUrl?.takeIf {
         it.isNotBlank() && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
     }
