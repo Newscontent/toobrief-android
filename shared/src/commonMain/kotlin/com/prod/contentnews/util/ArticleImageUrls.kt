@@ -34,10 +34,11 @@ fun isPlaceholderOrGenericImageUrl(url: String): Boolean {
     return path.endsWith(".svg") || path.endsWith(".ico") || path.endsWith(".gif")
 }
 
-/** CDNs that block our API proxy — load directly on device with Referer. */
+/** CDNs that often block bare fetches — load with Referer on device. */
 fun isHotlinkProtectedImageUrl(url: String): Boolean {
     val lowered = url.trim().lowercase()
-    return lowered.contains("ndtvimg.com")
+    return lowered.contains("ndtvimg.com") ||
+        lowered.contains("thgim.com")
 }
 
 /**
@@ -91,7 +92,8 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
         )
         return proxied.distinct()
     }
-    // NDTV and similar: publisher CDN blocks server proxy — prefer direct URL first.
+    // NDTV / hotlink CDNs: try publisher URL first (phone + Referer via
+    // rememberHeroImageRequest), then EyeNewz proxy (bytes or category art).
     if (hotlinkDirect.isNotEmpty()) {
         return (hotlinkDirect + listOfNotNull(proxy) + publisherUrls).distinct()
     }
