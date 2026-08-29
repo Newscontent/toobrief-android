@@ -79,6 +79,6 @@ actual fun ArticleHeroMedia(
         publisherName = article.publisher.name,
         modifier = modifier,
         onHeroUnavailable = onHeroUnavailable,
-        placeholderUrl = article.heroThumbnailUrl(),
+        placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )
 }

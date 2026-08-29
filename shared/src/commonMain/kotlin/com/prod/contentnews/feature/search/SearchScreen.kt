@@ -590,7 +590,7 @@ private fun FeaturedStoryCard(
         imageModel,
         widthPx = 360,
         heightPx = 210,
-        placeholderUrl = article.heroThumbnailUrl(),
+        placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )
 
     Surface(
