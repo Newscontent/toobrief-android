@@ -57,17 +57,13 @@ fun Article.hasRealCoverImage(): Boolean =
  * Ordered image sources for feed heroes.
  *
  * Screen-sized API WebP proxy first (small download), then publisher/R2 URLs as
- * fallback when the proxy fails (CDN blocks, cold miss). Never invents a proxy
- * when there is no cover photo to back it.
+ * fallback when the proxy fails (CDN blocks, cold miss). Always includes the
+ * proxy when an id exists so the API category last-resort can still paint.
  */
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
     val clampedWidth = widthPx.coerceIn(240, 1440)
     val base = apiBaseUrl.trimEnd('/')
-    val proxy = if (
-        base.isNotBlank() &&
-        hasRealCoverImage() &&
-        !id.startsWith("rss-")
-    ) {
+    val proxy = if (base.isNotBlank() && id.isNotBlank() && !id.startsWith("rss-")) {
         "$base/v1/articles/$id/image?w=$clampedWidth&fmt=webp"
     } else {
         null
@@ -89,7 +85,6 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
     val hotlinkDirect = publisherUrls.filter(::isHotlinkProtectedImageUrl)
 
     if (publisherUrls.isEmpty()) {
-        // Allow an already-proxied imageUrl left in old cache, otherwise hide.
         val proxied = listOfNotNull(
             imageUrl?.takeIf { isHttpUrl(it) && isOurProxy(it) },
             proxy,
@@ -121,7 +116,7 @@ fun Article.directImageUrls(): List<String> =
  * Prefer a non-proxy publisher URL so the feed is not blank while our
  * image proxy is cold; fall back to the API 320px thumb.
  */
-fun Article.heroThumbnailUrl(): String? {
+fun Article.heroThumbnailUrl(apiBaseUrl: String = ""): String? {
     fun isOurProxy(url: String): Boolean =
         url.contains("/v1/articles/") && url.contains("/image")
 
@@ -133,12 +128,19 @@ fun Article.heroThumbnailUrl(): String? {
         }
     if (publisher != null) return publisher
 
-    return thumbnailUrl?.takeIf {
+    val thumb = thumbnailUrl?.takeIf {
         isHttpUrl(it) &&
             !isPlaceholderOrGenericImageUrl(it) &&
             it != imageUrl &&
             it != posterUrl
     }
+    if (thumb != null) return thumb
+
+    val base = apiBaseUrl.trimEnd('/')
+    if (base.isNotBlank() && id.isNotBlank() && !id.startsWith("rss-")) {
+        return "$base/v1/articles/$id/image?w=320&fmt=webp"
+    }
+    return null
 }
 
 /**
@@ -161,16 +163,22 @@ fun buildCategoryImagePool(articles: List<Article>, maxPerCategory: Int = 4): Ma
 }
 
 /**
- * Own image candidates first; related category covers only after own sources
- * (used by FallbackHeroImage error chain — never shown as primary when own exists).
+ * Own image candidates first; same-category covers only after own sources fail
+ * (never shown as primary when the story has its own photo).
  */
 fun Article.heroImageCandidatesWithRelated(
     apiBaseUrl: String,
-    @Suppress("UNUSED_PARAMETER") relatedByCategory: Map<NewsCategory, List<String>>,
+    relatedByCategory: Map<NewsCategory, List<String>>,
     widthPx: Int = 720,
 ): List<String> {
-    // Never borrow another story's photo to fake a hero — only own images.
-    return heroImageCandidates(apiBaseUrl, widthPx)
+    val own = heroImageCandidates(apiBaseUrl, widthPx)
+    val related = relatedByCategory[category]
+        .orEmpty()
+        .asSequence()
+        .filter { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) && it !in own }
+        .take(2)
+        .toList()
+    return (own + related).distinct()
 }
 
 /**

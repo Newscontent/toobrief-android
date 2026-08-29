@@ -66,6 +66,8 @@ actual fun ArticleHeroMedia(
     }
 
     if (imageCandidates.isEmpty() && article.mediaType != "video") {
+        // Always paint a hero surface (category/text fallback) — never leave a blank slot.
+        // Matches Android ArticleHeroMedia so iOS and Android stay in parity.
         FallbackHeroImage(
             imageUrls = emptyList(),
             contentDescription = article.headline,
@@ -106,7 +108,7 @@ actual fun ArticleHeroMedia(
         publisherName = article.publisher.name,
         modifier = modifier,
         onHeroUnavailable = onHeroUnavailable,
-        placeholderUrl = article.heroThumbnailUrl(),
+        placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )
 }
 
