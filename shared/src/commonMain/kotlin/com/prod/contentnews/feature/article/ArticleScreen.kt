@@ -179,7 +179,7 @@ fun ArticleRoute(
         val heroImageRequest = rememberHeroImageRequest(
             imageUrl = heroImage,
             widthPx = heroWidthPx,
-            placeholderUrl = currentArticle.heroThumbnailUrl(),
+            placeholderUrl = currentArticle.heroThumbnailUrl(dependencies.apiBaseUrl),
         )
         if (heroImageRequest != null) {
             AsyncImage(
