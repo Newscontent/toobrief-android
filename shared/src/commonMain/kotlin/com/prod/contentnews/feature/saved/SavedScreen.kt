@@ -98,7 +98,7 @@ private fun SavedArticleRow(
     val imageRequest = rememberHeroImageRequest(
         imageModel,
         widthPx = 480,
-        placeholderUrl = article.heroThumbnailUrl(),
+        placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )
 
     Card(
