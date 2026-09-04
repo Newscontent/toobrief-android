@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.size.Size
 import com.prod.contentnews.core.model.Article
@@ -14,8 +16,6 @@ import com.prod.contentnews.util.isYouTubeVideoUrl
 import com.prod.contentnews.util.playbackVideoUrl
 import com.prod.contentnews.util.refererForImageUrl
 import com.prod.contentnews.util.rememberHeroImageWidthPx
-import coil3.network.NetworkHeaders
-import coil3.network.httpHeaders
 
 @Composable
 actual fun ArticleHeroMedia(

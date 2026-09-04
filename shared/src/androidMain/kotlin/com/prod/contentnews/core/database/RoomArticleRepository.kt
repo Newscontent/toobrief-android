@@ -9,6 +9,7 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.FeedPageResult
 import com.prod.contentnews.core.network.FEED_PAGE_SIZE
+import com.prod.contentnews.util.hasFeedReadyBrief
 import com.prod.contentnews.util.hasFeedVisual
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -40,6 +41,7 @@ class RoomArticleRepository(
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> =
         articleDao.feedArticles().map { entities ->
             entities.map { entity -> entity.asExternalModel() }
+                .filter { article -> article.hasFeedReadyBrief() }
         }
 
     override fun savedArticles(): Flow<List<Article>> =
@@ -414,10 +416,13 @@ class RoomArticleRepository(
         const val WRAP_COOLDOWN_MS = 3_000L
 
         fun Article.passesCacheVisualFilter(contentType: String): Boolean =
-            contentType == "video" ||
-                !imageUrl.isNullOrBlank() ||
-                !posterUrl.isNullOrBlank() ||
-                !thumbnailUrl.isNullOrBlank() ||
-                (mediaType == "video" && !videoUrl.isNullOrBlank())
+            hasFeedReadyBrief() &&
+                (
+                    contentType == "video" ||
+                        !imageUrl.isNullOrBlank() ||
+                        !posterUrl.isNullOrBlank() ||
+                        !thumbnailUrl.isNullOrBlank() ||
+                        (mediaType == "video" && !videoUrl.isNullOrBlank())
+                )
     }
 }

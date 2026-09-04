@@ -4,27 +4,41 @@ import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
-import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
-import com.prod.contentnews.core.network.createImageHttpClient
 import com.prod.contentnews.push.PushTokenRegistrar
+import com.prod.contentnews.util.refererForImageUrl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
+import java.util.concurrent.TimeUnit
 
 class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     lateinit var appContainer: AppContainer
         private set
+
+    private val imageHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            // Network interceptor runs on every hop (including 302 → CDN).
+            .addNetworkInterceptor(PublisherImageRefererInterceptor)
+            .build()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -77,11 +91,7 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
                     .build()
             }
             .components {
-                add(
-                    KtorNetworkFetcherFactory(
-                        httpClient = { createImageHttpClient(BuildConfig.NEWS_API_KEY) },
-                    ),
-                )
+                add(OkHttpNetworkFetcherFactory(callFactory = { imageHttpClient }))
             }
             .crossfade(false)
 
@@ -103,5 +113,29 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
     companion object {
         fun from(context: Context): ContentNewsApplication =
             context.applicationContext as ContentNewsApplication
+    }
+}
+
+/**
+ * Akamai / publisher CDNs reject hotlinks unless Referer matches the news site.
+ * Must be a *network* interceptor so 302s from our image proxy still get a Referer
+ * on the final CDN hop.
+ */
+private object PublisherImageRefererInterceptor : Interceptor {
+    private const val BROWSER_UA =
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36"
+
+    override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+        val request = chain.request()
+        val url = request.url.toString()
+        val referer = refererForImageUrl(url)
+            ?: return chain.proceed(request)
+        val next = request.newBuilder()
+            .header("Referer", referer)
+            .header("User-Agent", BROWSER_UA)
+            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            .build()
+        return chain.proceed(next)
     }
 }

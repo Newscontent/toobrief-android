@@ -91,7 +91,7 @@ fun formatRelativeTime(epochMillis: Long, nowMillis: Long = kotlin.time.Clock.Sy
     }
 }
 
-const val FEED_SUMMARY_WORD_LIMIT = 70
+const val FEED_SUMMARY_WORD_LIMIT = 65
 
 /** Soft floor when snapping a long brief back to the previous sentence. */
 internal const val FEED_SUMMARY_SENTENCE_FLOOR = 25

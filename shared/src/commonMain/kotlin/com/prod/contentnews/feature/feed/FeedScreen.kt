@@ -23,13 +23,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
+import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Public
@@ -533,6 +533,8 @@ fun FeedRoute(
                                 VerticalPager(
                                     state = pagerState,
                                     beyondViewportPageCount = 1,
+                                    pageSize = PageSize.Fill,
+                                    pageSpacing = 0.dp,
                                     flingBehavior = PagerDefaults.flingBehavior(
                                         state = pagerState,
                                         pagerSnapDistance = PagerSnapDistance.atMost(1),
@@ -1112,12 +1114,10 @@ private fun VideoFeedPost(
                 .padding(horizontal = 14.dp)
                 .padding(top = 2.dp, bottom = 10.dp),
         ) {
-            val captionScroll = rememberScrollState()
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(captionScroll),
+                    .fillMaxWidth(),
             ) {
                 Text(
                     text = article.headline.toFeedHeadlineDisplay(),
@@ -1126,6 +1126,8 @@ private fun VideoFeedPost(
                         fontWeight = FontWeight.Medium,
                         lineHeight = 20.sp,
                     ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val caption = article.feedBodyText().takeIf {
                     it.isNotBlank() && !it.equals("Brief updating…", ignoreCase = true)
@@ -1139,6 +1141,8 @@ private fun VideoFeedPost(
                             fontSize = 15.sp,
                             lineHeight = 21.sp,
                         ),
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1188,7 +1192,9 @@ fun LumenBriefCard(
     val metaSize = if (expandedLayout) 12.sp else 11.sp
     val imageSectionWeight = if (expandedLayout) 0.52f else 0.50f
     val textSectionWeight = 1f - imageSectionWeight
-    val bodyScrollState = rememberScrollState()
+    val headlineMaxLines = if (expandedLayout) 3 else 2
+    val bodyMaxLines = if (expandedLayout) 7 else 6
+    val bodyWordLimit = if (expandedLayout) 48 else 34
     val latestOnOpen by rememberUpdatedState(onOpen)
     val pageAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.92f,
@@ -1277,8 +1283,7 @@ fun LumenBriefCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(bodyScrollState),
+                        .fillMaxWidth(),
                 ) {
                     Text(
                         text = article.headline.toFeedHeadlineDisplay(),
@@ -1288,16 +1293,20 @@ fun LumenBriefCard(
                             lineHeight = headlineLineHeight,
                             color = feedCardInk,
                         ),
+                        maxLines = headlineMaxLines,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = article.feedBodyText(),
+                        text = article.feedBodyText(wordLimit = bodyWordLimit),
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodyLarge.copy(
                             fontSize = bodySize,
                             lineHeight = bodyLineHeight,
                             color = feedCardInk.copy(alpha = 0.92f),
                         ),
+                        maxLines = bodyMaxLines,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (isLearned) {
                         Spacer(modifier = Modifier.height(6.dp))

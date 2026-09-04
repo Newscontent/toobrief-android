@@ -27,24 +27,12 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # The Xcode build phase reads NEWS_API_KEY from local.properties. Compiling
-      # the shared framework does not need a real key, but the file must exist for
-      # the generateIosSecrets task, which declares it as an input.
+      # generateIosSecrets declares local.properties as an input; create a stub if missing.
       - name: Create local.properties
         run: |
           if [ ! -f local.properties ]; then
             printf 'NEWS_API_BASE_URL=https://api.eyenewz.com\nUSE_FAKE_NEWS=true\n' > local.properties
           fi
 
-      # This is the check that was missing: commonMain and iosMain compile for the
-      # Apple target. Android-only CI cannot catch breakage here, which is how the
-      # iOS build silently rotted.
       - name: Compile shared module for iOS simulator
         run: ./gradlew :shared:compileKotlinIosSimulatorArm64 --stacktrace
-
-      # Not enabled yet: FeedTopicFilterTest.primaryStripIsMediastackAligned
-      # currently fails (FeedHub.primaryStripLabels omits Business/Health/Science
-      # that the test expects). Add this step once that assertion is settled:
-      #
-      #   - name: Run shared module unit tests on iOS simulator
-      #     run: ./gradlew :shared:iosSimulatorArm64Test --stacktrace

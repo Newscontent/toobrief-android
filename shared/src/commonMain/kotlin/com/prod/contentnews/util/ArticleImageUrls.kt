@@ -38,7 +38,20 @@ fun isPlaceholderOrGenericImageUrl(url: String): Boolean {
 fun isHotlinkProtectedImageUrl(url: String): Boolean {
     val lowered = url.trim().lowercase()
     return lowered.contains("ndtvimg.com") ||
-        lowered.contains("thgim.com")
+        lowered.contains("thgim.com") ||
+        lowered.contains("images.indianexpress.com") ||
+        lowered.contains("images.news18.com")
+}
+
+/**
+ * Akamai Image Manager query params sometimes 403 for non-browser clients.
+ * Keep a bare path as an extra fallback candidate.
+ */
+fun withoutImageTransformQuery(url: String): String? {
+    val trimmed = url.trim()
+    if (!isHotlinkProtectedImageUrl(trimmed)) return null
+    val bare = trimmed.substringBefore('?')
+    return bare.takeIf { it.isNotBlank() && it != trimmed }
 }
 
 /**
@@ -83,9 +96,16 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
         },
     ).filterNot(::isOurProxy).distinct()
 
-    val hotlinkDirect = publisherUrls.filter(::isHotlinkProtectedImageUrl)
+    val publisherWithBare = buildList {
+        for (url in publisherUrls) {
+            add(url)
+            withoutImageTransformQuery(url)?.let { add(it) }
+        }
+    }.distinct()
 
-    if (publisherUrls.isEmpty()) {
+    val hotlinkDirect = publisherWithBare.filter(::isHotlinkProtectedImageUrl)
+
+    if (publisherWithBare.isEmpty()) {
         val proxied = listOfNotNull(
             imageUrl?.takeIf { isHttpUrl(it) && isOurProxy(it) },
             proxy,
@@ -95,10 +115,10 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
     // NDTV / hotlink CDNs: try publisher URL first (phone + Referer via
     // rememberHeroImageRequest), then EyeNewz proxy (bytes or category art).
     if (hotlinkDirect.isNotEmpty()) {
-        return (hotlinkDirect + listOfNotNull(proxy) + publisherUrls).distinct()
+        return (hotlinkDirect + listOfNotNull(proxy) + publisherWithBare).distinct()
     }
     // Proxy first for fast downloads; publisher URLs remain fallbacks.
-    return (listOfNotNull(proxy) + publisherUrls).distinct()
+    return (listOfNotNull(proxy) + publisherWithBare).distinct()
 }
 
 /**

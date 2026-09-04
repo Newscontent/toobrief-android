@@ -16,7 +16,7 @@ internal const val RSS_TEASER_WORD_LIMIT = FEED_SUMMARY_WORD_LIMIT
  */
 internal const val RSS_TEASER_EXPAND_BELOW_WORDS = 45
 
-/** Drop items that still have only a one-liner after expand — keeps feed briefs near ~70. */
+/** Drop items that still have only a one-liner after expand — keeps feed briefs near ~65. */
 internal const val RSS_BRIEF_MIN_WORDS = 12
 
 internal data class RssItem(
@@ -132,7 +132,7 @@ private fun parseRfc822OffsetMinutes(offset: String): Int {
 }
 
 /**
- * Prefer a solid ~70-word brief. Short description teasers expand from fuller RSS
+ * Prefer a solid ~65-word brief. Short description teasers expand from fuller RSS
  * HTML when available; always sentence-cap — never keep the full post body.
  */
 internal fun pickRssTeaserText(descriptionHtml: String, fullerHtml: String): String {

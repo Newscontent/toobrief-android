@@ -1,4 +1,5 @@
-# Single CI entry point for the Android app.
+# Single CI entry point. Require the "CI passed" check before merging when
+# branch protection / rulesets are available (GitHub Team+ on private repos).
 name: CI
 
 on:
@@ -17,9 +18,18 @@ jobs:
     name: Dependency review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    # Private repos on Free do not have Dependency graph / GHAS; never block merge on that alone.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/dependency-review-action@v4
+      - name: Review dependencies
+        id: review
+        continue-on-error: true
+        uses: actions/dependency-review-action@v4
+      - name: Note when review is unavailable
+        if: steps.review.outcome != 'success'
+        run: |
+          echo "::warning::Dependency review did not succeed (often missing Dependency graph / GitHub Advanced Security on private Free repos). Build jobs remain the merge gate."
 
   android:
     name: Android
@@ -30,3 +40,29 @@ jobs:
     name: iOS
     uses: ./.github/workflows/ios-ci.yml
     secrets: inherit
+
+  # Aggregate gate — set this as the required status check when enabling protection.
+  ci-passed:
+    name: CI passed
+    needs: [android, ios]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require Android and iOS CI success
+        run: |
+          android="${{ needs.android.result }}"
+          ios="${{ needs.ios.result }}"
+          echo "android=$android ios=$ios"
+          failed=0
+          if [ "$android" != "success" ]; then
+            echo "::error::Android CI did not succeed (result=$android)."
+            failed=1
+          fi
+          if [ "$ios" != "success" ]; then
+            echo "::error::iOS CI did not succeed (result=$ios)."
+            failed=1
+          fi
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          echo "CI gate passed."

@@ -65,12 +65,10 @@ data class AppStrings(
     val attachMedia: String,
     val submitFeedback: String,
     val feedbackSavedLocally: String,
-    // Defaulted so every `english.copy(...)` language picks them up untouched.
-    // English copy is provisional — replace with reviewed wording.
-    val onboardingStepOf: String = "Step %1\$d of %2\$d",
-    val interestsSelectedReady: String = "Trending only — pick more to personalise",
-    val interestsSelectedCount: String = "%1\$d selected",
-    val cityOptionalNational: String = "Optional — skip for national news.",
+    val onboardingStepOf: String,
+    val interestsSelectedReady: String,
+    val interestsSelectedCount: String,
+    val cityOptionalNational: String,
 )
 
 object LocalizedStrings {
@@ -154,6 +152,10 @@ object LocalizedStrings {
         attachMedia = "Attach media",
         submitFeedback = "Submit",
         feedbackSavedLocally = "Thanks — sent to EyeNewz",
+        onboardingStepOf = "Step %1\$d of %2\$d",
+        interestsSelectedReady = "Trending selected — add more topics or continue",
+        interestsSelectedCount = "%1\$d interests selected",
+        cityOptionalNational = "Optional — skip if you prefer national headlines.",
     )
 
     private val hindi = english.copy(

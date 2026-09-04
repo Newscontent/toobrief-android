@@ -8,6 +8,38 @@ import kotlin.test.assertTrue
 class ArticleSummaryDisplayTest {
 
     @Test
+    fun shortApiBriefIsNotFeedReady() {
+        val article = com.prod.contentnews.core.model.Article(
+            id = "short-brief",
+            headline = "Russian Drone Hits Ukraine's Intelligence Service Headquarters In Kyiv",
+            summary = "Russia has escalated its daytime strikes on Ukraine in recent weeks. Russian Drone Hits Ukraine's Intelligence Service Headquarters In Kyiv.",
+            originalUrl = "https://example.com/short-brief",
+            publisher = com.prod.contentnews.core.model.Publisher("ndtv", "NDTV", "https://www.ndtv.com"),
+            publishedAtEpochMillis = 1L,
+            category = com.prod.contentnews.core.model.NewsCategory.DistrictNews,
+            readingTimeMinutes = 1,
+        )
+
+        assertFalse(article.hasFeedReadyBrief())
+    }
+
+    @Test
+    fun fullerApiBriefIsFeedReady() {
+        val article = com.prod.contentnews.core.model.Article(
+            id = "fuller-brief",
+            headline = "City officials expand flood response after heavy rainfall",
+            summary = "City officials expanded emergency response teams after heavy rainfall flooded several low-lying neighbourhoods and disrupted traffic through the morning. Local authorities said pumps, medical teams, and temporary shelters were deployed near the worst-hit areas while residents were asked to avoid waterlogged routes and follow verified updates from district control rooms.",
+            originalUrl = "https://example.com/fuller-brief",
+            publisher = com.prod.contentnews.core.model.Publisher("local", "Local News", "https://example.com"),
+            publishedAtEpochMillis = 1L,
+            category = com.prod.contentnews.core.model.NewsCategory.DistrictNews,
+            readingTimeMinutes = 1,
+        )
+
+        assertTrue(article.hasFeedReadyBrief())
+    }
+
+    @Test
     fun buildFeedBodyTextDoesNotPadShortSummaries() {
         val summary = "Meta has automatically opted all public accounts into its Muse Image AI."
         val text = buildFeedBodyText(
@@ -131,7 +163,7 @@ class ArticleSummaryDisplayTest {
     }
 
     @Test
-    fun longSummaryWithoutSentenceBoundaryStopsAtSeventyWordsAndFullStop() {
+    fun longSummaryWithoutSentenceBoundaryStopsAtWordLimitAndFullStop() {
         val summary = List(100) { "word$it" }.joinToString(" ")
         val text = buildFeedBodyText(
             headline = "Headline",
@@ -143,7 +175,7 @@ class ArticleSummaryDisplayTest {
         )
 
         assertEquals(FEED_SUMMARY_WORD_LIMIT, text.split(Regex("\\s+")).size)
-        assertTrue(text.endsWith("word69."))
+        assertTrue(text.endsWith("word64."))
         assertFalse(text.endsWith("…"))
     }
 

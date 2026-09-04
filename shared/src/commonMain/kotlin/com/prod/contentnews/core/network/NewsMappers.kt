@@ -6,9 +6,10 @@ import com.prod.contentnews.util.sanitizeNewsText
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.TrustSignal
+import kotlinx.datetime.Clock
 
 fun BackendArticleDto.asExternalModel(): Article {
-    val nowMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
+    val nowMillis = Clock.System.now().toEpochMilliseconds()
     val safePublishedAt = publishedAtEpochMillis.coerceIn(0L, nowMillis)
     return Article(
         id = id,
