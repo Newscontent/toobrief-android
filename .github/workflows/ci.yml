@@ -25,7 +25,7 @@ jobs:
       - name: Review dependencies
         id: review
         continue-on-error: true
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
       - name: Note when review is unavailable
         if: steps.review.outcome != 'success'
         run: |
