@@ -23,10 +23,12 @@ private fun applyPublisherImageReferer(request: io.ktor.client.request.HttpReque
 
 actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Darwin) {
-        installNewsJson()
-        configureRequest {
-            setTimeoutInterval(30.0)
+        engine {
+            configureRequest {
+                setTimeoutInterval(30.0)
+            }
         }
+        installNewsJson()
         defaultRequest {
             header(HttpHeaders.CacheControl, "no-cache")
             if (apiKey.isNotBlank()) {
@@ -37,8 +39,10 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
 
 actual fun createImageHttpClient(apiKey: String): HttpClient =
     HttpClient(Darwin) {
-        configureRequest {
-            setTimeoutInterval(30.0)
+        engine {
+            configureRequest {
+                setTimeoutInterval(30.0)
+            }
         }
         defaultRequest {
             header(

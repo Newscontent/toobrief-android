@@ -306,18 +306,19 @@ enum class FeedHub(
         const val TECHNOLOGY_LABEL = "Technology"
         const val POLITICS_LABEL = "Politics"
 
-        val mediastackStripLabels: List<String> = listOf(
-            GENERAL_LABEL,
-            BUSINESS_LABEL,
-            ENTERTAINMENT_LABEL,
-            HEALTH_LABEL,
-            SCIENCE_LABEL,
-            SPORTS_LABEL,
-            TECHNOLOGY_LABEL,
-            POLITICS_LABEL,
+        /** Fixed home category strip (after Trending + Mind Fuel). */
+        val feedStripHubs: List<FeedHub> = listOf(
+            General,
+            EntertainmentNews,
+            Sports,
+            Technology,
+            PoliticsNews,
         )
 
-        /** Fixed primary strip: Trending + Mind Fuel + Mediastack categories only. */
+        /** Home-strip category chips (subset of Mediastack-aligned labels). */
+        val mediastackStripLabels: List<String> = feedStripHubs.map { it.displayName }
+
+        /** Fixed primary strip: Trending + Mind Fuel + home strip hubs. */
         val primaryStripLabels: List<String> = listOf(
             TRENDING_LABEL,
             DailyRitual.displayName,
@@ -330,15 +331,6 @@ enum class FeedHub(
             ForEveryone.displayName,
             ExamAndCurrentAffairs.displayName,
             HowToUseAi.displayName,
-        )
-
-        /** Fixed home category strip (after Trending + Mind Fuel). */
-        val feedStripHubs: List<FeedHub> = listOf(
-            General,
-            EntertainmentNews,
-            Sports,
-            Technology,
-            PoliticsNews,
         )
 
         fun fromDisplayName(name: String): FeedHub? {

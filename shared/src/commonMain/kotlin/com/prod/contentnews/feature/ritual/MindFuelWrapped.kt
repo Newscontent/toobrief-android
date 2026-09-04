@@ -2,9 +2,10 @@ package com.prod.contentnews.feature.ritual
 
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.UserNewsPreferences
-import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 
 data class MindFuelWrapped(
     val weekKey: String,
@@ -16,7 +17,7 @@ data class MindFuelWrapped(
 fun currentWeekKey(
     nowEpochMs: Long = Clock.System.now().toEpochMilliseconds(),
 ): String {
-    val local = kotlinx.datetime.Instant.fromEpochMilliseconds(nowEpochMs)
+    val local = Instant.fromEpochMilliseconds(nowEpochMs)
         .toLocalDateTime(TimeZone.currentSystemDefault())
     // Simple year-week bucket (ISO-ish): year + day-of-year/7
     val week = ((local.dayOfYear - 1) / 7) + 1

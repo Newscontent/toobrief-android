@@ -6,7 +6,7 @@ import com.prod.contentnews.util.sanitizeNewsText
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.TrustSignal
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 
 fun BackendArticleDto.asExternalModel(): Article {
     val nowMillis = Clock.System.now().toEpochMilliseconds()
