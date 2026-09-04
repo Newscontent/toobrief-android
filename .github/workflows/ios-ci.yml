@@ -1,0 +1,38 @@
+name: iOS CI
+
+on:
+  workflow_call:
+
+concurrency:
+  group: ios-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Compiling for Apple targets requires a macOS runner.
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # generateIosSecrets declares local.properties as an input; create a stub if missing.
+      - name: Create local.properties
+        run: |
+          if [ ! -f local.properties ]; then
+            printf 'NEWS_API_BASE_URL=https://api.eyenewz.com\nUSE_FAKE_NEWS=true\n' > local.properties
+          fi
+
+      - name: Compile shared module for iOS simulator
+        run: ./gradlew :shared:compileKotlinIosSimulatorArm64 --stacktrace
