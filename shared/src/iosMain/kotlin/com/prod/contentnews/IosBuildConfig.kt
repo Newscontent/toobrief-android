@@ -4,7 +4,11 @@ import platform.Foundation.NSBundle
 
 object IosBuildConfig {
     val NEWS_API_BASE_URL: String
-        get() = bundleString("NEWS_API_BASE_URL") ?: IosGradleSecrets.NEWS_API_BASE_URL
+        get() = bundleString("NEWS_API_BASE_URL")
+            // `.xcconfig` treats `//` as a comment, so `https://host` can arrive
+            // truncated to `https:`. Reject anything without a host and fall back.
+            ?.takeIf { it.contains("://") && it.substringAfter("://").isNotBlank() }
+            ?: IosGradleSecrets.NEWS_API_BASE_URL
 
     val NEWS_API_KEY: String
         get() = bundleString("NEWS_API_KEY") ?: IosGradleSecrets.NEWS_API_KEY

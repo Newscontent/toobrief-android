@@ -11,14 +11,15 @@ import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import platform.Foundation.NSUserDefaults
+import kotlin.time.Clock
 
 class IosUserPreferencesRepository : UserPreferencesRepository {
     private val defaults = NSUserDefaults.standardUserDefaults
@@ -209,7 +210,7 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
             if (today !in completedDays && newCount >= DAILY_RITUAL_GOAL) {
                 ritualJustCompleted = true
                 completedDays = (completedDays + today).toMutableSet()
-                val pruneBefore = Clock.System.now()
+                val pruneBefore = Instant.fromEpochMilliseconds(Clock.System.now().toEpochMilliseconds())
                     .toLocalDateTime(TimeZone.currentSystemDefault())
                     .date
                     .minus(60, DateTimeUnit.DAY)
@@ -263,10 +264,13 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
         }
 
         fun todayIso(): String =
-            Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+            Instant.fromEpochMilliseconds(Clock.System.now().toEpochMilliseconds())
+                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .date
+                .toString()
 
         fun yesterdayIso(): String =
-            Clock.System.now()
+            Instant.fromEpochMilliseconds(Clock.System.now().toEpochMilliseconds())
                 .toLocalDateTime(TimeZone.currentSystemDefault())
                 .date
                 .minus(1, DateTimeUnit.DAY)

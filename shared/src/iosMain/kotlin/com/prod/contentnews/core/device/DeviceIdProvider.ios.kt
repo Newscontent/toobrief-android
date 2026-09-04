@@ -1,6 +1,6 @@
 package com.prod.contentnews.core.device
 
-import kotlinx.datetime.Clock
+import kotlin.concurrent.Volatile
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.NSUUID
 
@@ -17,7 +17,7 @@ actual class DeviceIdProvider {
             return existing
         }
         val created = NSUUID().UUIDString?.takeIf { it.isNotBlank() }
-            ?: "ios-${Clock.System.now().toEpochMilliseconds()}"
+            ?: "ios-${kotlin.time.Clock.System.now().toEpochMilliseconds()}"
         defaults.setObject(created, DEVICE_ID_KEY)
         cachedDeviceId = created
         return created

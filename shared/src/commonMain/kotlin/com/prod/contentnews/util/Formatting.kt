@@ -3,7 +3,6 @@ package com.prod.contentnews.util
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.network.RSS_UNDATED_PUBLISHED_AT_EPOCH_MILLIS
 import com.prod.contentnews.core.network.RSS_UNDATED_TAG
-import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -14,7 +13,7 @@ fun Article.relativePublishedTime(): String {
     ) {
         return "Recently"
     }
-    return formatRelativeTime(publishedAtEpochMillis, Clock.System.now().toEpochMilliseconds())
+    return formatRelativeTime(publishedAtEpochMillis, kotlin.time.Clock.System.now().toEpochMilliseconds())
 }
 
 /**
@@ -77,7 +76,7 @@ fun Article.absolutePublishedDate(): String {
     return "${localDate.dayOfMonth} $month ${localDate.year}"
 }
 
-fun formatRelativeTime(epochMillis: Long, nowMillis: Long = Clock.System.now().toEpochMilliseconds()): String {
+fun formatRelativeTime(epochMillis: Long, nowMillis: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()): String {
     val diffMillis = (nowMillis - epochMillis).coerceAtLeast(0)
     val minutes = diffMillis / 60_000
     return when {

@@ -8,6 +8,7 @@ import platform.AVFAudio.AVSpeechSynthesisVoice
 import platform.AVFAudio.AVSpeechSynthesizer
 import platform.AVFAudio.AVSpeechSynthesizerDelegateProtocol
 import platform.AVFAudio.AVSpeechUtterance
+import kotlinx.cinterop.ObjCSignatureOverride
 import platform.darwin.NSObject
 
 actual fun createArticleSpeechReader(): ArticleSpeechReader = IosArticleSpeechReader()
@@ -71,6 +72,7 @@ private class IosArticleSpeechReader : ArticleSpeechReader {
 private class SpeechDelegate(
     private val onSpeakingChanged: (Boolean) -> Unit,
 ) : NSObject(), AVSpeechSynthesizerDelegateProtocol {
+    @ObjCSignatureOverride
     override fun speechSynthesizer(
         synthesizer: AVSpeechSynthesizer,
         didStartSpeechUtterance: AVSpeechUtterance,
@@ -78,6 +80,7 @@ private class SpeechDelegate(
         onSpeakingChanged(true)
     }
 
+    @ObjCSignatureOverride
     override fun speechSynthesizer(
         synthesizer: AVSpeechSynthesizer,
         didFinishSpeechUtterance: AVSpeechUtterance,
@@ -85,6 +88,7 @@ private class SpeechDelegate(
         onSpeakingChanged(false)
     }
 
+    @ObjCSignatureOverride
     override fun speechSynthesizer(
         synthesizer: AVSpeechSynthesizer,
         didCancelSpeechUtterance: AVSpeechUtterance,

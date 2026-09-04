@@ -69,7 +69,6 @@ import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 import com.prod.contentnews.util.sanitizeNewsText
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
 
 private data class MosaicLane(
     val title: String,
@@ -118,7 +117,7 @@ fun SearchRoute(
         results.drop(1).take((visibleCount - 1).coerceAtLeast(0))
     }
     val canShowMore = results.size > visibleCount
-    val nowMillis = remember { Clock.System.now().toEpochMilliseconds() }
+    val nowMillis = remember { kotlin.time.Clock.System.now().toEpochMilliseconds() }
     val breakingStories = remember(results) { results.take(5) }
     val todayStories = remember(results, nowMillis, breakingStories) {
         val used = breakingStories.map { it.id }.toHashSet()

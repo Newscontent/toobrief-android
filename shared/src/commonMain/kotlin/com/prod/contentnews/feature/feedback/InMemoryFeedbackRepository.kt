@@ -4,7 +4,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.datetime.Clock
 
 /**
  * In-memory fallback (iOS / tests). Android uses DataStore persistence.
@@ -19,7 +18,7 @@ class InMemoryFeedbackRepository : FeedbackRepository {
         body: String,
         attachmentUri: String?,
     ): FeedbackItem {
-        val now = Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val item = FeedbackItem(
             id = "fb-$now-${body.hashCode().toUInt()}",
             type = type.name,

@@ -2,7 +2,6 @@ package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.NewsCategory
-import kotlinx.datetime.Clock
 
 internal object EnglishTechRssCatalog {
     val sources: List<VernacularRssSource> = listOf(
@@ -59,7 +58,7 @@ internal object EnglishTechRssCatalog {
     )
 
     fun feedsForLoad(
-        nowEpochMillis: Long = Clock.System.now().toEpochMilliseconds(),
+        nowEpochMillis: Long = kotlin.time.Clock.System.now().toEpochMilliseconds(),
     ): List<VernacularRssSource> {
         if (sources.isEmpty()) return emptyList()
         val window = (nowEpochMillis / 900_000L).toInt().coerceAtLeast(0)

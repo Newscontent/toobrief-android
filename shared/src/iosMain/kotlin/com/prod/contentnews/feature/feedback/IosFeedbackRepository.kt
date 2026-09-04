@@ -3,7 +3,6 @@ package com.prod.contentnews.feature.feedback
 import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.datetime.Clock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import platform.Foundation.NSUserDefaults
@@ -22,11 +21,11 @@ class IosFeedbackRepository : FeedbackRepository {
         val trimmed = body.trim()
         require(trimmed.isNotEmpty()) { "Feedback body required" }
         val item = FeedbackItem(
-            id = "fb-${Clock.System.now().toEpochMilliseconds()}-${Random.nextInt(1000, 9999)}",
+            id = "fb-${kotlin.time.Clock.System.now().toEpochMilliseconds()}-${Random.nextInt(1000, 9999)}",
             type = type.name,
             body = trimmed,
             attachmentUri = attachmentUri?.takeIf { it.isNotBlank() },
-            createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
+            createdAtEpochMs = kotlin.time.Clock.System.now().toEpochMilliseconds(),
             status = "local",
         )
         persist((listOf(item) + state.value).take(MAX_ITEMS))
