@@ -65,6 +65,12 @@ data class AppStrings(
     val attachMedia: String,
     val submitFeedback: String,
     val feedbackSavedLocally: String,
+    // Defaulted so every `english.copy(...)` language picks them up untouched.
+    // English copy is provisional — replace with reviewed wording.
+    val onboardingStepOf: String = "Step %1\$d of %2\$d",
+    val interestsSelectedReady: String = "Trending only — pick more to personalise",
+    val interestsSelectedCount: String = "%1\$d selected",
+    val cityOptionalNational: String = "Optional — skip for national news.",
 )
 
 object LocalizedStrings {

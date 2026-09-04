@@ -25,3 +25,8 @@ jobs:
     name: Android
     uses: ./.github/workflows/android-ci.yml
     secrets: inherit
+
+  ios:
+    name: iOS
+    uses: ./.github/workflows/ios-ci.yml
+    secrets: inherit

@@ -2,10 +2,9 @@ package com.prod.contentnews.core.network
 
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.NewsCategory
-import kotlinx.datetime.Clock
 
 internal object VideoRssCatalog {
-    fun feedsForLoad(nowEpochMillis: Long = Clock.System.now().toEpochMilliseconds()): List<VernacularRssSource> {
+    fun feedsForLoad(nowEpochMillis: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()): List<VernacularRssSource> {
         val window = (nowEpochMillis / 900_000L).toInt().coerceAtLeast(0)
         val rotated = sources.drop(window % sources.size) + sources.take(window % sources.size)
         val viral = rotated.filter { it.category !in TECH_VIDEO_CATEGORIES }.take(6)
