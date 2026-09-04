@@ -4,14 +4,21 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.plugin
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 
 private fun applyPublisherImageReferer(request: io.ktor.client.request.HttpRequestBuilder) {
     val host = request.url.host.lowercase()
-    if (host.contains("ndtvimg.com")) {
-        request.headers.append(HttpHeaders.Referer, "https://www.ndtv.com/")
-    }
+    val referer = when {
+        "ndtvimg.com" in host || host.endsWith("ndtv.com") -> "https://www.ndtv.com/"
+        "thgim.com" in host || "thehindu.com" in host -> "https://www.thehindu.com/"
+        "indianexpress.com" in host -> "https://indianexpress.com/"
+        "news18.com" in host -> "https://www.news18.com/"
+        else -> null
+    } ?: return
+    request.headers.remove(HttpHeaders.Referrer)
+    request.header(HttpHeaders.Referrer, referer)
 }
 
 actual fun createNewsHttpClient(apiKey: String): HttpClient =
@@ -33,12 +40,6 @@ actual fun createImageHttpClient(apiKey: String): HttpClient =
         configureRequest {
             setTimeoutInterval(30.0)
         }
-        install(HttpSend) {
-            intercept { request ->
-                applyPublisherImageReferer(request)
-                execute(request)
-            }
-        }
         defaultRequest {
             header(
                 HttpHeaders.UserAgent,
@@ -50,5 +51,10 @@ actual fun createImageHttpClient(apiKey: String): HttpClient =
             if (apiKey.isNotBlank()) {
                 header("X-API-Key", apiKey)
             }
+        }
+    }.apply {
+        plugin(HttpSend).intercept { request ->
+            applyPublisherImageReferer(request)
+            execute(request)
         }
     }

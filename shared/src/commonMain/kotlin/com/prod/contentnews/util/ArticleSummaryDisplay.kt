@@ -9,6 +9,8 @@ private val hnMetadataPattern = Regex(
 
 const val BRIEF_UPDATING_COPY = "Brief updating…"
 
+const val MIN_FEED_BRIEF_WORDS = 45
+
 fun Article.isWeakSummary(): Boolean {
     if (isMetadataOnly()) return true
     val cleaned = summary.trim()
@@ -30,7 +32,7 @@ fun Article.feedSummaryText(): String? {
     return text.takeIf { it.isNotBlank() }
 }
 
-fun Article.feedBodyText(): String {
+fun Article.feedBodyText(wordLimit: Int = FEED_SUMMARY_WORD_LIMIT): String {
     if (isMetadataOnly() || isWeakSummary()) {
         return BRIEF_UPDATING_COPY
     }
@@ -42,10 +44,17 @@ fun Article.feedBodyText(): String {
         headline = headline,
         summary = publisherTeaser,
         whyItMatters = whyItMatters,
+        takeaways = takeaways,
         tags = tags,
         publisherName = publisher.name,
         categoryName = category.displayName,
+        wordLimit = wordLimit,
     )
+}
+
+fun Article.hasFeedReadyBrief(minWords: Int = MIN_FEED_BRIEF_WORDS): Boolean {
+    val text = feedBodyText()
+    return text != BRIEF_UPDATING_COPY && countWords(text) >= minWords
 }
 
 /**
@@ -105,6 +114,7 @@ fun buildFeedBodyText(
     headline: String,
     summary: String,
     whyItMatters: String?,
+    takeaways: List<String> = emptyList(),
     tags: List<String>,
     publisherName: String,
     categoryName: String,
@@ -126,8 +136,9 @@ fun buildFeedBodyText(
         chunks.add(cleaned)
     }
 
-    addChunk(dedupeRepeatedBrief(summary))
+    addChunk(removeHeadlineEcho(dedupeRepeatedBrief(summary), headline))
     addChunk(whyItMatters)
+    takeaways.forEach { takeaway -> addChunk(removeHeadlineEcho(takeaway, headline)) }
     if (chunks.isEmpty()) {
         addChunk(headline)
     }
@@ -141,6 +152,55 @@ fun buildFeedBodyText(
 
     return chunks.joinToString(" ").toSentenceAwareWordLimit(wordLimit)
 }
+
+internal fun removeHeadlineEcho(text: String, headline: String): String {
+    val cleaned = text.sanitizeNewsText()
+    val headlineWords = normalizedWords(headline)
+    if (cleaned.isBlank() || headlineWords.size < 4) return cleaned
+
+    val sentences = cleaned
+        .split(Regex("(?<=[.!?])\\s+"))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    if (sentences.size <= 1) {
+        return stripHeadlinePrefix(cleaned, headlineWords)
+    }
+
+    val kept = sentences.filterNot { sentence ->
+        val sentenceWords = normalizedWords(sentence)
+        if (sentenceWords.isEmpty()) {
+            false
+        } else {
+            sentenceWords == headlineWords || headlineOverlap(sentenceWords, headlineWords) >= 0.82f
+        }
+    }
+    return kept.joinToString(" ").ifBlank { stripHeadlinePrefix(cleaned, headlineWords) }
+}
+
+private fun stripHeadlinePrefix(text: String, headlineWords: List<String>): String {
+    val textWords = normalizedWords(text)
+    if (textWords.size <= headlineWords.size) return text
+    if (textWords.take(headlineWords.size) != headlineWords) return text
+    return text
+        .split(Regex("\\s+"))
+        .drop(headlineWords.size)
+        .joinToString(" ")
+        .trimStart('.', '!', '?', ':', '-', ' ', '\u2026')
+        .trim()
+}
+
+private fun headlineOverlap(words: List<String>, headlineWords: List<String>): Float {
+    val headlineSet = headlineWords.toSet()
+    val overlap = words.count { it in headlineSet }
+    return overlap.toFloat() / maxOf(words.size, headlineWords.size)
+}
+
+private fun normalizedWords(text: String): List<String> =
+    text.sanitizeNewsText()
+        .lowercase()
+        .split(Regex("\\s+"))
+        .map { word -> word.trim { ch -> !ch.isLetterOrDigit() } }
+        .filter { it.isNotEmpty() }
 
 private fun countWords(text: String): Int =
     text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }

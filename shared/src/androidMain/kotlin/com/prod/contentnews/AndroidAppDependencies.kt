@@ -94,7 +94,7 @@ object AndroidDependencyGraph {
             KtorNewsAnalytics(
                 baseUrl = apiBaseUrl,
                 apiKey = apiKey,
-                deviceIdProvider = { deviceIdProvider.deviceId() },
+                deviceIdProvider = suspend { deviceIdProvider.deviceId() },
                 idTokenProvider = { authRepository.getIdToken() },
             )
         }
@@ -116,7 +116,7 @@ object AndroidDependencyGraph {
         val inboxRepository = getNotificationInbox(appContext)
         val feedbackRepository = DataStoreFeedbackRepository(
             context = appContext,
-            deviceIdProvider = { deviceIdProvider.deviceId() },
+            deviceIdProvider = suspend { deviceIdProvider.deviceId() },
             remoteSubmit = { deviceId, type, body, attachmentUri ->
                 remoteDataSource.submitFeedback(
                     deviceId = deviceId,
@@ -149,7 +149,7 @@ object AndroidDependencyGraph {
             remoteSync = { deviceId, preferences ->
                 remoteDataSource.syncUserState(deviceId, preferences)
             },
-            deviceIdProvider = { deviceIdProvider.deviceId() },
+            deviceIdProvider = suspend { deviceIdProvider.deviceId() },
         )
 
         return AppDependencies(

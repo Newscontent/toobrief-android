@@ -24,6 +24,8 @@ fun refererForImageUrl(imageUrl: String): String? {
     return when {
         "ndtvimg.com" in lowered || "ndtv.com" in lowered -> "https://www.ndtv.com/"
         "thgim.com" in lowered || "thehindu.com" in lowered -> "https://www.thehindu.com/"
+        "indianexpress.com" in lowered -> "https://indianexpress.com/"
+        "news18.com" in lowered -> "https://www.news18.com/"
         else -> null
     }
 }

@@ -65,6 +65,10 @@ data class AppStrings(
     val attachMedia: String,
     val submitFeedback: String,
     val feedbackSavedLocally: String,
+    val onboardingStepOf: String,
+    val interestsSelectedReady: String,
+    val interestsSelectedCount: String,
+    val cityOptionalNational: String,
 )
 
 object LocalizedStrings {
@@ -148,6 +152,10 @@ object LocalizedStrings {
         attachMedia = "Attach media",
         submitFeedback = "Submit",
         feedbackSavedLocally = "Thanks — sent to EyeNewz",
+        onboardingStepOf = "Step %1\$d of %2\$d",
+        interestsSelectedReady = "Trending selected — add more topics or continue",
+        interestsSelectedCount = "%1\$d interests selected",
+        cityOptionalNational = "Optional — skip if you prefer national headlines.",
     )
 
     private val hindi = english.copy(

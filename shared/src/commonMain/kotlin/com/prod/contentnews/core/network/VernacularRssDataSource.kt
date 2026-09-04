@@ -183,7 +183,7 @@ private fun RssItem.toArticle(
     val image = imageUrl?.takeIf { url -> isHttpUrl(url) && !isPlaceholderOrGenericImageUrl(url) }
     if (image == null && !source.allowWithoutImage) return null
     val teaserRaw = description.trim().ifBlank { title.trim() }
-    // One-line RSS teasers feel broken next to ~70-word briefs — skip thin leftovers.
+    // One-line RSS teasers feel broken next to ~65-word briefs — skip thin leftovers.
     // Video/photo feeds often ship short captions; keep those.
     // Title+image cards with a short teaser are still useful in Trending.
     if (!source.isVideoFeed && !source.isPhotoFeed &&

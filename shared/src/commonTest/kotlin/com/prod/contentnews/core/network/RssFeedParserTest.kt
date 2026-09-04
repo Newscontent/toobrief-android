@@ -86,7 +86,7 @@ class RssFeedParserTest {
 
     @Test
     fun expandsShortDescriptionFromContentEncodedButCapsWordLimit() {
-        // Sentence ends near the 70-word target so soft-stretch can snap cleanly.
+        // Sentence ends near the 65-word target so soft-stretch can snap cleanly.
         val fuller = buildString {
             repeat(55) { append("body${it + 1} ") }
             append("and this closes the teaser cleanly.")
