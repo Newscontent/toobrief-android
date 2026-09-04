@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package com.prod.contentnews.core.data
 
 import com.prod.contentnews.core.domain.ArticleRepository
@@ -19,7 +21,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.Clock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -53,7 +54,10 @@ class IosArticleRepository(
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
     private var lastWrapEpochMs: Long = 0L
-    private val protectedArticleIds = linkedSetOf<String>()
+    // `synchronized` does not exist on Kotlin/Native. Copy-on-write behind
+    // @Volatile keeps this readable from any thread without a lock.
+    @kotlin.concurrent.Volatile
+    private var protectedArticleIds: Set<String> = emptySet()
 
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> = articles
 
@@ -109,12 +113,12 @@ class IosArticleRepository(
     override fun protectArticle(articleId: String) {
         val trimmed = articleId.trim()
         if (trimmed.isNotEmpty()) {
-            synchronized(protectedArticleIds) { protectedArticleIds.add(trimmed) }
+            protectedArticleIds = protectedArticleIds + trimmed
         }
     }
 
     override fun unprotectArticle(articleId: String) {
-        synchronized(protectedArticleIds) { protectedArticleIds.remove(articleId.trim()) }
+        protectedArticleIds = protectedArticleIds - articleId.trim()
     }
 
     override fun hasMoreFeed(): Boolean = hasMore
@@ -150,7 +154,7 @@ class IosArticleRepository(
         }
         val visibleCount = unseen.count { it.hasFeedVisual() }
         mutex.withLock {
-            val keepIds = synchronized(protectedArticleIds) { protectedArticleIds.toSet() }
+            val keepIds = protectedArticleIds
             val kept = articles.value.filter { article ->
                 article.isSaved || article.id in keepIds
             }
@@ -238,7 +242,7 @@ class IosArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedLoadMoreResult {
-        val now = Clock.System.now().toEpochMilliseconds()
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         if (now - lastWrapEpochMs < WRAP_COOLDOWN_MS) {
             hasMore = true
             nextCursor = null
