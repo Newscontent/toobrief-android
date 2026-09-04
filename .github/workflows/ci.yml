@@ -21,7 +21,7 @@ jobs:
     # Private repos on Free do not have Dependency graph / GHAS; never block merge on that alone.
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Review dependencies
         id: review
         continue-on-error: true
