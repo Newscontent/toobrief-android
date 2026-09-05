@@ -164,7 +164,7 @@ class ArticleSummaryDisplayTest {
 
     @Test
     fun longSummaryWithoutSentenceBoundaryStopsAtWordLimitAndFullStop() {
-        val summary = List(100) { "word$it" }.joinToString(" ")
+        val summary = List(150) { "word$it" }.joinToString(" ")
         val text = buildFeedBodyText(
             headline = "Headline",
             summary = summary,
@@ -175,7 +175,7 @@ class ArticleSummaryDisplayTest {
         )
 
         assertEquals(FEED_SUMMARY_WORD_LIMIT, text.split(Regex("\\s+")).size)
-        assertTrue(text.endsWith("word64."))
+        assertTrue(text.endsWith("word69."))
         assertFalse(text.endsWith("…"))
     }
 
