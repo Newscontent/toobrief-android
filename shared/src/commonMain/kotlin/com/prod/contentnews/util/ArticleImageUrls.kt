@@ -70,9 +70,9 @@ fun Article.hasRealCoverImage(): Boolean =
 /**
  * Ordered image sources for feed heroes.
  *
- * Screen-sized API WebP proxy first (small download), then publisher/R2 URLs as
- * fallback when the proxy fails (CDN blocks, cold miss). Always includes the
- * proxy when an id exists so the API category last-resort can still paint.
+ * Prefer durable CDN (CloudFront) URLs from the API when present — skips the
+ * VPS image proxy entirely. Fall back to the sized WebP proxy, then publisher
+ * hotlinks (with Referer on device for NDTV/etc.).
  */
 fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<String> {
     val clampedWidth = widthPx.coerceIn(240, 1440)
@@ -88,6 +88,13 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
         return url.contains("/v1/articles/") && url.contains("/image")
     }
 
+    fun isOurCdn(url: String): Boolean {
+        val lowered = url.lowercase()
+        return lowered.contains("cloudfront.net") ||
+            lowered.contains("cdn.eyenewz.com") ||
+            "/heroes/" in lowered
+    }
+
     val publisherUrls = listOfNotNull(
         posterUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
         imageUrl?.takeIf { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) },
@@ -96,6 +103,7 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
         },
     ).filterNot(::isOurProxy).distinct()
 
+    val cdnUrls = publisherUrls.filter(::isOurCdn)
     val publisherWithBare = buildList {
         for (url in publisherUrls) {
             add(url)
@@ -104,6 +112,11 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
     }.distinct()
 
     val hotlinkDirect = publisherWithBare.filter(::isHotlinkProtectedImageUrl)
+
+    // Fast path: our CloudFront/S3 heroes first.
+    if (cdnUrls.isNotEmpty()) {
+        return (cdnUrls + listOfNotNull(proxy) + publisherWithBare).distinct()
+    }
 
     if (publisherWithBare.isEmpty()) {
         val proxied = listOfNotNull(
@@ -117,7 +130,7 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
     if (hotlinkDirect.isNotEmpty()) {
         return (hotlinkDirect + listOfNotNull(proxy) + publisherWithBare).distinct()
     }
-    // Proxy first for fast downloads; publisher URLs remain fallbacks.
+    // Proxy first when no CDN mirror; publisher URLs remain fallbacks.
     return (listOfNotNull(proxy) + publisherWithBare).distinct()
 }
 
@@ -135,12 +148,24 @@ fun Article.directImageUrls(): List<String> =
 
 /**
  * Best small URL for progressive placeholder (thumb before full hero).
- * Prefer a non-proxy publisher URL so the feed is not blank while our
- * image proxy is cold; fall back to the API 320px thumb.
+ * Prefer our CDN hero, then a non-proxy publisher URL, then API 320px thumb.
  */
 fun Article.heroThumbnailUrl(apiBaseUrl: String = ""): String? {
     fun isOurProxy(url: String): Boolean =
         url.contains("/v1/articles/") && url.contains("/image")
+
+    fun isOurCdn(url: String): Boolean {
+        val lowered = url.lowercase()
+        return lowered.contains("cloudfront.net") ||
+            lowered.contains("cdn.eyenewz.com") ||
+            "/heroes/" in lowered
+    }
+
+    val cdn = listOfNotNull(imageUrl, thumbnailUrl, posterUrl)
+        .firstOrNull {
+            isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) && isOurCdn(it)
+        }
+    if (cdn != null) return cdn
 
     val publisher = listOfNotNull(posterUrl, imageUrl, thumbnailUrl)
         .firstOrNull {
