@@ -163,7 +163,8 @@ internal fun removeHeadlineEcho(text: String, headline: String): String {
         .map { it.trim() }
         .filter { it.isNotEmpty() }
     if (sentences.size <= 1) {
-        return stripHeadlinePrefix(cleaned, headlineWords)
+        val stripped = stripHeadlinePrefix(cleaned, headlineWords)
+        return preferFullBrief(cleaned, stripped)
     }
 
     val kept = sentences.filterNot { sentence ->
@@ -174,7 +175,19 @@ internal fun removeHeadlineEcho(text: String, headline: String): String {
             sentenceWords == headlineWords || headlineOverlap(sentenceWords, headlineWords) >= 0.82f
         }
     }
-    return kept.joinToString(" ").ifBlank { stripHeadlinePrefix(cleaned, headlineWords) }
+    val stripped = kept.joinToString(" ").ifBlank { stripHeadlinePrefix(cleaned, headlineWords) }
+    return preferFullBrief(cleaned, stripped)
+}
+
+/**
+ * Prefer the de-echoed brief only when it still has enough words for a feed card.
+ * Otherwise keep the full summary so cards show the ~65-word ClearTake.
+ */
+private fun preferFullBrief(full: String, stripped: String): String {
+    if (stripped.isBlank()) return full
+    if (countWords(stripped) >= MIN_FEED_BRIEF_WORDS) return stripped
+    if (countWords(full) >= MIN_FEED_BRIEF_WORDS) return full
+    return stripped.ifBlank { full }
 }
 
 private fun stripHeadlinePrefix(text: String, headlineWords: List<String>): String {

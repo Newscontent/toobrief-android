@@ -245,24 +245,34 @@ class ArticleSummaryDisplayTest {
     }
 
     @Test
-    fun feedAttributionLineRejectsHeadlineLikePublisher() {
+    fun feedBodyKeepsNearSixtyWordBriefWhenHeadlineEchoWouldGutIt() {
+        val headline = "Farakka rail restoration nears completion; North Bengal train services may"
+        val summary =
+            "Farakka rail restoration nears completion; North Bengal train services may resume soon. " +
+                "Trial runs on the restored tracks have already started, and as part of the trial runs, " +
+                "a goods carriage passed through the down line in Farakka. Many of the North Bengal-bound " +
+                "trains have been suspended since Thursday and were still suspended on Saturday. " +
+                "The cancellations have affected many travel plans for tourists."
         val article = com.prod.contentnews.core.model.Article(
-            id = "1",
-            headline = "Shubman Gill joins 3",
-            summary = "A full summary with enough words to not look weak for the card body display path.",
-            originalUrl = "https://example.com/1",
+            id = "farakka",
+            headline = headline,
+            summary = summary,
+            originalUrl = "https://example.com/farakka",
             publisher = com.prod.contentnews.core.model.Publisher(
-                "bad",
-                "SECTIONS Shubman Gill joins 3",
-                "https://www.livemint.com",
+                "hindu",
+                "The Hindu National",
+                "https://www.thehindu.com",
             ),
-            publishedAtEpochMillis = 1_700_000_000_000L,
-            category = com.prod.contentnews.core.model.NewsCategory.Technology,
+            publishedAtEpochMillis = 1L,
+            category = com.prod.contentnews.core.model.NewsCategory.DistrictNews,
             readingTimeMinutes = 1,
-            summaryOrigin = "bart",
+            summaryOrigin = "publisher",
         )
-        val line = article.feedAttributionLine()
-        assertFalse(line.contains("Shubman Gill", ignoreCase = true))
-        assertTrue(line.endsWith("livemint.com"))
+        val text = article.feedBodyText()
+        val words = text.split(Regex("\\s+")).count { it.isNotEmpty() }
+        assertTrue(words >= MIN_FEED_BRIEF_WORDS, "expected >= $MIN_FEED_BRIEF_WORDS words, got $words: $text")
+        assertTrue(words <= FEED_SUMMARY_WORD_LIMIT)
+        assertTrue(text.contains("Trial runs", ignoreCase = true))
+        assertTrue(text.contains("tourists", ignoreCase = true))
     }
 }

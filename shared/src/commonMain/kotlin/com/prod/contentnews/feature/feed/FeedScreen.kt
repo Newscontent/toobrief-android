@@ -120,6 +120,7 @@ import com.prod.contentnews.ui.theme.feedCardMutedColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.ui.theme.relativeLuminance
 import com.prod.contentnews.util.buildCategoryImagePool
+import com.prod.contentnews.util.FEED_SUMMARY_WORD_LIMIT
 import com.prod.contentnews.util.feedAttributionLine
 import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
@@ -1184,17 +1185,19 @@ fun LumenBriefCard(
 ) {
     val accent = feedAccentColor()
     val muted = feedCardMutedColor()
-    // Bold headline, readable brief body, faint meta.
+    // Bold headline, full ~65-word ClearTake brief, faint meta.
     val headlineSize = if (expandedLayout) 20.sp else 18.sp
     val headlineLineHeight = if (expandedLayout) 26.sp else 24.sp
-    val bodySize = if (expandedLayout) 17.sp else 16.sp
-    val bodyLineHeight = if (expandedLayout) 24.sp else 22.sp
+    val bodySize = if (expandedLayout) 16.sp else 15.sp
+    val bodyLineHeight = if (expandedLayout) 23.sp else 21.sp
     val metaSize = if (expandedLayout) 12.sp else 11.sp
-    val imageSectionWeight = if (expandedLayout) 0.52f else 0.50f
+    // Leave more vertical room for the brief; hero stays dominant but not half the card.
+    val imageSectionWeight = if (expandedLayout) 0.44f else 0.40f
     val textSectionWeight = 1f - imageSectionWeight
     val headlineMaxLines = if (expandedLayout) 3 else 2
-    val bodyMaxLines = if (expandedLayout) 7 else 6
-    val bodyWordLimit = if (expandedLayout) 48 else 34
+    // ~65 words ≈ 8–10 lines at body size; allow full brief without mid-sentence cut.
+    val bodyMaxLines = if (expandedLayout) 11 else 10
+    val bodyWordLimit = FEED_SUMMARY_WORD_LIMIT
     val latestOnOpen by rememberUpdatedState(onOpen)
     val pageAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.92f,
