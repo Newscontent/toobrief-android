@@ -145,7 +145,7 @@ Optional hardening:
 
 - **Android app UI** — no admin screens in the consumer app
 - **News feed contract** — `/v1/feed` unchanged
-- **Separate GitHub repo** — add `backend/admin-ui/` to existing [`trusted-news`](https://github.com/Newscontent/trusted-news) monorepo
+- **Separate GitHub repo** — add `backend/admin-ui/` to existing [`trusted-news`](https://github.com/Newscontent/toobrief-android) monorepo
 
 ## Effort estimate
 

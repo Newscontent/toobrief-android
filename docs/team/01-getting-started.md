@@ -8,7 +8,7 @@
 | **Android Studio** | Latest stable | Android app development |
 | **Git** | 2.x | Version control |
 | **Docker Desktop** | Latest | Local backend (optional) |
-| **GitHub account** | — | Access to `Newscontent/trusted-news` |
+| **GitHub account** | — | Access to `Newscontent/toobrief-android` |
 
 Windows developers: use Android Studio’s embedded JDK for builds. Command-line Gradle needs `JAVA_HOME` pointing at Android Studio’s `jbr` folder if `java` is not on PATH.
 
@@ -17,14 +17,14 @@ Windows developers: use Android Studio’s embedded JDK for builds. Command-line
 ## Clone the repository
 
 ```bash
-git clone https://github.com/Newscontent/trusted-news.git
+git clone https://github.com/Newscontent/toobrief-android.git
 cd trusted-news
 ```
 
 SSH (if configured):
 
 ```bash
-git clone git@github.com:Newscontent/trusted-news.git
+git clone git@github.com:Newscontent/toobrief-android.git
 cd trusted-news
 ```
 

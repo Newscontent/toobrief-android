@@ -1,14 +1,14 @@
 # Cheat Sheet — TooBrief
 
 Quick reference for daily work.  
-Repo: `https://github.com/Newscontent/trusted-news`
+Repo: `https://github.com/Newscontent/toobrief-android`
 
 ---
 
 ## Git
 
 ```bash
-git clone https://github.com/Newscontent/trusted-news.git
+git clone https://github.com/Newscontent/toobrief-android.git
 cd trusted-news
 git checkout main && git pull
 git checkout -b feature/my-change

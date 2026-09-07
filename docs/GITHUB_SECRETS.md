@@ -1,6 +1,6 @@
 # GitHub Actions secrets for trusted-news
 
-Add these in **GitHub → Newscontent/trusted-news → Settings → Secrets and variables → Actions**.
+Add these in **GitHub → Newscontent/toobrief-android → Settings → Secrets and variables → Actions**.
 
 ## VPS deploy (`deploy-backend.yml`)
 

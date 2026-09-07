@@ -11,7 +11,7 @@ You **cannot** compile or run this from Windows. You need a Mac with Apple Silic
 3. Clone **this** repo (not a separate iOS repo):
 
 ```bash
-git clone https://github.com/Newscontent/trusted-news.git
+git clone https://github.com/Newscontent/toobrief-android.git
 cd trusted-news
 git checkout main
 chmod +x gradlew
