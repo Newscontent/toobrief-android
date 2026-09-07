@@ -18,7 +18,7 @@
 		058557BA273AAA24004C7B11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		2152FB032600AC8F00CF470E /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
-		7555FF7B242A565900829871 /* EyeNewz.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EyeNewz.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7555FF7B242A565900829871 /* TooBrief.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TooBrief.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7555FF82242A565900829871 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		7555FF8C242A565B00829871 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D40E5F000100AAAA02 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -64,7 +64,7 @@
 		7555FF7C242A565900829871 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				7555FF7B242A565900829871 /* EyeNewz.app */,
+				7555FF7B242A565900829871 /* TooBrief.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -108,7 +108,7 @@
 			);
 			name = iosApp;
 			productName = iosApp;
-			productReference = 7555FF7B242A565900829871 /* EyeNewz.app */;
+			productReference = 7555FF7B242A565900829871 /* TooBrief.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -120,7 +120,7 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastSwiftUpdateCheck = 1500;
 				LastUpgradeCheck = 1500;
-				ORGANIZATIONNAME = EyeNewz;
+				ORGANIZATIONNAME = TooBrief;
 				TargetAttributes = {
 					7555FF7A242A565900829871 = {
 						CreatedOnToolsVersion = 15.0;
@@ -176,7 +176,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to YES\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\nchmod +x gradlew 2>/dev/null || true\nif [ -f local.properties ]; then\n  API_KEY=$(grep -E '^NEWS_API_KEY=' local.properties | cut -d= -f2- | tr -d '\\r')\n  API_URL=$(grep -E '^NEWS_API_BASE_URL=' local.properties | cut -d= -f2- | tr -d '\\r')\n  USE_FAKE=false\n  if [ \"$CONFIGURATION\" = \"Debug\" ]; then\n    USE_FAKE=$(grep -E '^USE_FAKE_NEWS=' local.properties | cut -d= -f2- | tr -d '\\r')\n  fi\n  {\n    echo \"NEWS_API_KEY = ${API_KEY}\"\n    echo \"NEWS_API_BASE_URL = ${API_URL:-https://api.eyenewz.com}\"\n    echo \"USE_FAKE_NEWS = ${USE_FAKE:-false}\"\n  } > \"$SRCROOT/Configuration/Secrets.xcconfig\"\nfi\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to YES\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\nchmod +x gradlew 2>/dev/null || true\nif [ -f local.properties ]; then\n  API_KEY=$(grep -E '^NEWS_API_KEY=' local.properties | cut -d= -f2- | tr -d '\\r')\n  API_URL=$(grep -E '^NEWS_API_BASE_URL=' local.properties | cut -d= -f2- | tr -d '\\r')\n  USE_FAKE=false\n  if [ \"$CONFIGURATION\" = \"Debug\" ]; then\n    USE_FAKE=$(grep -E '^USE_FAKE_NEWS=' local.properties | cut -d= -f2- | tr -d '\\r')\n  fi\n  {\n    echo \"NEWS_API_KEY = ${API_KEY}\"\n    echo \"NEWS_API_BASE_URL = ${API_URL:-https://api.toobrief.com}\"\n    echo \"USE_FAKE_NEWS = ${USE_FAKE:-false}\"\n  } > \"$SRCROOT/Configuration/Secrets.xcconfig\"\nfi\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

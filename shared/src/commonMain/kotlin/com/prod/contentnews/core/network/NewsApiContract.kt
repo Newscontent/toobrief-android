@@ -141,7 +141,7 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
         else -> imageUrl
     }
     val resolvedShare = shareUrl.ifBlank {
-        "https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=postcard" +
+        "https://toobrief.com/?utm_source=toobrief_app&utm_medium=postcard" +
             "&utm_campaign=share_app&utm_content=$id"
     }
     return SharePostcard(
@@ -149,8 +149,8 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
         title = title,
         imageUrl = resolvedImage,
         shareText = shareText.ifBlank {
-            "EyeNewz · Lumen — news made clear in under a minute.\n\n" +
-                "Open EyeNewz for today's briefs."
+            "TooBrief · Lumen — news made clear in under a minute.\n\n" +
+                "Open TooBrief for today's briefs."
         },
         ctaLabel = ctaLabel.ifBlank { "Share on WhatsApp" },
         insertEveryN = insertEveryN.coerceIn(1, 50),

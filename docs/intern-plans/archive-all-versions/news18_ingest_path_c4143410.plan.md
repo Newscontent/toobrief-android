@@ -1,19 +1,19 @@
 ---
 name: News18 ingest path
-overview: EyeNewz already runs an Inshorts-like aggregator pipeline (RSS/APIs → clean → dedupe/cluster → 60-word summary → quality gate → ranked feed). News18 is not configured today; we will add it via RSS sources plus a GNews domain fallback because News18 RSS currently returns 403 from the VPS.
+overview: TooBrief already runs an Inshorts-like aggregator pipeline (RSS/APIs → clean → dedupe/cluster → 60-word summary → quality gate → ranked feed). News18 is not configured today; we will add it via RSS sources plus a GNews domain fallback because News18 RSS currently returns 403 from the VPS.
 todos: []
 isProject: false
 ---
 
-# EyeNewz news pipeline vs Inshorts + adding News18
+# TooBrief news pipeline vs Inshorts + adding News18
 
 ## Short answer
 
-**Yes — EyeNewz already works like the aggregator model you described**, not like a newspaper that reports every story itself.
+**Yes — TooBrief already works like the aggregator model you described**, not like a newspaper that reports every story itself.
 
 **No — News18 is not in the source list today**, so News18 cards will not appear until we add connectors.
 
-## How EyeNewz fetches news today
+## How TooBrief fetches news today
 
 ```mermaid
 flowchart TD
@@ -34,7 +34,7 @@ flowchart TD
   quality --> rank --> app
 ```
 
-| Inshorts-style step | EyeNewz today | Where |
+| Inshorts-style step | TooBrief today | Where |
 |---|---|---|
 | Publisher feeds / APIs | Official RSS list (~50 sources) + NewsData/GNews/Currents/Mediastack/NewsAPI | [`backend/api/ingest.py`](trusted-news/backend/api/ingest.py) `FEED_SOURCES`, `API_PROVIDERS` |
 | Article extraction / cleaning | HTML strip + text clean | `clean_news_text`, OG/image resolvers |

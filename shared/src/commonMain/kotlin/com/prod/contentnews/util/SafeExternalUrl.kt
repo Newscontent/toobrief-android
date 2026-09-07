@@ -58,8 +58,8 @@ object SafeExternalUrl {
         if (trimmed.startsWith("about:blank", ignoreCase = true)) return true
         return runCatching {
             val host = Url(trimmed).host.lowercase()
-            host == "eyenewz.com" ||
-                host.endsWith(".eyenewz.com") ||
+            host == "toobrief.com" ||
+                host.endsWith(".toobrief.com") ||
                 host == "youtube.com" ||
                 host.endsWith(".youtube.com") ||
                 host == "youtube-nocookie.com" ||

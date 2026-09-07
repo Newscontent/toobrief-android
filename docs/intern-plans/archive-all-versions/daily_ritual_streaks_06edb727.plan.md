@@ -1,6 +1,6 @@
 ---
 name: Daily Ritual Streaks
-overview: Add an EyeNewz-branded Daily Ritual (login-gated daily reading streak) inspired by Inshorts’ flow—welcome + one goal question, a streak dashboard, and a ritual reading mode—reusing the existing learned/streak DataStore fields instead of cloning Inshorts UI or collecting gender/age.
+overview: Add an TooBrief-branded Daily Ritual (login-gated daily reading streak) inspired by Inshorts’ flow—welcome + one goal question, a streak dashboard, and a ritual reading mode—reusing the existing learned/streak DataStore fields instead of cloning Inshorts UI or collecting gender/age.
 todos:
   - id: prefs-streak-rules
     content: "Extend UserNewsPreferences/DataStore: ritual onboarding + completed days; streak bumps on daily goal (10) completion"
@@ -17,11 +17,11 @@ todos:
 isProject: false
 ---
 
-# EyeNewz Daily Ritual (login-gated streaks)
+# TooBrief Daily Ritual (login-gated streaks)
 
 ## Product shape (inspired by, not a clone)
 
-Ship a **Mind Fuel Ritual** under the feed topic strip as **Daily Ritual**—EyeNewz colors/copy, no Inshorts illustrations or “shorts” branding.
+Ship a **Mind Fuel Ritual** under the feed topic strip as **Daily Ritual**—TooBrief colors/copy, no Inshorts illustrations or “shorts” branding.
 
 **V1 includes**
 - Login gate (guests see teaser + Google Sign-In)

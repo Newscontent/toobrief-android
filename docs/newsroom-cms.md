@@ -1,6 +1,6 @@
 # Newsroom CMS (admin dashboard)
 
-EyeNewz editorial workflow for 80-word shorts, living inside the existing admin SPA
+TooBrief editorial workflow for 80-word shorts, living inside the existing admin SPA
 (`api-dashboard`), backed by FastAPI routes under `/api/v1/admin/editorial/*`
 and multi-user RBAC (`staff_users`).
 

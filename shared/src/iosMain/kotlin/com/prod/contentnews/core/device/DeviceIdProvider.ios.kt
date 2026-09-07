@@ -12,6 +12,10 @@ actual class DeviceIdProvider {
         cachedDeviceId?.let { return it }
         val defaults = NSUserDefaults.standardUserDefaults
         val existing = defaults.stringForKey(DEVICE_ID_KEY)
+            ?: defaults.stringForKey(LEGACY_DEVICE_ID_KEY)?.also {
+                defaults.setObject(it, DEVICE_ID_KEY)
+                defaults.removeObjectForKey(LEGACY_DEVICE_ID_KEY)
+            }
         if (!existing.isNullOrBlank()) {
             cachedDeviceId = existing
             return existing
@@ -24,6 +28,7 @@ actual class DeviceIdProvider {
     }
 
     private companion object {
-        const val DEVICE_ID_KEY = "eyenewz_device_id"
+        const val DEVICE_ID_KEY = "toobrief_device_id"
+        const val LEGACY_DEVICE_ID_KEY = "eyenewz_device_id"
     }
 }

@@ -1,6 +1,6 @@
 ---
-name: EyeNewz Landing Page
-overview: Build an Inshorts-inspired static marketing site for EyeNewz at eyenewz.com using HTML/CSS in this repo, served by the existing nginx setup with a simple deploy script (same pattern as legal pages).
+name: TooBrief Landing Page
+overview: Build an Inshorts-inspired static marketing site for TooBrief at toobrief.com using HTML/CSS in this repo, served by the existing nginx setup with a simple deploy script (same pattern as legal pages).
 todos:
   - id: scaffold-website
     content: Create docs/website/ with index.html, styles.css, logo SVG, and Google Play badge asset
@@ -12,7 +12,7 @@ todos:
     content: Add responsive breakpoints (desktop two-column, mobile stacked) and header/footer nav
     status: completed
   - id: nginx-deploy
-    content: Update nginx-eyenewz.conf.example and add backend/sync-website.sh deploy script
+    content: Update nginx-toobrief.conf.example and add backend/sync-website.sh deploy script
     status: completed
   - id: docs-update
     content: Document website deploy in SETUP.md and compliance doc; add Play Store URL placeholder note
@@ -20,7 +20,7 @@ todos:
 isProject: false
 ---
 
-# EyeNewz Inshorts-Style Landing Page
+# TooBrief Inshorts-Style Landing Page
 
 ## Can we do it?
 
@@ -33,26 +33,26 @@ flowchart LR
     legal["docs/privacy + terms"]
   end
   subgraph vps [VPS nginx]
-    root["/var/www/eyenewz/"]
-    legalDir["/var/www/eyenewz-legal/"]
+    root["/var/www/toobrief/"]
+    legalDir["/var/www/toobrief-legal/"]
   end
   website -->|"sync-website.sh"| root
   legal -->|"sync-legal-pages.sh"| legalDir
-  root -->|"eyenewz.com/"| users[Visitors]
+  root -->|"toobrief.com/"| users[Visitors]
   legalDir -->|"/privacy /terms"| users
 ```
 
 ---
 
-## Target layout (Inshorts → EyeNewz)
+## Target layout (Inshorts → TooBrief)
 
-| Section | Inshorts reference | EyeNewz adaptation |
+| Section | Inshorts reference | TooBrief adaptation |
 |---------|-------------------|-------------------|
-| Header | Logo + tagline + nav | EyeNewz logo SVG + **"News that matters — fast."** + links: **Download** (anchor to CTA), **Privacy**, **Terms** |
+| Header | Logo + tagline + nav | TooBrief logo SVG + **"News that matters — fast."** + links: **Download** (anchor to CTA), **Privacy**, **Terms** |
 | Hero left | Phone with article card | CSS phone frame showing a sample tech article (mirrors [`FeedScreen.kt`](trusted-news/shared/src/commonMain/kotlin/com/prod/contentnews/feature/feed/FeedScreen.kt): dark background, white card, blue tap bar) |
 | Hero right | "Stay informed in 60 words." | Same headline (fits your product) + short copy about **trusted tech news in 60 words** |
 | CTA | App Store + Play badges | **Google Play badge only** (per your choice); link stored in one config constant until store goes live |
-| Footer | Minimal | Privacy · Terms · support@eyenewz.com |
+| Footer | Minimal | Privacy · Terms · support@toobrief.com |
 
 **Brand colors** from [`Color.kt`](trusted-news/shared/src/commonMain/kotlin/com/prod/contentnews/ui/theme/Color.kt):
 - Accent headline: `#2196F3` (`FeedAccent`)
@@ -69,7 +69,7 @@ trusted-news/docs/website/
 ├── css/
 │   └── styles.css      # Layout, typography, responsive breakpoints
 └── assets/
-    ├── logo.svg        # Simple EyeNewz mark (blue accent, no external deps)
+    ├── logo.svg        # Simple TooBrief mark (blue accent, no external deps)
     ├── google-play-badge.svg   # Official Google Play badge
     └── hero-article.jpg        # Optional: one tech news photo for phone mockup
 ```
@@ -85,16 +85,16 @@ trusted-news/docs/website/
 
 ## Files to update
 
-### 1. Nginx config — [`backend/nginx-eyenewz.conf.example`](trusted-news/backend/nginx-eyenewz.conf.example)
+### 1. Nginx config — [`backend/nginx-toobrief.conf.example`](trusted-news/backend/nginx-toobrief.conf.example)
 
 Replace the inline `return 200 '...'` stub with static file serving:
 
 ```nginx
-root /var/www/eyenewz;
+root /var/www/toobrief;
 index index.html;
 
-location = /privacy { alias /var/www/eyenewz-legal/privacy.html; }
-location = /terms    { alias /var/www/eyenewz-legal/terms.html; }
+location = /privacy { alias /var/www/toobrief-legal/privacy.html; }
+location = /terms    { alias /var/www/toobrief-legal/terms.html; }
 
 location / {
     try_files $uri $uri/ /index.html;
@@ -106,8 +106,8 @@ location / {
 Mirror [`backend/sync-legal-pages.sh`](trusted-news/backend/sync-legal-pages.sh):
 
 ```bash
-rsync -a --delete docs/website/ /var/www/eyenewz/
-chmod -R 644 /var/www/eyenewz/
+rsync -a --delete docs/website/ /var/www/toobrief/
+chmod -R 644 /var/www/toobrief/
 ```
 
 Run on VPS after pull: `./backend/sync-website.sh && nginx -t && systemctl reload nginx`
@@ -157,8 +157,8 @@ When Play Console listing is live, update to the real URL (documented in [`docs/
 
 1. Open `docs/website/index.html` locally in browser — layout matches Inshorts structure
 2. Resize to mobile — columns stack cleanly
-3. Privacy/Terms links work (relative or absolute `eyenewz.com` paths)
-4. On VPS: `sync-website.sh` → `curl -I https://eyenewz.com` returns 200
+3. Privacy/Terms links work (relative or absolute `toobrief.com` paths)
+4. On VPS: `sync-website.sh` → `curl -I https://toobrief.com` returns 200
 5. Lighthouse: basic SEO meta tags (`title`, `description`, `og:image` optional)
 
 ---

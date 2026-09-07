@@ -46,7 +46,7 @@ class FeedTopicFilterTest {
     }
 
     @Test
-    fun mediastackChipsMapToEyeNewzCategories() {
+    fun mediastackChipsMapToTooBriefCategories() {
         assertEquals(NewsCategory.DistrictNews.name, feedQueryForTopic(FeedHub.GENERAL_LABEL).categories)
         assertEquals(NewsCategory.Business.name, feedQueryForTopic(FeedHub.BUSINESS_LABEL).categories)
         assertEquals(NewsCategory.Entertainment.name, feedQueryForTopic(FeedHub.ENTERTAINMENT_LABEL).categories)

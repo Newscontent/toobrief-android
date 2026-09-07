@@ -28,7 +28,7 @@ val localProperties = Properties().apply {
 val newsApiKey = localProperties.getProperty("NEWS_API_KEY", "").trim()
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
-val newsApiBaseUrl = localProperties.getProperty("NEWS_API_BASE_URL", "https://api.eyenewz.com")
+val newsApiBaseUrl = localProperties.getProperty("NEWS_API_BASE_URL", "https://api.toobrief.com")
     .trim()
     .trimEnd('/')
     .replace("\\", "\\\\")

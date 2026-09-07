@@ -1,6 +1,6 @@
-# Run EyeNewz on iOS (Xcode)
+# Run TooBrief on iOS (Xcode)
 
-The iOS app lives in **this repo** (`iosApp/` + `shared/`). It uses the same Compose UI and the same live API as Android: `https://api.eyenewz.com`.
+The iOS app lives in **this repo** (`iosApp/` + `shared/`). It uses the same Compose UI and the same live API as Android: `https://api.toobrief.com`.
 
 You **cannot** compile or run this from Windows. You need a Mac with Apple Silicon (M1/M2/M3/M4).
 
@@ -22,7 +22,7 @@ java -version
 
 ```
 sdk.dir=/Users/YOUR_MAC_USERNAME/Library/Android/sdk
-NEWS_API_BASE_URL=https://api.eyenewz.com
+NEWS_API_BASE_URL=https://api.toobrief.com
 NEWS_API_KEY=paste_the_key_here
 ```
 
@@ -31,7 +31,7 @@ NEWS_API_KEY=paste_the_key_here
 7. Select the **iosApp** target → **Signing & Capabilities** → Team (your Apple ID). Bundle ID: `com.prod.contentnews`.
 8. Press **Run**. First build can take several minutes (Gradle downloads + compiles `Shared.framework`).
 
-You should see EyeNewz splash, then onboarding or the live feed. No backend or server changes are required.
+You should see TooBrief splash, then onboarding or the live feed. No backend or server changes are required.
 
 ## One-time Mac setup (if the project is already on disk)
 
@@ -48,7 +48,7 @@ chmod +x gradlew
 5. Create or copy `local.properties` in the **repo root** (same file Android uses):
 
 ```
-NEWS_API_BASE_URL=https://api.eyenewz.com
+NEWS_API_BASE_URL=https://api.toobrief.com
 NEWS_API_KEY=your_key_here
 sdk.dir=/Users/YOU/Library/Android/sdk
 ```
@@ -63,7 +63,7 @@ If you do not have the Android SDK on the Mac, install Android Studio (or at lea
 2. Top bar: scheme **iosApp**, destination **iPhone 16** (or any iOS 15+ simulator).
 3. Signing: select the **iosApp** target → **Signing & Capabilities** → Team (your Apple ID). Bundle ID is `com.prod.contentnews`. A free Apple ID is enough for simulator and your own iPhone.
 4. Press **Run** (play). The first build downloads Gradle dependencies and compiles `Shared.framework`. That can take several minutes.
-5. Simulator should show EyeNewz splash, then onboarding or the live feed.
+5. Simulator should show TooBrief splash, then onboarding or the live feed.
 
 ## Physical iPhone
 

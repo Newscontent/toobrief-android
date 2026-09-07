@@ -3,7 +3,7 @@
 sdk.dir=/path/to/Android/Sdk
 
 # Optional — backend base URL (debug/local). Emulator + local API: http://10.0.2.2:8000
-# Production default in build.gradle.kts: https://api.eyenewz.com
+# Production default in build.gradle.kts: https://api.toobrief.com
 # NEWS_API_BASE_URL=http://10.0.2.2:8000
 
 # Optional — backend API key (must match backend API_KEY if set)

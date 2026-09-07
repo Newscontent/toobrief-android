@@ -15,30 +15,48 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.EyeNewz">
+        android:theme="@style/Theme.TooBrief">
         <activity
             android:exported="true"
             android:name=".MainActivity"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.EyeNewz"
+            android:theme="@style/Theme.TooBrief"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Custom scheme: eyenewz://a/{articleId}?ref= -->
+            <!-- Custom schemes: toobrief:// and legacy eyenewz:// -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="toobrief" android:host="a" />
+                <data android:scheme="toobrief" android:host="article" />
                 <data android:scheme="eyenewz" android:host="a" />
                 <data android:scheme="eyenewz" android:host="article" />
             </intent-filter>
-            <!-- App Links: https://eyenewz.com/a/{articleId}?ref= (verify later via Digital Asset Links) -->
+            <!-- App Links: https://toobrief.com/... (+ legacy eyenewz.com hosts) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="toobrief.com"
+                    android:pathPrefix="/a/" />
+                <data
+                    android:scheme="https"
+                    android:host="www.toobrief.com"
+                    android:pathPrefix="/a/" />
+                <data
+                    android:scheme="https"
+                    android:host="tech.toobrief.com"
+                    android:pathPrefix="/a/" />
+                <data
+                    android:scheme="https"
+                    android:host="tech.toobrief.com"
+                    android:pathPrefix="/story/" />
                 <data
                     android:scheme="https"
                     android:host="eyenewz.com"

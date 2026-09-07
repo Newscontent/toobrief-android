@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">EyeNewz</string>
+    <string name="app_name">TooBrief</string>
     <string name="notification_action_bookmark">ବୁକମାର୍କ</string>
     <string name="notification_action_open">ଖୋଲନ୍ତୁ</string>
-    <string name="daily_spark_widget_label">EyeNewz Daily Spark</string>
+    <string name="daily_spark_widget_label">TooBrief Daily Spark</string>
     <string name="daily_spark_widget_title">Mind Fuel</string>
-    <string name="daily_spark_widget_progress">ପଢ଼ିବାକୁ EyeNewz ଖୋଲନ୍ତୁ</string>
+    <string name="daily_spark_widget_progress">ପଢ଼ିବାକୁ TooBrief ଖୋଲନ୍ତୁ</string>
     <string name="daily_spark_widget_cta">ଜାରି ରଖିବାକୁ ଟ୍ୟାପ୍ କରନ୍ତୁ</string>
 </resources>

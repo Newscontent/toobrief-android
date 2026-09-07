@@ -220,7 +220,7 @@ private fun NotificationInboxRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = item.title.ifBlank { "EyeNewz" },
+                text = item.title.ifBlank { "TooBrief" },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.Bold,
                 maxLines = 2,

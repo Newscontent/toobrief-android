@@ -1,4 +1,4 @@
-# EyeNewz — Setup Guide
+# TooBrief — Setup Guide
 
 Complete setup for GitHub organization, CI/CD, VPS backend, and Play Store release.
 
@@ -9,7 +9,7 @@ Complete setup for GitHub organization, CI/CD, VPS backend, and Play Store relea
 ### Create the org
 1. Go to [https://github.com/settings/organizations](https://github.com/settings/organizations)
 2. Click **New organization** → choose **Free** plan
-3. Name suggestion: `eyenewz` or your brand name
+3. Name suggestion: `toobrief` or your brand name
 4. Add your personal account as **Owner**
 
 ### Create the repository
@@ -23,7 +23,7 @@ Complete setup for GitHub organization, CI/CD, VPS backend, and Play Store relea
 cd c:\Users\HARSHAL\AndroidStudioProjects\Newscontent
 git init
 git add .
-git commit -m "Initial production-ready EyeNewz stack"
+git commit -m "Initial production-ready TooBrief stack"
 git branch -M main
 git remote add origin git@github.com:YOUR_ORG/trusted-news.git
 git push -u origin main
@@ -92,20 +92,20 @@ git clone https://github.com/YOUR_ORG/trusted-news.git .
 ```
 
 ### DNS (required for HTTPS)
-In your domain panel for `eyenewz.com`:
+In your domain panel for `toobrief.com`:
 
 | Type | Name | Value |
 |------|------|-------|
 | A | `api` | `76.13.25.110` |
 | A | `tech` | `76.13.25.110` |
-| CNAME | `technology` | `tech.eyenewz.com` |
-| CNAME | `eyenews` | `eyenewz.com` |
+| CNAME | `technology` | `tech.toobrief.com` |
+| CNAME | `eyenews` | `toobrief.com` |
 
 Wait 5–30 minutes for propagation.
 
-Then enable the tech vhost from `backend/nginx-tech.eyenewz.conf.example` and run Certbot for `tech.eyenewz.com`. Add `https://tech.eyenewz.com` to `ALLOWED_ORIGINS` (already in `.env.example`).
+Then enable the tech vhost from `backend/nginx-tech.toobrief.conf.example` and run Certbot for `tech.toobrief.com`. Add `https://tech.toobrief.com` to `ALLOWED_ORIGINS` (already in `.env.example`).
 
-The `eyenews` CNAME is a spelling alias (`eyenews.eyenewz.com` → EyeNewz). It does **not** capture visits to `eyenews.com` — that is a separate domain you would have to buy. After DNS, enable `backend/nginx-eyenews.eyenewz.conf.example` and `certbot --nginx -d eyenews.eyenewz.com`.
+The `eyenews` CNAME is a spelling alias (`toobrief.com` → TooBrief). It does **not** capture visits to `eyenews.com` — that is a separate domain you would have to buy. After DNS, enable `backend/nginx-eyenews.toobrief.conf.example` and `certbot --nginx -d toobrief.com`.
 
 ### Deploy backend
 ```bash
@@ -118,16 +118,16 @@ chmod +x deploy.sh
 
 ### Verify
 ```bash
-curl https://api.eyenewz.com/health
-curl "https://api.eyenewz.com/v1/feed?pageSize=5"
+curl https://api.toobrief.com/health
+curl "https://api.toobrief.com/v1/feed?pageSize=5"
 ```
 
 ### Privacy pages (Play Store requirement)
 Host static pages at:
-- `https://eyenewz.com/privacy`
-- `https://eyenewz.com/terms`
+- `https://toobrief.com/privacy`
+- `https://toobrief.com/terms`
 
-You can add these to your existing EyeNewz site or serve via Caddy file server.
+You can add these to your existing TooBrief site or serve via Caddy file server.
 
 ---
 
@@ -135,8 +135,8 @@ You can add these to your existing EyeNewz site or serve via Caddy file server.
 
 | Setting | Location | Value |
 |---------|----------|-------|
-| API URL | `androidApp/build.gradle.kts` | `https://api.eyenewz.com` |
-| App name | `strings.xml` | EyeNewz |
+| API URL | `androidApp/build.gradle.kts` | `https://api.toobrief.com` |
+| App name | `strings.xml` | TooBrief |
 | Package | `applicationId` | `com.prod.contentnews` |
 
 ### Local debug against emulator + local API
@@ -180,9 +180,9 @@ Download AAB from **Actions → release-bundle → Artifacts**
 
 ### Before first upload
 1. Create [Google Play Developer account](https://play.google.com/console) ($25 one-time)
-2. Create app → **EyeNewz**
+2. Create app → **TooBrief**
 3. Complete:
-   - Privacy policy URL: `https://eyenewz.com/privacy`
+   - Privacy policy URL: `https://toobrief.com/privacy`
    - Data safety form (cached articles, preferences, no account in V1)
    - Content rating questionnaire
    - News app declaration
@@ -205,7 +205,7 @@ Download AAB from **Actions → release-bundle → Artifacts**
 
 ### Android
 - `ContentNewsApplication` singleton (fixes rotation/sync bug)
-- Ktor client → `https://api.eyenewz.com/v1/feed`
+- Ktor client → `https://api.toobrief.com/v1/feed`
 - Fake data fallback if API unreachable
 - Pull-to-refresh on feed
 - Trust/license panel on feed + article
@@ -232,7 +232,7 @@ Download AAB from **Actions → release-bundle → Artifacts**
 
 | Item | Priority |
 |------|----------|
-| Publish privacy + terms pages on eyenewz.com | P0 |
+| Publish privacy + terms pages on toobrief.com | P0 |
 | Create release keystore + Play Console listing | P0 |
 | Crash reporting (Firebase Crashlytics / Sentry) | P1 |
 | More unit + Compose UI tests | P1 |
@@ -247,7 +247,7 @@ Download AAB from **Actions → release-bundle → Artifacts**
 - [ ] GitHub org + repo created
 - [ ] Code pushed to `main`
 - [ ] GitHub Actions secrets configured
-- [ ] DNS `api.eyenewz.com` → VPS IP
+- [ ] DNS `api.toobrief.com` → VPS IP
 - [ ] Backend deployed (`./deploy.sh`)
 - [ ] `/health` and `/v1/feed` return data
 - [ ] Privacy policy live

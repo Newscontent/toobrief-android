@@ -1,6 +1,6 @@
 ---
 name: Unique feed swipe
-overview: "Replace the Inshorts-style full-page vertical cards with an EyeNewz “Signal Deck”: peek of the next story, depth transforms while swiping, and an editorial card layout so the feed no longer feels copied."
+overview: "Replace the Inshorts-style full-page vertical cards with an TooBrief “Signal Deck”: peek of the next story, depth transforms while swiping, and an editorial card layout so the feed no longer feels copied."
 todos: []
 isProject: false
 ---
@@ -36,7 +36,7 @@ flowchart TB
 ## Card layout (anti-Inshorts)
 Rename and redesign `InshortsArticleCard` → `SignalDeckCard`:
 
-| Was (Inshorts-like) | Becomes (EyeNewz) |
+| Was (Inshorts-like) | Becomes (TooBrief) |
 |---|---|
 | Split 50/50 image then text | Full-bleed cinematic hero (~65%) |
 | Headline only under image | Headline + publisher chip over hero with bottom gradient |

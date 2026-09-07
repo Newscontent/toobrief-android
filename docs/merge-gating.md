@@ -23,7 +23,7 @@ Workflow [`.github/workflows/ci.yml`](../workflows/ci.yml) exposes a single aggr
 Or via CLI (needs `admin:org` / repo admin on a paid plan):
 
 ```bash
-gh api -X POST repos/Newscontent/eyenewz-android/rulesets \
+gh api -X POST repos/Newscontent/toobrief-android/rulesets \
   --input - <<'EOF'
 {
   "name": "main-requires-ci",

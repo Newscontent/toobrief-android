@@ -1,6 +1,6 @@
 ---
-name: EyeNewz Impact Roadmap
-overview: "A product + engineering roadmap to differentiate EyeNewz from Inshorts: fix freshness/images/category feeds first, then build an India-youth “Mind Fuel” product (AI + current affairs + curated viral), with clear ROI and anti–brain-rot positioning."
+name: TooBrief Impact Roadmap
+overview: "A product + engineering roadmap to differentiate TooBrief from Inshorts: fix freshness/images/category feeds first, then build an India-youth “Mind Fuel” product (AI + current affairs + curated viral), with clear ROI and anti–brain-rot positioning."
 todos:
   - id: phase0-fresh-feed
     content: Replace-on-refresh + hub-specific /v1/feed + new-story count UX
@@ -23,15 +23,15 @@ todos:
 isProject: false
 ---
 
-# EyeNewz: World-class differentiation & impact roadmap
+# TooBrief: World-class differentiation & impact roadmap
 
 ## Product thesis (what Inshorts is not)
 
-Inshorts = **generic short news for everyone**. EyeNewz should be:
+Inshorts = **generic short news for everyone**. TooBrief should be:
 
 **Mind Fuel for India** — a daily intellectual habit that replaces doomscroll with *skill-building dopamine*: AI/LLM, careers/layoffs, competitive-exam current affairs, and *curated* viral (not raw Reels).
 
-| Inshorts | EyeNewz wedge |
+| Inshorts | TooBrief wedge |
 |----------|----------------|
 | One mixed feed | **Mission hubs** with separate content pipelines |
 | Headline + 60 words | **Dual layer**: 60-word brief + “Why it matters / How to try / Exam angle” |
@@ -143,7 +143,7 @@ flowchart TB
 
 ### Growth loops
 1. **Share card** (already shipping) with exam/AI angle quote
-2. Coaching institutes / colleges: daily CA PDF from EyeNewz
+2. Coaching institutes / colleges: daily CA PDF from TooBrief
 3. WhatsApp channel / Telegram digest
 4. SEO site [`docs/website`](docs/website) + Play Store ASO (already started)
 

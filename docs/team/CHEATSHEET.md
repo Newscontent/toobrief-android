@@ -1,4 +1,4 @@
-# Cheat Sheet — EyeNewz
+# Cheat Sheet — TooBrief
 
 Quick reference for daily work.  
 Repo: `https://github.com/Newscontent/trusted-news`
@@ -34,7 +34,7 @@ gradlew.bat :androidApp:lintDebug
 
 **APK:** `androidApp/build/outputs/apk/debug/androidApp-debug.apk`  
 **Package ID:** `com.prod.contentnews`  
-**Display name:** EyeNewz
+**Display name:** TooBrief
 
 ---
 
@@ -54,10 +54,10 @@ curl "http://127.0.0.1:8000/v1/feed?pageSize=5"
 
 | URL | Purpose |
 |-----|---------|
-| `https://api.eyenewz.com/health` | Health |
-| `https://api.eyenewz.com/v1/feed?pageSize=30` | Feed |
-| `https://api.eyenewz.com/v1/search?q=kotlin` | Search |
-| `https://api.eyenewz.com/v1/articles/{id}/image` | Hero image |
+| `https://api.toobrief.com/health` | Health |
+| `https://api.toobrief.com/v1/feed?pageSize=30` | Feed |
+| `https://api.toobrief.com/v1/search?q=kotlin` | Search |
+| `https://api.toobrief.com/v1/articles/{id}/image` | Hero image |
 
 ---
 
@@ -94,9 +94,9 @@ docker compose logs -f api
 
 | Page | URL |
 |------|-----|
-| Privacy | https://eyenewz.com/privacy |
-| Terms | https://eyenewz.com/terms |
-| Takedown | legal@eyenewz.com |
+| Privacy | https://toobrief.com/privacy |
+| Terms | https://toobrief.com/terms |
+| Takedown | legal@toobrief.com |
 
 **Source files:** `docs/privacy-policy.html`, `docs/terms-of-service.html`
 

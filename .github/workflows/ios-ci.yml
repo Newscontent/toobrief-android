@@ -31,7 +31,7 @@ jobs:
       - name: Create local.properties
         run: |
           if [ ! -f local.properties ]; then
-            printf 'NEWS_API_BASE_URL=https://api.eyenewz.com\nUSE_FAKE_NEWS=true\n' > local.properties
+            printf 'NEWS_API_BASE_URL=https://api.toobrief.com\nUSE_FAKE_NEWS=true\n' > local.properties
           fi
 
       - name: Compile shared module for iOS simulator

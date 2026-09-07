@@ -1,4 +1,4 @@
-# EyeNewz growth, coaching, and ROI
+# TooBrief growth, coaching, and ROI
 
 ## Positioning
 **Mind Fuel for India** — replace 20 minutes of brain-rot with 8 minutes of learning dopamine (AI + current affairs + careers).
@@ -13,7 +13,7 @@
 | Ad Ops readiness after D7 retention gate | Entertainment/festival poster factory as core feed |
 | GenAI for summaries + caption variants | Full K8s / Redis Enterprise premature scale |
 
-EyeNewz wins as **learning-utility short news**, not “another Inshorts” or “Public lite.”
+TooBrief wins as **learning-utility short news**, not “another Inshorts” or “Public lite.”
 
 ## Notification product loop (priority 1)
 - Lane templates: Exam / AI / Civic / Breaking with A/B titles (`notification_templates.py`)
@@ -37,7 +37,7 @@ Learned cards surface **Share this brief →**. Weekly postcard packs via admin 
 ## Coaching / college digests (B2B)
 1. Daily **Current Affairs** hub export (10 briefs) as PDF or WhatsApp channel.
 2. Weekly **AI for exams / interviews** pack from New AI Models + How to Use AI.
-3. White-label option later: institute logo + EyeNewz briefs.
+3. White-label option later: institute logo + TooBrief briefs.
 
 Pilot: 1–2 coaching centers in Tier-1/2 cities; measure weekly open rate.
 

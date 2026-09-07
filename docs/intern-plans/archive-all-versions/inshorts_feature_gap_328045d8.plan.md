@@ -1,17 +1,17 @@
 ---
 name: Inshorts feature gap
-overview: EyeNewz does not have everything Inshorts lists. You already cover the core short-news loop; several Inshorts marketing features are missing or only partial.
+overview: TooBrief does not have everything Inshorts lists. You already cover the core short-news loop; several Inshorts marketing features are missing or only partial.
 todos: []
 isProject: false
 ---
 
-# EyeNewz vs Inshorts — do we have it all?
+# TooBrief vs Inshorts — do we have it all?
 
 **Short answer: No.** You have the core Inshorts-like experience (~70-word cards, vertical swipe, categories/hubs, open original, search, offline, videos). You do **not** match Inshorts on Hindi content, home widget, proper share sheet, daily breaking-news push, and broad India current-affairs positioning.
 
-## Already in EyeNewz (HAS)
+## Already in TooBrief (HAS)
 
-| Inshorts claim | EyeNewz |
+| Inshorts claim | TooBrief |
 |---|---|
 | Short crisp summaries | Yes — ~70-word briefs ([`Formatting.kt`](shared/src/commonMain/kotlin/com/prod/contentnews/util/Formatting.kt), backend summarize) |
 | Multi-source headlines | Yes — RSS from many publishers ([`ingest.py`](backend/api/ingest.py)) |
@@ -38,13 +38,13 @@ isProject: false
 | Inshorts claim | Status |
 |---|---|
 | Home screen widget | **Missing** |
-| UPSC / exam positioning | **Not a product goal for EyeNewz** (and you shouldn’t copy that claim) |
-| “Best of 2015 / press quotes” style marketing | Listing copy only — write your own EyeNewz story |
+| UPSC / exam positioning | **Not a product goal for TooBrief** (and you shouldn’t copy that claim) |
+| “Best of 2015 / press quotes” style marketing | Listing copy only — write your own TooBrief story |
 
 ## Positioning difference (important)
 
 Inshorts = **general India current affairs** in 60 words.  
-EyeNewz = **tech/AI briefs** (now with hubs for everyone + builders).
+TooBrief = **tech/AI briefs** (now with hubs for everyone + builders).
 
 You should **not** claim “all Inshorts features” or UPSC prep on Play Store. Claim what you actually ship.
 

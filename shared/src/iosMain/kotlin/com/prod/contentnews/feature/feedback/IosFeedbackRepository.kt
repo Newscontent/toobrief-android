@@ -50,7 +50,7 @@ class IosFeedbackRepository : FeedbackRepository {
     }
 
     private companion object {
-        const val KEY = "eyenewz_feedback_items_json"
+        const val KEY = "toobrief_feedback_items_json"
         const val MAX_ITEMS = 100
         val json = Json {
             ignoreUnknownKeys = true

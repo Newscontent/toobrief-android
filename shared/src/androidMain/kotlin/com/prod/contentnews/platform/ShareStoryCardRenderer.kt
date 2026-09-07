@@ -129,7 +129,7 @@ internal object ShareStoryCardRenderer {
             canvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), HERO_HEIGHT.toFloat(), fill)
         }
 
-        // Brand row: red square + eyenewz
+        // Brand row: red square + toobrief
         var y = brandBlockTop.toFloat()
         val chipSize = 44f
         val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_TEAL }
@@ -151,7 +151,7 @@ internal object ShareStoryCardRenderer {
             }
         }
         canvas.drawText(
-            "eyenewz",
+            "toobrief",
             contentLeft + chipSize + 16f,
             y + chipSize - 10f,
             brandPaint,

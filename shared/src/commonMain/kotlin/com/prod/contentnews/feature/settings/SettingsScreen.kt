@@ -323,8 +323,8 @@ fun SettingsRoute(
                 },
                 onShareApp = {
                     com.prod.contentnews.platform.shareText(
-                        title = "EyeNewz",
-                        text = "EyeNewz — AI, careers & current affairs in minutes.\nhttps://eyenewz.com",
+                        title = "TooBrief",
+                        text = "TooBrief — AI, careers & current affairs in minutes.\nhttps://toobrief.com",
                     )
                 },
                 onRateApp = { openAppStoreListing() },
@@ -1188,11 +1188,11 @@ private fun ChipList(
 }
 
 object LegalUrls {
-    const val PRIVACY_POLICY = "https://eyenewz.com/privacy"
-    const val TERMS_OF_SERVICE = "https://eyenewz.com/terms"
-    const val COPYRIGHT_POLICY = "https://eyenewz.com/copyright"
-    const val GRIEVANCE_OFFICER = "https://eyenewz.com/grievance"
-    const val CONTENT_GUIDELINES = "https://eyenewz.com/content"
-    const val DISCLAIMER = "https://eyenewz.com/disclaimer"
-    const val CONTENT_TAKEDOWN = "mailto:legal@eyenewz.com?subject=EyeNewz%20takedown"
+    const val PRIVACY_POLICY = "https://toobrief.com/privacy"
+    const val TERMS_OF_SERVICE = "https://toobrief.com/terms"
+    const val COPYRIGHT_POLICY = "https://toobrief.com/copyright"
+    const val GRIEVANCE_OFFICER = "https://toobrief.com/grievance"
+    const val CONTENT_GUIDELINES = "https://toobrief.com/content"
+    const val DISCLAIMER = "https://toobrief.com/disclaimer"
+    const val CONTENT_TAKEDOWN = "mailto:legal@toobrief.com?subject=TooBrief%20takedown"
 }

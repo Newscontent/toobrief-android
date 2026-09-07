@@ -62,7 +62,7 @@ class DataStoreFeedbackRepository(
         val remote = remoteSubmit
         val serverId = if (remote != null) {
             remote(deviceId, type.name, trimmed, attachmentUri)
-                ?: error("Could not reach EyeNewz. Check your connection and try again.")
+                ?: error("Could not reach TooBrief. Check your connection and try again.")
         } else {
             null
         }

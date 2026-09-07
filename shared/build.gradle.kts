@@ -107,10 +107,10 @@ val generateIosSecrets by tasks.registering {
             value.replace("\\", "\\\\").replace("\"", "\\\"")
         val apiKey = escape(props.getProperty("NEWS_API_KEY", "").trim())
         val apiUrl = escape(
-            props.getProperty("NEWS_API_BASE_URL", "https://api.eyenewz.com")
+            props.getProperty("NEWS_API_BASE_URL", "https://api.toobrief.com")
                 .trim()
                 .trimEnd('/'),
-        ).ifBlank { "https://api.eyenewz.com" }
+        ).ifBlank { "https://api.toobrief.com" }
         val useFake = false
         val dir = outputDir.get().asFile
         dir.mkdirs()

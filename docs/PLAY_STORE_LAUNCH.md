@@ -23,7 +23,7 @@ nano .env
 ```env
 POSTGRES_PASSWORD=YourStrongPassword123!
 INGEST_INTERVAL_MINUTES=30
-CADDY_EMAIL=admin@eyenewz.com
+CADDY_EMAIL=admin@toobrief.com
 ```
 
 ```bash
@@ -40,34 +40,34 @@ If nginx already uses port 80:
 ```bash
 # Use backend/nginx-api.conf.example
 nginx -t && systemctl reload nginx
-certbot --nginx -d api.eyenewz.com
+certbot --nginx -d api.toobrief.com
 ```
 
-Verify: `curl https://api.eyenewz.com/health`
+Verify: `curl https://api.toobrief.com/health`
 
 ---
 
 ## PART B — Legal pages (15 min)
 
-Upload to eyenewz.com (map each HTML file to the path; nginx/Caddy rewrite without `.html` if needed):
+Upload to toobrief.com (map each HTML file to the path; nginx/Caddy rewrite without `.html` if needed):
 
 | File | URL |
 |------|-----|
-| `docs/privacy-policy.html` | https://eyenewz.com/privacy |
-| `docs/terms-of-service.html` | https://eyenewz.com/terms |
-| `docs/copyright-and-takedown.html` | https://eyenewz.com/copyright |
-| `docs/grievance-officer.html` | https://eyenewz.com/grievance |
-| `docs/content-guidelines.html` | https://eyenewz.com/content |
-| `docs/disclaimer.html` | https://eyenewz.com/disclaimer |
+| `docs/privacy-policy.html` | https://toobrief.com/privacy |
+| `docs/terms-of-service.html` | https://toobrief.com/terms |
+| `docs/copyright-and-takedown.html` | https://toobrief.com/copyright |
+| `docs/grievance-officer.html` | https://toobrief.com/grievance |
+| `docs/content-guidelines.html` | https://toobrief.com/content |
+| `docs/disclaimer.html` | https://toobrief.com/disclaimer |
 
-**Play Console:** Privacy policy URL = `https://eyenewz.com/privacy`.
+**Play Console:** Privacy policy URL = `https://toobrief.com/privacy`.
 
 **Play listing short description (news aggregator, not “we own the news”):**  
 `60-word news briefs with source name. Open the original publisher for the full story.`
 
 **Play listing full description must include:** we summarise and link out; publishers own original articles; not affiliated with named publishers.
 
-**Before production:** put a real person name + registered office on `docs/grievance-officer.html` (IT Rules). Create mailboxes `legal@`, `privacy@`, `grievance@` eyenewz.com.
+**Before production:** put a real person name + registered office on `docs/grievance-officer.html` (IT Rules). Create mailboxes `legal@`, `privacy@`, `grievance@` toobrief.com.
 
 ---
 
@@ -100,7 +100,7 @@ Until that is configured, release builds hide the long developer error and show 
 
 **Short description:** Mind Fuel for India — AI, careers & current affairs in 60 seconds.
 
-**Privacy URL:** https://eyenewz.com/privacy
+**Privacy URL:** https://toobrief.com/privacy
 
 **Data safety:** Crash logs (Crashlytics), cached articles on device, no account, no data sold.
 

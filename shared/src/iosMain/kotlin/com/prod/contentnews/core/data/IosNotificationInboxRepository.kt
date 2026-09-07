@@ -42,14 +42,20 @@ class IosNotificationInboxRepository : NotificationInboxRepository {
     }
 
     private fun load(): List<InboxNotification> {
-        val raw = defaults.stringForKey(INBOX_KEY) ?: return emptyList()
+        val raw = defaults.stringForKey(INBOX_KEY)
+            ?: defaults.stringForKey(LEGACY_INBOX_KEY)?.also {
+                defaults.setObject(it, INBOX_KEY)
+                defaults.removeObjectForKey(LEGACY_INBOX_KEY)
+            }
+            ?: return emptyList()
         return runCatching {
             json.decodeFromString(ListSerializer(InboxNotification.serializer()), raw)
         }.getOrDefault(emptyList())
     }
 
     private companion object {
-        const val INBOX_KEY = "eyenewz_notification_inbox_json"
+        const val INBOX_KEY = "toobrief_notification_inbox_json"
+        const val LEGACY_INBOX_KEY = "eyenewz_notification_inbox_json"
         const val MAX_ITEMS = 100
         val json = Json {
             ignoreUnknownKeys = true

@@ -26,9 +26,9 @@ class SharePostcardFeedPagesTest {
             id = "pc1",
             title = "Share",
             imageUrl = "https://example.com/pc.webp",
-            shareText = "Try EyeNewz",
+            shareText = "Try TooBrief",
             insertEveryN = 3,
-            shareUrl = "https://eyenewz.com/?utm_content=pc1",
+            shareUrl = "https://toobrief.com/?utm_content=pc1",
         )
         val pages = buildFeedPages((1..7).map { article("a$it") }, postcard)
         val kinds = pages.map {

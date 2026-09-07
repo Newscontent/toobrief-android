@@ -27,7 +27,7 @@ In-app shares now format as:
 - Bold headline
 - 1–2 line brief
 - Link
-- Brand line: EyeNewz · Mind Fuel for India
+- Brand line: TooBrief · Mind Fuel for India
 
 Postcard CTA: **Share on WhatsApp** with UTM on `shareUrl`.
 

@@ -246,7 +246,7 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
                 requestMethod = "GET"
                 setRequestProperty(
                     "User-Agent",
-                    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 EyeNewzPush/1.0",
+                    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 TooBriefPush/1.0",
                 )
                 setRequestProperty("Accept", "image/jpeg,image/png,image/webp,image/*;q=0.8")
             }

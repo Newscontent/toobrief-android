@@ -1,6 +1,6 @@
 ---
 name: Fresh feed product lanes
-overview: Fix the three concrete app problems first (stale refresh, blurry/slow images, category-specific feeds), then outline a phased product strategy so EyeNewz becomes an anti–brain-rot learning feed for exam aspirants, tech/AI readers, and curious youth—without cloning Inshorts or illegally scraping Instagram.
+overview: Fix the three concrete app problems first (stale refresh, blurry/slow images, category-specific feeds), then outline a phased product strategy so TooBrief becomes an anti–brain-rot learning feed for exam aspirants, tech/AI readers, and curious youth—without cloning Inshorts or illegally scraping Instagram.
 todos:
   - id: fix-refresh-room
     content: Replace unsaved Room feed on refresh; raise pageSize; up-to-date UX
@@ -69,7 +69,7 @@ flowchart LR
 
 ## Phase 2 — Product positioning (not another Inshorts)
 
-Position EyeNewz as **“signal that upgrades you”** — short cards, but with purpose lanes for different ages:
+Position TooBrief as **“signal that upgrades you”** — short cards, but with purpose lanes for different ages:
 
 | Lane | Who | What cards feel like |
 |------|-----|----------------------|

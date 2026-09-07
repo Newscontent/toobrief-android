@@ -1,6 +1,6 @@
 ---
 name: News API go-no-go
-overview: "Assessment of which news APIs you can use in EyeNewz as a public consumer app: what you already run, what is safe only with paid/commercial terms, and what should stay discovery-only (not free republication of publisher text/images)."
+overview: "Assessment of which news APIs you can use in TooBrief as a public consumer app: what you already run, what is safe only with paid/commercial terms, and what should stay discovery-only (not free republication of publisher text/images)."
 todos:
   - id: verify-paid-plans
     content: Confirm commercial/paid licence status for NewsAPI.org, GNews, NewsData, Currents, Mediastack before public traffic
@@ -17,7 +17,7 @@ todos:
 isProject: false
 ---
 
-# News APIs for EyeNewz — can you use them?
+# News APIs for TooBrief — can you use them?
 
 **Short answer:** Yes for **discovery** (headlines + link-out + short excerpts), on **paid/commercial plans** where required — **not** as a free license to republish full articles or publisher images. Your current product model (headline + ~60-word brief + open original URL) matches that pattern.
 
@@ -56,7 +56,7 @@ Implementation lives in backend ingest (`API_PROVIDERS` / `ENABLED_NEWS_PROVIDER
 
 ## Not integrated yet — usable later if needed
 
-| API | Use in EyeNewz? | Notes |
+| API | Use in TooBrief? | Notes |
 |-----|-----------------|-------|
 | **World News API** | Yes as discovery add-on | Same rule: extraction ≠ republication rights |
 | **NewsAPI.ai / Event Registry** | Yes for clustering/dedup | Good for duplicate stories / events; negotiate display rights |
@@ -79,7 +79,7 @@ Implementation lives in backend ingest (`API_PROVIDERS` / `ENABLED_NEWS_PROVIDER
 
 ---
 
-## Recommended stance for EyeNewz
+## Recommended stance for TooBrief
 
 - **Add no new API for launch.**
 - **Continue using** the six you already have for volume, but put **RSS first** for trust/compliance.

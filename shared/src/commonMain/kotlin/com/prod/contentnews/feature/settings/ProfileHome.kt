@@ -200,7 +200,7 @@ internal fun ProfileHomeContent(
             text = {
                 Text(
                     "Account deletion will be available once the server endpoint is live. " +
-                        "Email support@eyenewz.com if you need help sooner.",
+                        "Email support@toobrief.com if you need help sooner.",
                 )
             },
             confirmButton = {

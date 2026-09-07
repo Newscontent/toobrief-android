@@ -4,7 +4,7 @@
 
 ## Why Hindi (and why only exams)
 
-Inshorts Group hiring and Public’s 12-language scale show Hindi/regional as a growth lever. EyeNewz should **not** chase entertainment Hindi or vernacular video. Highest ROI: **Hindi Exam & Current Affairs** for UPSC/SSC/board aspirants who already use English EyeNewz for AI/tech.
+Inshorts Group hiring and Public’s 12-language scale show Hindi/regional as a growth lever. TooBrief should **not** chase entertainment Hindi or vernacular video. Highest ROI: **Hindi Exam & Current Affairs** for UPSC/SSC/board aspirants who already use English TooBrief for AI/tech.
 
 ## Preconditions (all must be true)
 

@@ -15,7 +15,7 @@ class MindFuelWrappedTest {
         )
         assertTrue(wrapped.weekKey.contains("-W"))
         assertTrue(wrapped.shareCaption.contains("Mind Fuel"))
-        assertTrue(wrapped.shareCaption.contains("eyenewz.com"))
+        assertTrue(wrapped.shareCaption.contains("toobrief.com"))
         assertTrue(wrapped.cardsLearnedApprox >= 4)
     }
 }

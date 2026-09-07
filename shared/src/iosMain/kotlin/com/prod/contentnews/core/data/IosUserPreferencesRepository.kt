@@ -247,7 +247,12 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
     }
 
     private fun load(): UserNewsPreferences {
-        val raw = defaults.stringForKey(PREFS_KEY) ?: return UserNewsPreferences()
+        val raw = defaults.stringForKey(PREFS_KEY)
+            ?: defaults.stringForKey(LEGACY_PREFS_KEY)?.also {
+                defaults.setObject(it, PREFS_KEY)
+                defaults.removeObjectForKey(LEGACY_PREFS_KEY)
+            }
+            ?: return UserNewsPreferences()
         val snapshot = runCatching {
             json.decodeFromString(IosPrefsSnapshot.serializer(), raw)
         }.getOrNull() ?: return UserNewsPreferences()
@@ -257,7 +262,8 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
     }
 
     private companion object {
-        const val PREFS_KEY = "eyenewz_user_preferences_json"
+        const val PREFS_KEY = "toobrief_user_preferences_json"
+        const val LEGACY_PREFS_KEY = "eyenewz_user_preferences_json"
         val json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true

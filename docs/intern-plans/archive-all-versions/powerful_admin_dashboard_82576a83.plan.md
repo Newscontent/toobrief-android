@@ -1,6 +1,6 @@
 ---
 name: Powerful admin dashboard
-overview: "Turn EyeNewz admin into a real ops panel: fix rate-limit 429s on admin, add live health/provider failure APIs, and upgrade the React dashboard (api-dashboard) with light/dark mode, Health + Providers pages, and usable (non-JSON-dump) screens — then rebuild and deploy to admin.eyenewz.com."
+overview: "Turn TooBrief admin into a real ops panel: fix rate-limit 429s on admin, add live health/provider failure APIs, and upgrade the React dashboard (api-dashboard) with light/dark mode, Health + Providers pages, and usable (non-JSON-dump) screens — then rebuild and deploy to admin.toobrief.com."
 todos:
   - id: restore-backend-wt
     content: Restore deleted backend files from git if needed; exempt admin from rate limit + login throttle
@@ -23,13 +23,13 @@ todos:
 isProject: false
 ---
 
-# Powerful EyeNewz Admin Dashboard
+# Powerful TooBrief Admin Dashboard
 
 ## How the dashboard works (today → after)
 
 ```mermaid
 flowchart TB
-  browser[Browser admin.eyenewz.com/admin]
+  browser[Browser admin.toobrief.com/admin]
   nginx[Host nginx]
   spa[React SPA static/admin]
   api[FastAPI /api/v1/admin]
@@ -48,7 +48,7 @@ flowchart TB
   celery --> redis
 ```
 
-1. Open **https://admin.eyenewz.com/admin** → login (`ADMIN_USERNAME` + password).
+1. Open **https://admin.toobrief.com/admin** → login (`ADMIN_USERNAME` + password).
 2. Server sets HttpOnly JWT cookie `admin_session`.
 3. SPA calls `/api/v1/admin/*` with credentials; backend reads Postgres/Redis/Celery state.
 4. **Ingest** is kicked from UI → Celery task → providers → articles/sources/api_usage updated.
@@ -129,7 +129,7 @@ Work in a local clone of `Newscontent/api-dashboard` (VPS already has `/tmp/api-
 3. On VPS: `docker compose build api && docker compose up -d api` (rebuild pulls dashboard).
 4. Verify: login → Health all green (or honest red) → Providers load → hammer refresh without 429 → light/dark toggle.
 
-Also: nginx redirect `admin.eyenewz.com/` → `/admin` so root is not 404.
+Also: nginx redirect `admin.toobrief.com/` → `/admin` so root is not 404.
 
 ---
 
@@ -150,4 +150,4 @@ Also: nginx redirect `admin.eyenewz.com/` → `/admin` so root is not 404.
 - **Articles / Pending / Overview show news images** (thumbnails) with placeholders when missing.
 - Light and dark mode both usable.
 - Ingest/Analytics are operator UIs, not JSON consoles.
-- Live at https://admin.eyenewz.com/admin after rebuild.
+- Live at https://admin.toobrief.com/admin after rebuild.

@@ -28,7 +28,7 @@ class SafeExternalUrlTest {
 
     @Test
     fun allowsMailtoLinks() {
-        assertTrue(SafeExternalUrl.isSafeBrowsableUrl("mailto:support@eyenewz.com"))
+        assertTrue(SafeExternalUrl.isSafeBrowsableUrl("mailto:support@toobrief.com"))
     }
 
     @Test

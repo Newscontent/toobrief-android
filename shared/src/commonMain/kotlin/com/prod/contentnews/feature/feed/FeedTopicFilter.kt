@@ -144,7 +144,7 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
     )
 }
 
-/** Mediastack chip → EyeNewz [NewsCategory] set used for API filter + local filter. */
+/** Mediastack chip → TooBrief [NewsCategory] set used for API filter + local filter. */
 internal fun mediastackFeedCategories(topic: String): Set<NewsCategory>? = when {
     topic.equals(FeedHub.GENERAL_LABEL, ignoreCase = true) -> setOf(NewsCategory.DistrictNews)
     topic.equals(FeedHub.BUSINESS_LABEL, ignoreCase = true) -> setOf(NewsCategory.Business)

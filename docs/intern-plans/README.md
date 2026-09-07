@@ -1,6 +1,6 @@
 # Intern plans archive
 
-Product and engineering plans built for **EyeNewz / trusted-news**. Start here before diving into code.
+Product and engineering plans built for **TooBrief / trusted-news**. Start here before diving into code.
 
 ## How to use
 
@@ -20,7 +20,7 @@ Folder: [`docs/intern-plans/`](./)
 4. [`news_pipeline_ranking`](./news_pipeline_ranking.md) / [`fresh_feed_product_lanes`](./fresh_feed_product_lanes.md) — feed & ranking
 5. [`news_api_go-no-go`](./news_api_go-no-go.md) / [`news18_ingest_path`](./news18_ingest_path.md) — ingest providers
 6. [`world-class_news_app`](./world-class_news_app.md) / [`world_ui_plan`](./world_ui_plan.md) — product + UI direction
-7. [`eyenewz_impact_roadmap`](./eyenewz_impact_roadmap.md) / [`unique_feed_swipe`](./unique_feed_swipe.md) — differentiation & growth
+7. [`toobrief_impact_roadmap`](./toobrief_impact_roadmap.md) / [`unique_feed_swipe`](./unique_feed_swipe.md) — differentiation & growth
 8. [`daily_ritual_streaks`](./daily_ritual_streaks.md) — login-gated Daily Ritual
 9. [`share_postcard_cards`](./share_postcard_cards.md) — in-feed share postcards
 10. [`bigpicture_fcm_notifications`](./bigpicture_fcm_notifications.md) / [`notification_allow_prompt`](./notification_allow_prompt.md) — push notifications
@@ -38,16 +38,16 @@ Folder: [`docs/intern-plans/`](./)
   Media/feed reliability, redesign from mockups, mobile/tablet, growth toward revenue.
 - [World-Class News App UI Plan](./world_ui_plan.md) — `world_ui_plan`  
   Staged Compose UI modernization for phone and tablet.
-- [EyeNewz: World-class differentiation & impact roadmap](./eyenewz_impact_roadmap.md) — `eyenewz_impact_roadmap`  
+- [TooBrief: World-class differentiation & impact roadmap](./toobrief_impact_roadmap.md) — `toobrief_impact_roadmap`  
   Differentiate from Inshorts; Mind Fuel / learning-feed product path.
-- [EyeNewz 90-day plan: beat Inshorts + AI habit](./unique_feed_swipe.md) — `unique_feed_swipe`  
+- [TooBrief 90-day plan: beat Inshorts + AI habit](./unique_feed_swipe.md) — `unique_feed_swipe`  
   90-day habit/growth plan (AI-for-everyone, free monetization path).
 - [Pulse Feed: 2050 Viral News Overhaul](./viral_pulse_news_overhaul.md) — `viral_pulse_news_overhaul`  
   High-engagement mixed media “Pulse Feed” concept.
-- [EyeNewz vs Inshorts — feature gap](./inshorts_feature_gap.md) — `inshorts_feature_gap`  
+- [TooBrief vs Inshorts — feature gap](./inshorts_feature_gap.md) — `inshorts_feature_gap`  
   What we have vs Inshorts marketing feature list.
-- [EyeNewz Inshorts-Style Landing Page](./eyenewz_landing_page.md) — `eyenewz_landing_page`  
-  Static marketing site at eyenewz.com (HTML/CSS + nginx).
+- [TooBrief Inshorts-Style Landing Page](./toobrief_landing_page.md) — `toobrief_landing_page`  
+  Static marketing site at toobrief.com (HTML/CSS + nginx).
 
 ### Feed, media & UX
 
@@ -57,7 +57,7 @@ Folder: [`docs/intern-plans/`](./)
   Image/video patterns and how this repo implements them.
 - [Fix share, images, video, Google Sign-In, CTA](./fix_share_media_auth.md) — `fix_share_media_auth`  
   Share sheet, heroes, YouTube 153, Sign-In, Open original CTA.
-- [EyeNewz Daily Ritual (login-gated streaks)](./daily_ritual_streaks.md) — `daily_ritual_streaks`  
+- [TooBrief Daily Ritual (login-gated streaks)](./daily_ritual_streaks.md) — `daily_ritual_streaks`  
   Daily reading streak / ritual flow (welcome, dashboard, ritual mode).
 - [In-feed share postcards (Inshorts-style)](./share_postcard_cards.md) — `share_postcard_cards`  
   Admin-uploaded postcards with Play Store / site share + UTM.
@@ -68,14 +68,14 @@ Folder: [`docs/intern-plans/`](./)
   Evolve the FastAPI monolith (queue ingest, dedup, analytics) without a greenfield rewrite.
 - [Production News Ingestion & Ranking Pipeline](./news_pipeline_ranking.md) — `news_pipeline_ranking`  
   Close gaps vs Inshorts-style pipeline: ingest, diversity, ranking, infinite feed, images.
-- [News APIs for EyeNewz — can you use them?](./news_api_go-no-go.md) — `news_api_go-no-go`  
+- [News APIs for TooBrief — can you use them?](./news_api_go-no-go.md) — `news_api_go-no-go`  
   Which news APIs are safe for a public consumer app.
-- [EyeNewz news pipeline vs Inshorts + adding News18](./news18_ingest_path.md) — `news18_ingest_path`  
+- [TooBrief news pipeline vs Inshorts + adding News18](./news18_ingest_path.md) — `news18_ingest_path`  
   Existing aggregator path; add News18 via RSS + GNews fallback.
 - [Web Admin Dashboard Plan](./web_admin_dashboard.md) — `web_admin_dashboard`  
   Browser admin UI + JWT over Postgres ops data.
-- [Powerful EyeNewz Admin Dashboard](./powerful_admin_dashboard.md) — `powerful_admin_dashboard`  
-  Live health/providers, light/dark, usable ops screens → admin.eyenewz.com.
+- [Powerful TooBrief Admin Dashboard](./powerful_admin_dashboard.md) — `powerful_admin_dashboard`  
+  Live health/providers, light/dark, usable ops screens → admin.toobrief.com.
 - [Auto-publish + reject-only + live dashboard](./auto-publish_reject-only.md) — `auto-publish_reject-only`  
   Automatic publish; Reject for take-downs; live admin refresh.
 - [Realtime Ops + Growth Cockpit (MVP)](./realtime_ops_cockpit.md) — `realtime_ops_cockpit`  
@@ -96,4 +96,4 @@ Folder: [`docs/intern-plans/`](./)
 
 Older Cursor draft versions (same topic, multiple hashes) live in [`archive-all-versions/`](./archive-all-versions/). Prefer the canonical files above unless you need history.
 
-_Synced from Cursor plans for EyeNewz / Newscontent interns._
+_Synced from Cursor plans for TooBrief / Newscontent interns._

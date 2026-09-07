@@ -23,8 +23,8 @@ class FormattingTest {
             readingTimeMinutes = 1,
         )
         val caption = buildWhatsAppShareText(article, referrerUserId = "user-42")
-        assertTrue(caption.contains("EyeNewz"))
-        assertTrue(caption.contains("https://eyenewz.com/a/story-1"))
+        assertTrue(caption.contains("TooBrief"))
+        assertTrue(caption.contains("https://toobrief.com/a/story-1"))
         assertTrue(caption.contains("ref=user-42"))
         assertTrue(caption.contains(article.originalUrl))
         assertFalse(caption.contains(article.summary))
@@ -34,7 +34,7 @@ class FormattingTest {
     @Test
     fun articleShareUrlIncludesUtmWithoutReferrer() {
         val url = buildArticleShareUrl("abc")
-        assertTrue(url.startsWith("https://eyenewz.com/a/abc?"))
+        assertTrue(url.startsWith("https://toobrief.com/a/abc?"))
         assertTrue(url.contains("utm_campaign=story"))
         assertFalse(url.contains("ref="))
     }

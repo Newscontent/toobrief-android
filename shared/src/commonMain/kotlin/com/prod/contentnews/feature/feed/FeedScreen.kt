@@ -356,14 +356,14 @@ fun FeedRoute(
                             },
                             onInviteFriends = {
                                 val invite = buildString {
-                                    append("Join me on EyeNewz Mind Fuel — 10 crisp briefs a day.\n")
+                                    append("Join me on TooBrief Mind Fuel — 10 crisp briefs a day.\n")
                                     append("Finish Day 1 with me and we both level up.\n")
                                     val ref = authUser?.uid?.trim().orEmpty()
-                                    append("https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=share&utm_campaign=invite")
+                                    append("https://toobrief.com/?utm_source=toobrief_app&utm_medium=share&utm_campaign=invite")
                                     if (ref.isNotEmpty()) append("&ref=$ref")
                                 }
                                 com.prod.contentnews.platform.shareText(
-                                    title = "Invite to EyeNewz",
+                                    title = "Invite to TooBrief",
                                     text = invite,
                                 )
                             },
@@ -573,7 +573,7 @@ fun FeedRoute(
                                                                     append(feedPage.postcard.shareText.trim())
                                                                     append("\n\n")
                                                                     append(feedPage.postcard.shareUrl)
-                                                                    append("\n\n— EyeNewz · Lumen")
+                                                                    append("\n\n— TooBrief · Lumen")
                                                                 },
                                                             )
                                                         },
@@ -961,7 +961,7 @@ private fun SharePostcardCard(
                     .padding(horizontal = 20.dp, vertical = 22.dp),
             ) {
                 Text(
-                    text = "EyeNewz",
+                    text = "TooBrief",
                     style = MaterialTheme.typography.labelLarge.copy(
                         color = Color.White.copy(alpha = 0.85f),
                         fontWeight = FontWeight.SemiBold,
@@ -969,7 +969,7 @@ private fun SharePostcardCard(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = postcard.title.ifBlank { "EyeNewz" },
+                    text = postcard.title.ifBlank { "TooBrief" },
                     style = MaterialTheme.typography.headlineSmall.copy(
                         color = Color.White,
                         fontWeight = FontWeight.Bold,

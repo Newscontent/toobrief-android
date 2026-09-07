@@ -91,7 +91,7 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
     fun isOurCdn(url: String): Boolean {
         val lowered = url.lowercase()
         return lowered.contains("cloudfront.net") ||
-            lowered.contains("cdn.eyenewz.com") ||
+            lowered.contains("cdn.toobrief.com") ||
             "/heroes/" in lowered
     }
 
@@ -126,7 +126,7 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
         return proxied.distinct()
     }
     // NDTV / hotlink CDNs: try publisher URL first (phone + Referer via
-    // rememberHeroImageRequest), then EyeNewz proxy (bytes or category art).
+    // rememberHeroImageRequest), then TooBrief proxy (bytes or category art).
     if (hotlinkDirect.isNotEmpty()) {
         return (hotlinkDirect + listOfNotNull(proxy) + publisherWithBare).distinct()
     }
@@ -157,7 +157,7 @@ fun Article.heroThumbnailUrl(apiBaseUrl: String = ""): String? {
     fun isOurCdn(url: String): Boolean {
         val lowered = url.lowercase()
         return lowered.contains("cloudfront.net") ||
-            lowered.contains("cdn.eyenewz.com") ||
+            lowered.contains("cdn.toobrief.com") ||
             "/heroes/" in lowered
     }
 

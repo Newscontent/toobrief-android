@@ -40,8 +40,8 @@ Replace `uriHandler.openUri(...)` with a platform share API:
 
 **File:** [`ArticleHeroVideo.android.kt`](shared/src/androidMain/kotlin/com/prod/contentnews/feature/feed/ArticleHeroVideo.android.kt)
 
-- Load embed with headers: `Referer: https://eyenewz.com` and `Referrer-Policy: strict-origin-when-cross-origin`
-- Prefer `loadDataWithBaseURL("https://eyenewz.com/", iframeHtml, ...)` as primary path (most reliable for Error 153)
+- Load embed with headers: `Referer: https://toobrief.com` and `Referrer-Policy: strict-origin-when-cross-origin`
+- Prefer `loadDataWithBaseURL("https://toobrief.com/", iframeHtml, ...)` as primary path (most reliable for Error 153)
 - On persistent failure: show poster + “Watch on YouTube” that opens the YouTube app/browser (already partially present)
 
 ## 4. Google Sign-In error

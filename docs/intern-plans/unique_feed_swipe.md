@@ -1,6 +1,6 @@
 ---
 name: Unique feed swipe
-overview: "90-day plan to make EyeNewz an AI-for-everyone habit app (not an Inshorts clone), grow addicted daily use with free monetization, and chase ₹20L without selling premium."
+overview: "90-day plan to make TooBrief an AI-for-everyone habit app (not an Inshorts clone), grow addicted daily use with free monetization, and chase ₹20L without selling premium."
 todos:
   - id: reposition-ai
     content: "Reposition product as AI-for-everyone (models, tools, how-to) not general news"
@@ -26,7 +26,7 @@ todos:
 isProject: false
 ---
 
-# EyeNewz 90-day plan: beat Inshorts + AI habit + ₹20L path
+# TooBrief 90-day plan: beat Inshorts + AI habit + ₹20L path
 
 ## Honest lock (read this first)
 - **₹20 lakh in 3 months without premium is hard**, not impossible. Pure AdMob rarely hits that for a new app. The workable path is **habit product + content distribution + mixed free monetization** (ads + affiliates + 1–2 brand sponsors).
@@ -54,7 +54,7 @@ Ship fewer features, each doing a hard job. Dual-audience rule: every screen has
 
 ### Strong next (world-class polish)
 7. **Follow tracks** — follow Models / Companies / Topics (OpenAI, Nvidia, Jobs+AI, Privacy). Feed prioritizes follows.
-8. **Ask EyeNewz (lightweight)** — type a question → answers only from today’s briefs + HowToTry cards (no hallucinated chat encyclopedia). Great for both audiences.
+8. **Ask TooBrief (lightweight)** — type a question → answers only from today’s briefs + HowToTry cards (no hallucinated chat encyclopedia). Great for both audiences.
 9. **Save + Learning list** — saved HowToTry as a personal “AI skills” checklist with done marks.
 10. **Share as story card** — beautiful 1-image “explain to WhatsApp family” card (viral for non-tech).
 11. **Compare mode** — “GPT vs Claude vs Gemini for students / coding / images” one-screen chooser.
@@ -67,7 +67,7 @@ Ship fewer features, each doing a hard job. Dual-audience rule: every screen has
 - Broad Bollywood/district news as core identity
 
 ### Dual-audience map
-| Person | They open EyeNewz for | Feature they love |
+| Person | They open TooBrief for | Feature they love |
 |---|---|---|
 | Non-tech | “What changed? Can I use it?” | Simple take, HowToTry, digest, share cards |
 | Tech / builder | “What shipped? Should I care?” | Pro take, ModelWatch, Compare, follow tracks |
@@ -101,7 +101,7 @@ Bollywood / district / mandi stay **off by default**.
 
 Inshorts wins on: any news, 60-word swipe, mass brand.
 
-EyeNewz wins on: **one job** — *“Every day I understand what AI changed and how to use it — whether I’m a student or an engineer.”*
+TooBrief wins on: **one job** — *“Every day I understand what AI changed and how to use it — whether I’m a student or an engineer.”*
 
 | Keep | Cut / deprioritize (90 days) | Add |
 |---|---|---|
@@ -167,7 +167,7 @@ Without huge ad spend, **distribution is the product**:
 - Daily 30–45s Reel/Short: “New AI model explained in simple Hindi/English”
 - CTA → app / digest link
 - WhatsApp/Telegram channel: same digests as push (many Indians prefer this)
-- SEO page on eyenewz.com for each ModelWatch (“What is GPT‑X? Simple guide”)
+- SEO page on toobrief.com for each ModelWatch (“What is GPT‑X? Simple guide”)
 
 Target milestones (stretch but directional):
 - Month 1: 5–10k installs, 1–2k DAU

@@ -5,7 +5,7 @@ Goal: MSN-style “dopamine hit” discovery **without** cloning Instagram or sc
 ## Hard rules
 
 - **Do not scrape** Instagram, LinkedIn, TikTok, or private X timelines (ToS + copyright).
-- Always **link out** to the origin; EyeNewz shows a brief, not the full post HTML.
+- Always **link out** to the origin; TooBrief shows a brief, not the full post HTML.
 - New content kinds must be labeled in UI: `news` | `thread` | `video_brief`.
 
 ## Allowed channels

@@ -25,9 +25,9 @@ fun buildArticleShareUrl(
     referrerUserId: String? = null,
 ): String {
     val id = articleId.trim().ifBlank { "home" }
-    val base = "https://eyenewz.com/a/$id"
+    val base = "https://toobrief.com/a/$id"
     val params = buildList {
-        add("utm_source=eyenewz_app")
+        add("utm_source=toobrief_app")
         add("utm_medium=share")
         add("utm_campaign=story")
         add("utm_content=$id")
@@ -37,7 +37,7 @@ fun buildArticleShareUrl(
     return "$base?${params.joinToString("&")}"
 }
 
-/** Caption: original publisher URL plus EyeNewz deep link. No article body. */
+/** Caption: original publisher URL plus TooBrief deep link. No article body. */
 fun buildWhatsAppShareText(
     article: Article,
     referrerUserId: String? = null,
@@ -49,7 +49,7 @@ fun buildWhatsAppShareText(
         append("\n")
         append(original.ifBlank { appLink })
         append("\n\n")
-        append("Also on EyeNewz:")
+        append("Also on TooBrief:")
         append("\n")
         append(appLink)
     }

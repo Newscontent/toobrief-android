@@ -1,4 +1,4 @@
-# Backend CI and deploy moved to Newscontent/eyenewz-backend.
+# Backend CI and deploy moved to Newscontent/toobrief-backend.
 # This file is a no-op so an old workflow file cannot SSH-reset this checkout.
 name: Deploy Backend (moved)
 
@@ -10,6 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          echo "Backend deploy lives in Newscontent/eyenewz-backend (.github/workflows/deploy.yml)."
-          echo "VPS path: /opt/eyenewz-backend"
+          echo "Backend deploy lives in Newscontent/toobrief-backend (.github/workflows/deploy.yml)."
+          echo "VPS path: /opt/toobrief-backend"
           exit 0

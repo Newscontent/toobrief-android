@@ -45,7 +45,7 @@ trusted-news/
 
 | Field | Production value |
 |-------|------------------|
-| `NEWS_API_BASE_URL` | `https://api.eyenewz.com` |
+| `NEWS_API_BASE_URL` | `https://api.toobrief.com` |
 | `USE_FAKE_NEWS` | `false` |
 | `ENABLE_CRASHLYTICS` | `true` if `google-services.json` exists |
 
@@ -134,8 +134,8 @@ See [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md).
 | Resource | Value |
 |----------|-------|
 | VPS IP | `76.13.25.110` |
-| API domain | `api.eyenewz.com` |
-| Main site / legal | `eyenewz.com` |
+| API domain | `api.toobrief.com` |
+| Main site / legal | `toobrief.com` |
 | Repo on VPS | `/opt/trusted-news` (or nested `trusted-news/trusted-news`) |
 | API port (internal) | `8000` |
 | Legal HTML on VPS | `/var/www/trusted-news-legal/` |

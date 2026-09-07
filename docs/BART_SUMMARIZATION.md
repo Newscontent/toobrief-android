@@ -1,6 +1,6 @@
 # ClearTake (BART) summarization — ops checkpoint
 
-EyeNewz **ClearTake** is the product name for automated ~55–75 word briefs
+TooBrief **ClearTake** is the product name for automated ~55–75 word briefs
 (powered by [`facebook/bart-large-cnn`](https://huggingface.co/facebook/bart-large-cnn)).
 Pipeline: **extract → summarize → discard**.
 

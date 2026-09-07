@@ -228,7 +228,7 @@ private fun YouTubeHeroVideo(
                     }
                 }
                 loadDataWithBaseURL(
-                    "https://eyenewz.com/",
+                    "https://toobrief.com/",
                     html,
                     "text/html",
                     "UTF-8",

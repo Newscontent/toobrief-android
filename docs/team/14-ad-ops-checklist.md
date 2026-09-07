@@ -2,7 +2,7 @@
 
 **Gate:** Native ads stay **off** until D7 retention ≥ **20%** (see `/api/v1/ads/status` and admin Analytics). Override only with `ADS_FORCE_ENABLE=1`.
 
-Derived from publisher Ad Ops practices (GAM trafficking, QA, pacing, reconciliation) — adapted for EyeNewz scale.
+Derived from publisher Ad Ops practices (GAM trafficking, QA, pacing, reconciliation) — adapted for TooBrief scale.
 
 ## Before enabling
 
@@ -22,7 +22,7 @@ Derived from publisher Ad Ops practices (GAM trafficking, QA, pacing, reconcilia
 - [ ] Watch D7 retention — if it drops >3 pts after ads, reduce frequency or pause
 - [ ] Optional: MOAT / IAS / DV360 viewability later
 
-## What EyeNewz does earlier than brand ads
+## What TooBrief does earlier than brand ads
 
 - Affiliates on AI / exam hubs (higher fit, lower UX risk)
 - Coaching digests B2B (see GROWTH_AND_ROI.md)

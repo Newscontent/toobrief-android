@@ -1,6 +1,6 @@
-# Product lanes — Phase 2 (anti–brain-rot EyeNewz)
+# Product lanes — Phase 2 (anti–brain-rot TooBrief)
 
-EyeNewz is not another Inshorts clone. Positioning: **signal that upgrades you** — short cards with purpose lanes for different ages and goals.
+TooBrief is not another Inshorts clone. Positioning: **signal that upgrades you** — short cards with purpose lanes for different ages and goals.
 
 ## Lanes
 

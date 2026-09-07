@@ -441,7 +441,7 @@ fun FeedbackComposeScreen(
                 )
             }
             Text(
-                text = "Your note goes to the EyeNewz team inbox.",
+                text = "Your note goes to the TooBrief team inbox.",
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,
             )

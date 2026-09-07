@@ -37,7 +37,7 @@ fun buildMindFuelWrapped(preferences: UserNewsPreferences): MindFuelWrapped {
             append(if (streak == 1) "1-day streak\n" else "$streak-day streak\n")
         }
         append("Replace doomscroll with 8 minutes of learning.\n")
-        append("https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=share&utm_campaign=wrapped&utm_content=$weekKey")
+        append("https://toobrief.com/?utm_source=toobrief_app&utm_medium=share&utm_campaign=wrapped&utm_content=$weekKey")
     }
     return MindFuelWrapped(
         weekKey = weekKey,

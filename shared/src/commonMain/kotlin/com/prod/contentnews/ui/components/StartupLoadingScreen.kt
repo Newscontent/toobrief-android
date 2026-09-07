@@ -39,7 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Brand entrance: EyeNewz wordmark fade+rise + thin teal progress.
+ * Brand entrance: TooBrief wordmark fade+rise + thin teal progress.
  * Caps around 800–1200ms so cold start never feels stuck.
  * Canvas follows the active light/dark theme.
  */
@@ -96,7 +96,7 @@ fun StartupLoadingScreen(
             TealEMark(accent = accent, onAccent = MaterialTheme.colorScheme.onPrimary)
             Spacer(modifier = Modifier.height(20.dp))
             Text(
-                text = "EyeNewz",
+                text = "TooBrief",
                 color = ink,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold,

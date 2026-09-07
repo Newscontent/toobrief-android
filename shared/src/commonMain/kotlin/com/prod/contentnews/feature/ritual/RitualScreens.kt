@@ -160,7 +160,7 @@ fun RitualGateScreen(
         ) {
             RitualEmberHero(
                 title = "Mind Fuel",
-                subtitle = "EyeNewz Mind Fuel — 10 crisp briefs a day so learning sticks.",
+                subtitle = "TooBrief Mind Fuel — 10 crisp briefs a day so learning sticks.",
             )
         }
 
@@ -469,7 +469,7 @@ fun RitualDashboardScreen(
         ) {
             Column {
                 Text(
-                    text = "EYENEWZ",
+                    text = "TOOBRIEF",
                     style = MaterialTheme.typography.labelLarge.copy(
                         color = Color.White.copy(alpha = 0.75f),
                         letterSpacing = 3.sp,
@@ -818,7 +818,7 @@ private fun RitualEmberHero(
     ) {
         Column {
             Text(
-                text = "EYENEWZ",
+                text = "TOOBRIEF",
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = Color.White.copy(alpha = 0.75f),
                     letterSpacing = 3.sp,

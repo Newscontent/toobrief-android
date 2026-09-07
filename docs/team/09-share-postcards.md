@@ -7,7 +7,7 @@ Inshorts-style in-feed creatives: design outside the app, upload in Admin → **
 1. Design a tall feed card (~9:16). Bake quote/illustration into the image. Leave bottom space for the real **Share App** button (do not draw a fake button).
 2. Export PNG or WebP ≤ 2MB.
 3. Open Admin → **Postcards** → upload image → set share caption / CTA / insert every N → enable.
-4. Pull to refresh in the app. After every N stories, the postcard appears. Share sends caption + `https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=postcard&utm_campaign=share_app&utm_content={id}`.
+4. Pull to refresh in the app. After every N stories, the postcard appears. Share sends caption + `https://toobrief.com/?utm_source=toobrief_app&utm_medium=postcard&utm_campaign=share_app&utm_content={id}`.
 
 ## APIs
 

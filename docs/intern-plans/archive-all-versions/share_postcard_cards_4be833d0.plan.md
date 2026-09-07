@@ -31,7 +31,7 @@ Inshorts treats the postcard as a **first-class feed page**, not an overlay ad:
 
 We will copy that product shape. We will **not** add referral codes, invite graphs, or Play Install Referrer attribution.
 
-## Recommended product shape for EyeNewz
+## Recommended product shape for TooBrief
 
 ```mermaid
 flowchart TB
@@ -41,7 +41,7 @@ flowchart TB
   Row --> PublicAPI["GET /v1/postcards/active"]
   PublicAPI --> App[App inserts card every N articles]
   App --> Share[Share App button]
-  Share --> Link["eyenewz.com or Play URL + UTM"]
+  Share --> Link["toobrief.com or Play URL + UTM"]
   App --> Events[postcard_view and postcard_share events]
 ```
 
@@ -53,10 +53,10 @@ flowchart TB
 
 ```
 Mind Fuel for India — short news that actually teaches you something.
-https://eyenewz.com/?utm_source=eyenewz_app&utm_medium=postcard&utm_campaign=share_app&utm_content={postcard_id}
+https://toobrief.com/?utm_source=toobrief_app&utm_medium=postcard&utm_campaign=share_app&utm_content={postcard_id}
 ```
 
-Use Play Store URL later when the listing is live; until then keep `eyenewz.com` (same as Settings today). UTM is enough to see “postcard shares drove site visits” in analytics — without invite codes.
+Use Play Store URL later when the listing is live; until then keep `toobrief.com` (same as Settings today). UTM is enough to see “postcard shares drove site visits” in analytics — without invite codes.
 
 ## What we build
 
@@ -111,7 +111,7 @@ Today the pager is `List<Article>` only ([`FeedScreen.kt`](trusted-news/shared/s
 5. On settle on postcard page, fire view event (replace the empty `feed_native_slot` impression for this placement)
 6. Fetch active postcards on feed refresh; cache in memory/DataStore for offline grace
 
-Keep Settings “Share EyeNewz” as-is (same destination URL family).
+Keep Settings “Share TooBrief” as-is (same destination URL family).
 
 ### 4. Tracking (marking without referral codes)
 
@@ -129,7 +129,7 @@ Keep Settings “Share EyeNewz” as-is (same destination URL family).
 - Aspect: tall feed card (same viewport as article card; ~9:16 safe)
 - Bake quote + illustration into the image (no floating badges)
 - Leave a clear bottom safe zone for the real **Share App** button (do not put a fake button in the artwork)
-- Brand: EyeNewz, not Inshorts; avoid cream+terracotta cliché if it fights existing app chrome — match EyeNewz colors
+- Brand: TooBrief, not Inshorts; avoid cream+terracotta cliché if it fights existing app chrome — match TooBrief colors
 - Export WebP ≤ ~300KB when possible
 
 ## Rollout order

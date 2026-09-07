@@ -63,7 +63,7 @@ Run on a **physical device** and **emulator** before release.
 ### Settings
 
 - [ ] Hide category removes articles from feed
-- [ ] Privacy / Terms links open `eyenewz.com`
+- [ ] Privacy / Terms links open `toobrief.com`
 - [ ] Block publisher ID works (e.g. `hackernews`)
 
 ### Offline
@@ -80,16 +80,16 @@ Run on a **physical device** and **emulator** before release.
 
 ```bash
 # Health
-curl -fsS https://api.eyenewz.com/health
+curl -fsS https://api.toobrief.com/health
 
 # Feed shape
-curl -fsS "https://api.eyenewz.com/v1/feed?pageSize=3" | jq .
+curl -fsS "https://api.toobrief.com/v1/feed?pageSize=3" | jq .
 
 # Search
-curl -fsS "https://api.eyenewz.com/v1/search?q=android&pageSize=5"
+curl -fsS "https://api.toobrief.com/v1/search?q=android&pageSize=5"
 
 # Image proxy (use a real article id from feed)
-curl -I "https://api.eyenewz.com/v1/articles/ARTICLE_ID/image"
+curl -I "https://api.toobrief.com/v1/articles/ARTICLE_ID/image"
 ```
 
 On VPS after deploy:

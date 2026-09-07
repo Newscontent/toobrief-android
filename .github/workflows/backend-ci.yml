@@ -1,4 +1,4 @@
-# Backend CI moved to Newscontent/eyenewz-backend.
+# Backend CI moved to Newscontent/toobrief-backend.
 name: Backend CI (moved)
 
 on:
@@ -8,4 +8,4 @@ jobs:
   moved:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Backend tests live in Newscontent/eyenewz-backend."
+      - run: echo "Backend tests live in Newscontent/toobrief-backend."

@@ -48,7 +48,7 @@ Extend admin API in [`admin_routes.py`](trusted-news/backend/api/admin_routes.py
 | Run ingest | existing `POST /ingest/run` | already works |
 | Re-enable provider | `POST /providers/{name}/enable` | clear auto-disable + set enabled |
 | Disable provider | `POST /providers/{name}/disable` | stop bad keys from wasting quota |
-| Send test push | wrap existing notify | title/body fixed “EyeNewz test” to registered devices |
+| Send test push | wrap existing notify | title/body fixed “TooBrief test” to registered devices |
 | Publish pending raw | `POST /jobs/publish-pending` | enqueue `publish_pending_raw` |
 | Recompute rankings | `POST /jobs/recompute-rankings` | enqueue existing task |
 
