@@ -2,6 +2,7 @@ package com.prod.contentnews.core.datastore
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -18,6 +19,7 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.model.forIndiaEdition
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import java.io.IOException
 import java.time.LocalDate
@@ -27,6 +29,21 @@ import kotlinx.coroutines.flow.map
 
 private val Context.newsPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "news_preferences",
+    produceMigrations = {
+        listOf(object : DataMigration<Preferences> {
+            override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+                currentData[PreferenceKeys.region]?.let { it != NewsRegion.India.name } == true
+
+            override suspend fun migrate(currentData: Preferences): Preferences =
+                currentData.toMutablePreferences().apply {
+                    this[PreferenceKeys.region] = NewsRegion.India.name
+                    remove(PreferenceKeys.city)
+                    remove(PreferenceKeys.state)
+                }
+
+            override suspend fun cleanUp() = Unit
+        })
+    },
 )
 
 class DataStoreUserPreferencesRepository(
@@ -99,7 +116,7 @@ class DataStoreUserPreferencesRepository(
                     lastWrappedWeekKey = preferences[PreferenceKeys.lastWrappedWeekKey]
                         ?.trim()
                         ?.takeIf { it.isNotEmpty() },
-                )
+                ).forIndiaEdition()
             }
 
     override suspend fun setCategoryHidden(category: NewsCategory, hidden: Boolean) {
@@ -166,7 +183,12 @@ class DataStoreUserPreferencesRepository(
 
     override suspend fun setRegion(region: NewsRegion) {
         dataStore.edit { preferences ->
-            preferences[PreferenceKeys.region] = region.name
+            val storedRegion = preferences[PreferenceKeys.region].toEnumOrDefault(NewsRegion.India)
+            if (storedRegion != NewsRegion.India) {
+                preferences.remove(PreferenceKeys.city)
+                preferences.remove(PreferenceKeys.state)
+            }
+            preferences[PreferenceKeys.region] = NewsRegion.India.name
         }
     }
 

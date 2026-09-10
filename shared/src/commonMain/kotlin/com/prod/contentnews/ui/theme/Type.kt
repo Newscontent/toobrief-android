@@ -76,14 +76,14 @@ fun lumenTypography(scale: Float = 1f): Typography {
                 fontWeight = FontWeight.Normal,
                 fontSize = (16.5f * s).sp,
                 lineHeight = (25 * s).sp,
-                letterSpacing = 0.15.sp,
+                letterSpacing = 0.sp,
             ),
             bodyMedium = TextStyle(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
                 fontSize = (14 * s).sp,
                 lineHeight = (21 * s).sp,
-                letterSpacing = 0.15.sp,
+                letterSpacing = 0.sp,
             ),
             bodySmall = TextStyle(
                 fontFamily = sans,
@@ -144,14 +144,14 @@ val Typography = Typography(
         fontWeight = FontWeight.Normal,
         fontSize = 16.5.sp,
         lineHeight = 25.sp,
-        letterSpacing = 0.15.sp,
+        letterSpacing = 0.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 21.sp,
-        letterSpacing = 0.15.sp,
+        letterSpacing = 0.sp,
     ),
 )
 

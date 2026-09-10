@@ -1,42 +1,89 @@
 package com.prod.contentnews.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
+internal val DarkColorScheme = darkColorScheme(
     primary = SignalTealDark,
     onPrimary = Color(0xFF0B0D10),
-    secondary = CivicGreen80,
-    tertiary = WarmGold80,
+    primaryContainer = AccentSoftDark,
+    onPrimaryContainer = SignalTealDark,
+    inversePrimary = SignalTeal,
+    secondary = FeedCardMutedDark,
+    onSecondary = FeedCanvasDark,
+    secondaryContainer = Color(0xFF303332),
+    onSecondaryContainer = FeedCardInkDark,
+    tertiary = SignalTealDark,
+    onTertiary = FeedCanvasDark,
+    tertiaryContainer = AccentSoftDark,
+    onTertiaryContainer = SignalTealDark,
     background = FeedCanvasDark,
     onBackground = FeedCardInkDark,
     surface = FeedCardSurfaceDark,
     onSurface = FeedCardInkDark,
-    surfaceVariant = Color(0xFF1E242B),
+    surfaceVariant = Color(0xFF252827),
     onSurfaceVariant = FeedCardMutedDark,
     outline = FeedCardMutedDark,
-    outlineVariant = Color(0xFF2A3138),
+    outlineVariant = Color(0xFF343836),
+    surfaceDim = FeedCanvasDark,
+    surfaceBright = Color(0xFF383C3A),
+    surfaceContainerLowest = Color(0xFF0D0F0E),
+    surfaceContainerLow = FeedCardSurfaceDark,
+    surfaceContainer = Color(0xFF202321),
+    surfaceContainerHigh = Color(0xFF292C2A),
+    surfaceContainerHighest = Color(0xFF343836),
+    surfaceTint = Color.Transparent,
+    inverseSurface = FeedCardInkDark,
+    inverseOnSurface = FeedCanvasDark,
     error = DangerRedDark,
+    onError = Color(0xFF380B08),
+    errorContainer = Color(0xFF51231F),
+    onErrorContainer = Color(0xFFFFDAD5),
 )
 
-private val LightColorScheme = lightColorScheme(
+internal val LightColorScheme = lightColorScheme(
     primary = SignalTeal,
     onPrimary = Color.White,
-    secondary = CivicGreen40,
-    tertiary = WarmGold40,
+    primaryContainer = AccentSoft,
+    onPrimaryContainer = SignalTeal,
+    inversePrimary = SignalTealDark,
+    secondary = FeedCardMuted,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE9ECEA),
+    onSecondaryContainer = FeedCardInk,
+    tertiary = SignalTeal,
+    onTertiary = Color.White,
+    tertiaryContainer = AccentSoft,
+    onTertiaryContainer = SignalTeal,
     background = FeedCanvasLight,
     onBackground = FeedCardInk,
     surface = FeedCardSurface,
     onSurface = FeedCardInk,
-    surfaceVariant = Color(0xFFE6E8EC),
+    surfaceVariant = Color(0xFFEDF0EE),
     onSurfaceVariant = FeedCardMuted,
     outline = FeedCardMuted,
-    outlineVariant = Color(0xFFD0D3D8),
+    outlineVariant = Color(0xFFDDE2DE),
+    surfaceDim = Color(0xFFE1E5E2),
+    surfaceBright = FeedCardSurface,
+    surfaceContainerLowest = FeedCardSurface,
+    surfaceContainerLow = Color(0xFFF8FAF8),
+    surfaceContainer = FeedCanvasLight,
+    surfaceContainerHigh = Color(0xFFEBEEEB),
+    surfaceContainerHighest = Color(0xFFE4E8E4),
+    surfaceTint = Color.Transparent,
+    inverseSurface = FeedCardInk,
+    inverseOnSurface = FeedCardSurface,
     error = DangerRed,
+    onError = Color.White,
+    errorContainer = Color(0xFFFCEAE7),
+    onErrorContainer = Color(0xFF81251D),
 )
 
 @Composable
@@ -51,6 +98,13 @@ fun ContentTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = if (useLatinFonts) lumenTypography(textScale) else scaledTypography(textScale),
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(4.dp),
+            small = RoundedCornerShape(6.dp),
+            medium = RoundedCornerShape(8.dp),
+            large = RoundedCornerShape(8.dp),
+            extraLarge = RoundedCornerShape(16.dp),
+        ),
         content = content,
     )
 }

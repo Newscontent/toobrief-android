@@ -2,6 +2,8 @@ package com.prod.contentnews.feature.onboarding
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,18 +37,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.localization.AppStrings
 import com.prod.contentnews.core.localization.LocalizedStrings
-import com.prod.contentnews.core.localization.localizedName
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.InterestCard
-import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
-import com.prod.contentnews.core.model.onboardingOrder
 import com.prod.contentnews.ui.components.CityPicker
 import com.prod.contentnews.ui.components.InterestCardGrid
 import com.prod.contentnews.ui.theme.Dimens
@@ -56,13 +56,13 @@ import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
 
 private enum class OnboardingStep {
-    Country,
+    Language,
     Topics,
     City,
 }
 
 private val OnboardingRowMin = 56.dp
-private val CtaRadius = RoundedCornerShape(14.dp)
+private val CtaRadius = RoundedCornerShape(Dimens.FieldRadius)
 
 @Composable
 fun OnboardingRoute(
@@ -75,8 +75,7 @@ fun OnboardingRoute(
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
-    var step by remember { mutableStateOf(OnboardingStep.Country) }
-    var countryDraft by remember { mutableStateOf(NewsRegion.India) }
+    var step by remember { mutableStateOf(OnboardingStep.Language) }
     var selectedInterests by remember {
         mutableStateOf(
             InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics)
@@ -102,6 +101,12 @@ fun OnboardingRoute(
             .fillMaxSize()
             .background(canvas),
     ) {
+        Text(
+            text = "TooBrief",
+            style = MaterialTheme.typography.titleLarge,
+            color = ink,
+            modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal, vertical = 12.dp),
+        )
         StepLabel(
             current = step.ordinal + 1,
             total = OnboardingStep.entries.size,
@@ -111,16 +116,12 @@ fun OnboardingRoute(
         )
         Box(modifier = Modifier.weight(1f)) {
             when (step) {
-                OnboardingStep.Country -> CountryStep(
-                    selected = countryDraft,
-                    language = preferences.language,
+                OnboardingStep.Language -> LanguageStep(
+                    selected = preferences.language,
                     strings = strings,
                     ink = ink,
                     muted = muted,
-                    onSelect = { region ->
-                        countryDraft = region
-                        viewModel.setRegion(region)
-                    },
+                    onSelect = viewModel::setLanguage,
                     onNext = { step = OnboardingStep.Topics },
                 )
                 OnboardingStep.Topics -> InterestsStep(
@@ -146,7 +147,7 @@ fun OnboardingRoute(
                     city = cityDraft,
                     language = preferences.language,
                     strings = strings,
-                    showLocalBoost = countryDraft == NewsRegion.India,
+                    showLocalBoost = true,
                     ink = ink,
                     muted = muted,
                     onCityChange = { cityDraft = it },
@@ -206,13 +207,12 @@ private fun PrimaryCta(
 }
 
 @Composable
-private fun CountryStep(
-    selected: NewsRegion,
-    language: AppLanguage,
+private fun LanguageStep(
+    selected: AppLanguage,
     strings: AppStrings,
     ink: Color,
     muted: Color,
-    onSelect: (NewsRegion) -> Unit,
+    onSelect: (AppLanguage) -> Unit,
     onNext: () -> Unit,
 ) {
     val accent = feedAccentColor()
@@ -223,14 +223,14 @@ private fun CountryStep(
     ) {
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = strings.chooseCountry,
+            text = strings.language,
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = ink,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = strings.chooseCountrySubtitle,
+            text = strings.chooseLanguageSubtitle,
             style = MaterialTheme.typography.bodyLarge,
             color = muted,
         )
@@ -238,19 +238,19 @@ private fun CountryStep(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .selectableGroup()
                 .verticalScroll(rememberScrollState()),
         ) {
-            NewsRegion.onboardingOrder().forEachIndexed { index, region ->
-                CountryRow(
-                    region = region,
+            AppLanguage.launchLanguages.forEachIndexed { index, language ->
+                LanguageRow(
                     language = language,
-                    selected = selected == region,
+                    selected = selected == language,
                     ink = ink,
                     muted = muted,
                     accent = accent,
-                    onClick = { onSelect(region) },
+                    onClick = { onSelect(language) },
                 )
-                if (index < NewsRegion.onboardingOrder().lastIndex) {
+                if (index < AppLanguage.launchLanguages.lastIndex) {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                     )
@@ -267,8 +267,7 @@ private fun CountryStep(
 }
 
 @Composable
-private fun CountryRow(
-    region: NewsRegion,
+private fun LanguageRow(
     language: AppLanguage,
     selected: Boolean,
     ink: Color,
@@ -280,19 +279,19 @@ private fun CountryRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = OnboardingRowMin)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = region.localizedName(language),
+                text = language.nativeName,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = ink,
             )
             Text(
-                text = region.displayName,
+                text = language.displayName,
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,
             )

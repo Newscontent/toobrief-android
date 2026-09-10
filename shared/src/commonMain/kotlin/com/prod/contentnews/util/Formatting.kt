@@ -91,9 +91,8 @@ fun formatRelativeTime(epochMillis: Long, nowMillis: Long = kotlin.time.Clock.Sy
     }
 }
 
-/** Soft target for feed-card briefs (~65 words); hard display cap allows sentence snap. */
 const val FEED_SUMMARY_WORD_TARGET = 65
-const val FEED_SUMMARY_WORD_LIMIT = 70
+const val FEED_SUMMARY_WORD_LIMIT = 65
 
 /** Soft floor when snapping a long brief back to the previous sentence. */
 internal const val FEED_SUMMARY_SENTENCE_FLOOR = 55

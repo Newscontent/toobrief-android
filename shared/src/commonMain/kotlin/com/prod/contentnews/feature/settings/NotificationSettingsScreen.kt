@@ -100,7 +100,7 @@ fun NotificationSettingsRoute(
                     checked = preferences.notificationsEnabled,
                     onCheckedChange = viewModel::setNotificationsEnabled,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                         checkedTrackColor = accent,
                     ),
                 )
@@ -155,7 +155,7 @@ fun NotificationSettingsRoute(
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                             }
@@ -164,7 +164,7 @@ fun NotificationSettingsRoute(
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (selected) {
-                                    Color.White
+                                    MaterialTheme.colorScheme.onPrimary
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },

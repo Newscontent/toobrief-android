@@ -235,7 +235,7 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
     }
 
     override suspend fun setRegion(region: NewsRegion) {
-        mutablePreferences.value = mutablePreferences.value.copy(region = region)
+        mutablePreferences.value = mutablePreferences.value.copy(region = NewsRegion.India)
     }
 
     override suspend fun setCity(city: String?) {

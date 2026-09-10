@@ -71,8 +71,8 @@ fun FallbackHeroImage(
     SubcomposeAsyncImage(
         model = imageRequest,
         contentDescription = contentDescription,
-        modifier = modifier.fillMaxSize(),
-        contentScale = ContentScale.Crop,
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+        contentScale = ContentScale.Fit,
         loading = {
             // Always paint a surface under the progressive thumb so a cold
             // proxy does not leave a pure-white blank hero (detail uses a
@@ -83,7 +83,7 @@ fun FallbackHeroImage(
                         model = thumbRequest,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                     )
                 }
             }

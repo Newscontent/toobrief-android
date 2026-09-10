@@ -5,10 +5,10 @@ import androidx.compose.ui.unit.dp
 object Dimens {
     val ScreenHorizontal = 16.dp
     val ScreenHorizontalWide = 20.dp
-    val CardRadius = 20.dp
-    val CardOuterMargin = 4.dp
-    val ChipRadius = 14.dp
-    val FieldRadius = 14.dp
+    val CardRadius = 8.dp
+    val CardOuterMargin = 12.dp
+    val ChipRadius = 8.dp
+    val FieldRadius = 8.dp
     val MinTouch = 48.dp
     val IconButton = 48.dp
     val HubRailMinHeight = 44.dp

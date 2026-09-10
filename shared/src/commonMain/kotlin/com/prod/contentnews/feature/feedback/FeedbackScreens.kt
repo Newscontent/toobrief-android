@@ -1,4 +1,4 @@
-﻿package com.prod.contentnews.feature.feedback
+package com.prod.contentnews.feature.feedback
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -149,7 +149,7 @@ fun FeedbackHomeRoute(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accent,
-                        contentColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
                     Text(
@@ -313,9 +313,9 @@ fun FeedbackComposeScreen(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (canSubmit) accent else muted.copy(alpha = 0.35f),
-                        contentColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                         disabledContainerColor = muted.copy(alpha = 0.25f),
-                        disabledContentColor = Color.White.copy(alpha = 0.7f),
+                        disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
                     ),
                 ) {
                     Text(

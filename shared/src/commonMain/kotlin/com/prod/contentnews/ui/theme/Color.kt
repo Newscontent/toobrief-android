@@ -20,10 +20,10 @@ val DangerRedDark = Color(0xFFF97066)
 val AlertRed40 = DangerRed
 
 /** Lumen Brief — Signal Teal brand spine. */
-val SignalTeal = Color(0xFF0F766E)
-val SignalTealDark = Color(0xFF2DD4BF)
-val AccentSoft = Color(0xFFCCFBF1)
-val AccentSoftDark = Color(0xFF134E4A)
+val SignalTeal = Color(0xFF216B58)
+val SignalTealDark = Color(0xFF8ACDB6)
+val AccentSoft = Color(0xFFE6F1EB)
+val AccentSoftDark = Color(0xFF203B31)
 
 /** @deprecated Use SignalTeal / FeedAccent. Kept for gradual migration. */
 val BrandRed = SignalTeal
@@ -32,15 +32,15 @@ val BrandRedSoft = AccentSoft
 val BrandPinkChip = AccentSoft
 
 /** Feed outer canvas — quiet cool paper / near-black. */
-val FeedCanvasLight = Color(0xFFF5F6F8)
-val FeedCanvasDark = Color(0xFF0B0D10)
+val FeedCanvasLight = Color(0xFFF2F4F2)
+val FeedCanvasDark = Color(0xFF111412)
 val FeedCardSurface = Color(0xFFFFFFFF)
-val FeedCardSurfaceDark = Color(0xFF161A1F)
-val FeedCardInk = Color(0xFF0F1419)
-val FeedCardInkDark = Color(0xFFF2F4F7)
-val FeedCardMuted = Color(0xFF5B6570)
-val FeedCardMutedDark = Color(0xFF9AA3AD)
-val FeedTopicMuted = Color(0xFF5B6570)
+val FeedCardSurfaceDark = Color(0xFF1A1E1B)
+val FeedCardInk = Color(0xFF1B211D)
+val FeedCardInkDark = Color(0xFFF1F4F1)
+val FeedCardMuted = Color(0xFF626C65)
+val FeedCardMutedDark = Color(0xFFA5B0A8)
+val FeedTopicMuted = FeedCardMuted
 val FeedAccent = SignalTeal
 val FeedTapBar = Color(0xFF1C4559)
 val FeedTapBarDark = Color(0xFF263238)

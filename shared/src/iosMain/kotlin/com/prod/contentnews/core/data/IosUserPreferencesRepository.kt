@@ -9,6 +9,7 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.model.forIndiaEdition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.DateTimeUnit
@@ -109,7 +110,7 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
     }
 
     override suspend fun setRegion(region: NewsRegion) {
-        update { current -> current.copy(region = region) }
+        update { current -> current.forIndiaEdition() }
     }
 
     override suspend fun setCity(city: String?) {
@@ -258,7 +259,7 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
         }.getOrNull() ?: return UserNewsPreferences()
         val today = todayIso()
         val sameDay = snapshot.lastLearnedDay == today
-        return snapshot.toPreferences(sameDay)
+        return snapshot.toPreferences(sameDay).forIndiaEdition().also { persist(it) }
     }
 
     private companion object {

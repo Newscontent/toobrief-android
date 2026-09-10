@@ -50,7 +50,7 @@ fun CityPicker(
             singleLine = true,
             placeholder = { Text(strings.cityPlaceholder, color = muted) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = accent,
                 cursorColor = accent,

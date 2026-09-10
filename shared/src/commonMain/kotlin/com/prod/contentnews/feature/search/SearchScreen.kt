@@ -1,6 +1,7 @@
 package com.prod.contentnews.feature.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -175,6 +177,13 @@ fun SearchRoute(
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = feedAccentColor())
                 },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.setQuery("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
                 placeholder = { Text("Search news…") },
                 singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -211,8 +220,8 @@ fun SearchRoute(
             if (breakingStories.isNotEmpty()) {
                 item {
                     DiscoverSectionHeader(
-                        title = "Breaking",
-                        subtitle = "Need-to-know right now",
+                        title = "Latest stories",
+                        subtitle = "",
                     )
                 }
                 items(breakingStories, key = { "breaking-${it.id}" }) { article ->
@@ -291,12 +300,6 @@ fun SearchRoute(
                     text = "Explore more",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Mind Fuel lanes — learn without the doomscroll.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
                 )
                 MindFuelMosaicGrid(
                     lanes = MindFuelMosaic,
@@ -394,11 +397,13 @@ private fun DiscoverSectionHeader(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -482,7 +487,7 @@ private fun MindFuelMosaicGrid(
                         modifier = Modifier
                             .weight(1f)
                             .clickable { onLane(lane.query) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(Dimens.CardRadius),
                         color = cardSurface,
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
@@ -524,17 +529,18 @@ private fun TopicChipRow(
         topics.forEach { topic ->
             val isSelected = selected.equals(topic, ignoreCase = true)
             Surface(
-                modifier = Modifier.clickable {
+                modifier = Modifier.heightIn(min = Dimens.MinTouch).clickable {
                     onTopic(if (isSelected) "" else topic)
                 },
-                shape = RoundedCornerShape(999.dp),
-                color = if (isSelected) feedAccentColor() else feedCardSurfaceColor(),
+                shape = RoundedCornerShape(Dimens.ChipRadius),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else feedCardSurfaceColor(),
+                border = BorderStroke(1.dp, if (isSelected) feedAccentColor() else MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Text(
                     text = topic,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -604,7 +610,8 @@ private fun FeaturedStoryCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(Dimens.CardRadius),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         color = cardSurface,
     ) {
         Column {
@@ -627,26 +634,15 @@ private fun FeaturedStoryCard(
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .height(72.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-                            ),
-                        ),
-                )
                 Text(
                     text = article.category.displayName,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp)
-                        .background(feedAccentColor(), RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -656,7 +652,7 @@ private fun FeaturedStoryCard(
             ) {
                 Text(
                     text = article.headline.sanitizeNewsText(),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
@@ -711,7 +707,8 @@ private fun DiscoverStoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Dimens.CardRadius),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         color = cardSurface,
     ) {
         Row(
@@ -721,8 +718,8 @@ private fun DiscoverStoryRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(84.dp)
-                    .clip(RoundedCornerShape(12.dp)),
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(6.dp)),
             ) {
                 if (imageRequest != null) {
                     AsyncImage(
@@ -744,9 +741,11 @@ private fun DiscoverStoryRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = article.headline,
-                    style = MaterialTheme.typography.titleSmall,
+                    text = article.headline.sanitizeNewsText(),
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "${article.publisher.name} · ${article.relativePublishedTime()}",
@@ -778,12 +777,11 @@ private fun EmptyDiscoverState(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = cardSurface,
+        color = Color.Transparent,
     ) {
         Text(
             text = if (query.isBlank()) {
-                "Open Feed and pull to refresh — stories will show up here."
+                "No stories available yet."
             } else {
                 "No stories for \"$query\". Try another topic."
             },

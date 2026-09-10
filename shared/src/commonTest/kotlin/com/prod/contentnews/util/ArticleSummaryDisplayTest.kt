@@ -103,7 +103,8 @@ class ArticleSummaryDisplayTest {
         )
 
         val wordCount = text.split(Regex("\\s+")).count { it.isNotEmpty() }
-        assertTrue(wordCount <= FEED_SUMMARY_WORD_LIMIT)
+        assertEquals(65, FEED_SUMMARY_WORD_LIMIT)
+        assertEquals(65, wordCount)
         assertTrue(text.last() in setOf('.', '!', '?'))
         assertFalse(text.endsWith("…"))
     }
@@ -175,7 +176,7 @@ class ArticleSummaryDisplayTest {
         )
 
         assertEquals(FEED_SUMMARY_WORD_LIMIT, text.split(Regex("\\s+")).size)
-        assertTrue(text.endsWith("word69."))
+        assertTrue(text.endsWith("word64."))
         assertFalse(text.endsWith("…"))
     }
 

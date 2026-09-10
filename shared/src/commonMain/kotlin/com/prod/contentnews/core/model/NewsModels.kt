@@ -208,11 +208,6 @@ enum class NewsRegion(val code: String, val displayName: String) {
 
 fun NewsRegion.Companion.onboardingOrder(): List<NewsRegion> = listOf(
     NewsRegion.India,
-    NewsRegion.UnitedStates,
-    NewsRegion.UnitedKingdom,
-    NewsRegion.Europe,
-    NewsRegion.Germany,
-    NewsRegion.Global,
 )
 
 @Serializable

@@ -22,6 +22,9 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -225,7 +228,7 @@ fun ContentApp(
                         NavigationBar(
                             modifier = Modifier
                                 .windowInsetsPadding(WindowInsets.navigationBars)
-                                .height(56.dp),
+                                .height(64.dp),
                             windowInsets = WindowInsets(0.dp),
                             containerColor = navContainer,
                             contentColor = navContent,
@@ -244,13 +247,13 @@ fun ContentApp(
                                             ),
                                         )
                                     },
-                                    icon = { RouteGlyph(route) },
+                                    icon = { RouteGlyph(route, selected) },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = navAccent,
                                         selectedTextColor = navAccent,
                                         unselectedIconColor = navMuted,
                                         unselectedTextColor = navMuted,
-                                        indicatorColor = Color.Transparent,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                     ),
                                 )
                             }
@@ -315,8 +318,8 @@ private fun RouteHost(
         val contentModifier = if (expandedLayout) {
             Modifier
                 .fillMaxHeight()
-                .fillMaxWidth()
                 .widthIn(max = selectedTab.maxContentWidth)
+                .fillMaxWidth()
         } else {
             Modifier.fillMaxSize()
         }
@@ -387,7 +390,7 @@ private fun AppNavigationRail(
             NavigationRailItem(
                 selected = selectedTab == route,
                 onClick = { onSelectedTab(route) },
-                icon = { RouteGlyph(route) },
+                icon = { RouteGlyph(route, selectedTab == route) },
                 label = {
                     Text(
                         route.label(appStrings),
@@ -397,7 +400,7 @@ private fun AppNavigationRail(
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = feedAccentColor(),
                     selectedTextColor = feedAccentColor(),
-                    indicatorColor = Color.Transparent,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                 ),
             )
         }
@@ -405,13 +408,13 @@ private fun AppNavigationRail(
 }
 
 @Composable
-private fun RouteGlyph(route: TopLevelRoute) {
+private fun RouteGlyph(route: TopLevelRoute, selected: Boolean) {
     Icon(
         imageVector = when (route) {
-            TopLevelRoute.Feed -> Icons.Filled.Home
+            TopLevelRoute.Feed -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
             TopLevelRoute.Discover -> Icons.Filled.Search
-            TopLevelRoute.Saved -> Icons.Filled.Bookmark
-            TopLevelRoute.Profile -> Icons.Filled.Person
+            TopLevelRoute.Saved -> if (selected) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
+            TopLevelRoute.Profile -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
         },
         contentDescription = null,
         modifier = Modifier.size(22.dp),

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -91,6 +92,7 @@ fun ArticleRoute(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
             modifier = Modifier
@@ -188,40 +190,34 @@ fun ArticleRoute(
                 model = heroImageRequest,
                 contentDescription = currentArticle.headline,
                 modifier = Modifier
+                    .widthIn(max = 760.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .height(240.dp)
-                    .clip(RoundedCornerShape(12.dp)),
+                    .clip(RoundedCornerShape(8.dp)),
                 contentScale = ContentScale.Crop,
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            ArticleTrustPanel(
-                article = currentArticle,
-                sourcePrefix = strings.sourcePrefix,
-                headlineLinkOnly = strings.headlineLinkOnly,
+        Column(modifier = Modifier.widthIn(max = 680.dp).padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Text(
+                text = currentArticle.category.displayName,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.primary,
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = currentArticle.headline.sanitizeNewsText(),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    lineHeight = 26.sp,
-                    color = colors.onSurface,
-                ),
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.onSurface,
             )
             Spacer(modifier = Modifier.height(10.dp))
             currentArticle.feedSummaryText()?.let { summaryText ->
                 Text(
                     text = summaryText,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.sp,
-                        color = colors.onSurfaceVariant,
-                        lineHeight = 22.sp,
-                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurface,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -230,6 +226,12 @@ fun ArticleRoute(
                 style = MaterialTheme.typography.bodySmall.copy(
                     color = colors.onSurfaceVariant,
                 ),
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            ArticleTrustPanel(
+                article = currentArticle,
+                sourcePrefix = strings.sourcePrefix,
+                headlineLinkOnly = strings.headlineLinkOnly,
             )
             Spacer(modifier = Modifier.height(24.dp))
             Button(
@@ -245,7 +247,7 @@ fun ArticleRoute(
                     containerColor = colors.primary,
                     contentColor = colors.onPrimary,
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
             ) {
                 Text(
                     text = strings.openOriginalSource,
@@ -260,7 +262,7 @@ fun ArticleRoute(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
                 border = BorderStroke(1.dp, colors.outline),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
             ) {
                 Text(
                     text = if (currentArticle.isSaved) strings.removeSaved else strings.saveArticle,

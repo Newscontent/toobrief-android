@@ -93,14 +93,15 @@ fun StartupLoadingScreen(
                     translationY = logoRise.value
                 },
         ) {
-            TealEMark(accent = accent, onAccent = MaterialTheme.colorScheme.onPrimary)
+            TooBriefMark(accent = accent, onAccent = MaterialTheme.colorScheme.onPrimary)
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = "TooBrief",
                 color = ink,
+                style = MaterialTheme.typography.headlineMedium,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
+                letterSpacing = 0.sp,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -122,19 +123,19 @@ fun StartupLoadingScreen(
 }
 
 @Composable
-private fun TealEMark(
+private fun TooBriefMark(
     accent: Color,
     onAccent: Color,
 ) {
     Box(
         modifier = Modifier
             .size(56.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(accent),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "e",
+            text = "TB",
             color = onAccent,
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,

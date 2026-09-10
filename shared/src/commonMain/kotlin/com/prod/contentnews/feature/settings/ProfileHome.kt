@@ -3,6 +3,7 @@ package com.prod.contentnews.feature.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,16 +21,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -44,11 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,7 +76,6 @@ import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
-import com.prod.contentnews.ui.theme.lumenSerifFamily
 
 internal enum class ProfileDestination {
     Language,
@@ -92,6 +102,7 @@ internal fun ProfileHomeContent(
     onFeedback: () -> Unit,
     onOpenSettingsOverview: () -> Unit,
     onVideoWifiOnly: (Boolean) -> Unit,
+    onOpenMindFuel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val canvas = feedCanvasColor()
@@ -105,41 +116,52 @@ internal fun ProfileHomeContent(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .background(canvas)
-            .padding(horizontal = Dimens.ScreenHorizontal),
+            .padding(horizontal = 20.dp),
     ) {
-        Spacer(modifier = Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("TooBrief", style = MaterialTheme.typography.labelMedium, color = muted)
+                Text(
+                    "Profile",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = ink,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            IconButton(onClick = onOpenSettingsOverview, modifier = Modifier.size(Dimens.MinTouch)) {
+                Icon(Icons.Outlined.Settings, contentDescription = "All settings", tint = ink)
+            }
+        }
         ProfileIdentityBlock(
             authUser = authUser,
             authError = authError,
             authRepository = authRepository,
             preferences = preferences,
             onAuthResult = onAuthResult,
-            onEditProfile = { onNavigate(ProfileDestination.Feed) },
             ink = ink,
             muted = muted,
             accent = accent,
         )
-        Spacer(modifier = Modifier.height(18.dp))
-        ProfileQuickActions(
-            onFeedback = onFeedback,
-            onSettings = onOpenSettingsOverview,
-            accent = accent,
-            ink = ink,
-            cardSurface = cardSurface,
-        )
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(20.dp))
         CompactStreakStrip(
             streakDays = preferences.learnedStreakDays,
             learnedToday = preferences.learnedCountToday,
-            cardSurface = cardSurface,
+            onOpenMindFuel = onOpenMindFuel,
             ink = ink,
             muted = muted,
             accent = accent,
         )
-        Spacer(modifier = Modifier.height(22.dp))
-        ProfileSectionLabel(text = "Settings")
+        Spacer(modifier = Modifier.height(24.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(24.dp))
+        ProfileSectionLabel(text = "Your preferences")
         Spacer(modifier = Modifier.height(8.dp))
         ProfileSettingsList(
             preferences = preferences,
@@ -148,19 +170,16 @@ internal fun ProfileHomeContent(
             languageLabel = strings.language,
             onNavigate = onNavigate,
             onVideoWifiOnly = onVideoWifiOnly,
-            cardSurface = cardSurface,
             ink = ink,
             muted = muted,
             accent = accent,
         )
         Spacer(modifier = Modifier.height(22.dp))
-        ProfileSectionLabel(text = "Account")
+        ProfileSectionLabel(text = "Support & account")
         Spacer(modifier = Modifier.height(8.dp))
         ProfileAccountList(
             signedIn = authUser != null,
-            cardSurface = cardSurface,
             ink = ink,
-            muted = muted,
             onShareApp = onShareApp,
             onRateApp = onRateApp,
             onFeedback = onFeedback,
@@ -168,7 +187,14 @@ internal fun ProfileHomeContent(
             onSignOut = { confirmSignOut = true },
             onDeleteAccount = { showDeleteInfo = true },
         )
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            text = "TooBrief",
+            style = MaterialTheme.typography.titleLarge,
+            color = muted,
+            modifier = Modifier.padding(vertical = 24.dp),
+        )
     }
 
     if (confirmSignOut) {
@@ -215,13 +241,13 @@ internal fun ProfileHomeContent(
 @Composable
 private fun ProfileSectionLabel(text: String) {
     Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(
-            letterSpacing = 1.2.sp,
+        text = text,
+        style = MaterialTheme.typography.titleMedium.copy(
+            letterSpacing = 0.sp,
             fontWeight = FontWeight.SemiBold,
         ),
-        color = feedCardMutedColor(),
-        modifier = Modifier.padding(start = 2.dp),
+        color = feedCardInkColor(),
+        modifier = Modifier.semantics { heading() },
     )
 }
 
@@ -232,50 +258,46 @@ private fun ProfileIdentityBlock(
     authRepository: AuthRepository,
     preferences: UserNewsPreferences,
     onAuthResult: (AuthResult) -> Unit,
-    onEditProfile: () -> Unit,
     ink: Color,
     muted: Color,
     accent: Color,
 ) {
-    val serif = lumenSerifFamily()
     val locationLabel = preferences.city?.takeIf { it.isNotBlank() }
         ?: preferences.region.displayName
 
     Column(horizontalAlignment = Alignment.Start) {
-        ProfileAvatar(
-            authUser = authUser,
-            accent = accent,
-            size = 72.dp,
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = authUser?.displayName ?: "Reader",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontFamily = serif,
-                fontWeight = FontWeight.Bold,
-                color = ink,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = authUser?.email ?: "Sign in to sync across devices",
-            style = MaterialTheme.typography.bodyMedium,
-            color = muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = locationLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = muted.copy(alpha = 0.9f),
-        )
-        Spacer(modifier = Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileAvatar(authUser = authUser, accent = accent, size = 64.dp)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = authUser?.displayName?.takeIf { it.isNotBlank() } ?: "Your reading space",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = ink,
+                )
+                Text(
+                    text = authUser?.email ?: "Guest reader",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = muted, modifier = Modifier.size(14.dp))
+                    Text(locationLabel, style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.weight(1f))
+                }
+            }
+        }
         if (authUser == null) {
+            Spacer(modifier = Modifier.height(20.dp))
             GoogleSignInButton(
                 authRepository = authRepository,
                 onResult = onAuthResult,
+                modifier = Modifier.fillMaxWidth(),
             )
             authError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
@@ -285,145 +307,52 @@ private fun ProfileIdentityBlock(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-        } else {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .border(1.dp, muted.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
-                    .clickable(onClick = onEditProfile)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Edit profile",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ink,
-                )
-            }
         }
     }
 }
-
-@Composable
-private fun ProfileQuickActions(
-    onFeedback: () -> Unit,
-    onSettings: () -> Unit,
-    accent: Color,
-    ink: Color,
-    cardSurface: Color,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        QuickActionChip(
-            label = "Feedback",
-            icon = Icons.Outlined.ChatBubbleOutline,
-            onClick = onFeedback,
-            filled = true,
-            accent = accent,
-            ink = ink,
-            cardSurface = cardSurface,
-            modifier = Modifier.weight(1f),
-        )
-        QuickActionChip(
-            label = "Settings",
-            icon = Icons.Outlined.Settings,
-            onClick = onSettings,
-            filled = false,
-            accent = accent,
-            ink = ink,
-            cardSurface = cardSurface,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun QuickActionChip(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    filled: Boolean,
-    accent: Color,
-    ink: Color,
-    cardSurface: Color,
-    modifier: Modifier = Modifier,
-) {
-    val bg = if (filled) accent.copy(alpha = 0.14f) else cardSurface
-    val border = if (filled) accent.copy(alpha = 0.35f) else mutedBorder()
-    Row(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (filled) accent else ink,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = if (filled) accent else ink,
-        )
-    }
-}
-
-@Composable
-private fun mutedBorder(): Color = feedCardMutedColor().copy(alpha = 0.28f)
 
 @Composable
 private fun CompactStreakStrip(
     streakDays: Int,
     learnedToday: Int,
-    cardSurface: Color,
+    onOpenMindFuel: () -> Unit,
     ink: Color,
     muted: Color,
     accent: Color,
 ) {
-    val briefs = learnedToday.coerceAtMost(DAILY_RITUAL_GOAL)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = cardSurface,
-    ) {
+    val briefs = learnedToday.coerceIn(0, DAILY_RITUAL_GOAL)
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Filled.LocalFireDepartment,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "$streakDays-day streak · $briefs/$DAILY_RITUAL_GOAL briefs",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = ink,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "Mind Fuel",
-                style = MaterialTheme.typography.labelSmall,
-                color = muted,
-            )
+            Text("Your reading", style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.weight(1f).semantics { heading() })
+            TextButton(onClick = onOpenMindFuel) {
+                Text("Mind Fuel", style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
         }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${streakDays.coerceAtLeast(0)}", style = MaterialTheme.typography.headlineMedium, color = ink)
+                Text("Day streak", style = MaterialTheme.typography.bodySmall, color = muted)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("$briefs / $DAILY_RITUAL_GOAL", style = MaterialTheme.typography.headlineMedium, color = ink)
+                Text("Briefs today", style = MaterialTheme.typography.bodySmall, color = muted)
+            }
+        }
+        LinearProgressIndicator(
+            progress = { briefs.toFloat() / DAILY_RITUAL_GOAL },
+            modifier = Modifier.fillMaxWidth().height(4.dp),
+            color = accent,
+            trackColor = MaterialTheme.colorScheme.outlineVariant,
+        )
+        Text(
+            text = if (briefs == DAILY_RITUAL_GOAL) "Daily goal complete" else "${DAILY_RITUAL_GOAL - briefs} briefs to your daily goal",
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
     }
 }
 
@@ -435,15 +364,13 @@ private fun ProfileSettingsList(
     languageLabel: String,
     onNavigate: (ProfileDestination) -> Unit,
     onVideoWifiOnly: (Boolean) -> Unit,
-    cardSurface: Color,
     ink: Color,
     muted: Color,
     accent: Color,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = cardSurface,
+        color = Color.Transparent,
     ) {
         Column {
             ProfileValueRow(
@@ -479,13 +406,22 @@ private fun ProfileSettingsList(
                 muted = muted,
                 showDivider = true,
             )
+            ProfileValueRow(
+                icon = Icons.Filled.MenuBook,
+                title = "Reading preferences",
+                value = preferences.region.displayName,
+                onClick = { onNavigate(ProfileDestination.Reading) },
+                accent = accent,
+                ink = ink,
+                muted = muted,
+                showDivider = true,
+            )
             ProfileToggleRow(
                 icon = Icons.Filled.MenuBook,
-                title = "Wi‑Fi only video",
-                subtitle = "Reading · data saver",
+                title = "Wi-Fi only video",
+                subtitle = if (preferences.videoWifiOnly) "Wi-Fi only" else "Wi-Fi and mobile data",
                 checked = preferences.videoWifiOnly,
                 onCheckedChange = onVideoWifiOnly,
-                onRowClick = { onNavigate(ProfileDestination.Reading) },
                 accent = accent,
                 ink = ink,
                 muted = muted,
@@ -508,9 +444,7 @@ private fun ProfileSettingsList(
 @Composable
 private fun ProfileAccountList(
     signedIn: Boolean,
-    cardSurface: Color,
     ink: Color,
-    muted: Color,
     onShareApp: () -> Unit,
     onRateApp: () -> Unit,
     onFeedback: () -> Unit,
@@ -520,23 +454,23 @@ private fun ProfileAccountList(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = cardSurface,
+        color = Color.Transparent,
     ) {
         Column {
-            ProfileTextLink(label = "Share this app", onClick = onShareApp, ink = ink, showDivider = true)
-            ProfileTextLink(label = "Rate this app", onClick = onRateApp, ink = ink, showDivider = true)
-            ProfileTextLink(label = "Feedback", onClick = onFeedback, ink = ink, showDivider = true)
-            ProfileTextLink(label = "Legal & privacy", onClick = onLegal, ink = ink, showDivider = true)
+            ProfileTextLink(label = "Share TooBrief", icon = Icons.Outlined.Share, onClick = onShareApp, ink = ink, showDivider = true)
+            ProfileTextLink(label = "Rate TooBrief", icon = Icons.Outlined.StarBorder, onClick = onRateApp, ink = ink, showDivider = true)
+            ProfileTextLink(label = "Send feedback", icon = Icons.Outlined.ChatBubbleOutline, onClick = onFeedback, ink = ink, showDivider = true)
+            ProfileTextLink(label = "Legal & privacy", icon = Icons.Outlined.PrivacyTip, onClick = onLegal, ink = ink, showDivider = signedIn)
             if (signedIn) {
-                ProfileTextLink(label = "Sign out", onClick = onSignOut, ink = ink, showDivider = true)
+                ProfileTextLink(label = "Sign out", icon = Icons.Outlined.Logout, onClick = onSignOut, ink = ink, showDivider = true)
+                ProfileTextLink(
+                    label = "Delete account",
+                    icon = Icons.Outlined.DeleteOutline,
+                    onClick = onDeleteAccount,
+                    ink = MaterialTheme.colorScheme.error,
+                    showDivider = false,
+                )
             }
-            ProfileTextLink(
-                label = "Delete account",
-                onClick = onDeleteAccount,
-                ink = MaterialTheme.colorScheme.error,
-                showDivider = false,
-            )
         }
     }
 }
@@ -556,27 +490,17 @@ private fun ProfileValueRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = 72.dp)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+            ProfileRowIcon(icon = icon, tint = muted)
             Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = ink,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = ink)
+                Text(text = value, style = MaterialTheme.typography.bodyMedium, color = muted)
+            }
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -596,7 +520,6 @@ private fun ProfileToggleRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    onRowClick: () -> Unit,
     accent: Color,
     ink: Color,
     muted: Color,
@@ -606,12 +529,12 @@ private fun ProfileToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(onClick = onRowClick)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .heightIn(min = 72.dp)
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+            ProfileRowIcon(icon = icon, tint = muted)
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -628,10 +551,10 @@ private fun ProfileToggleRow(
             }
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 colors = SwitchDefaults.colors(
                     checkedTrackColor = accent,
-                    checkedThumbColor = Color.White,
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             )
         }
@@ -642,23 +565,47 @@ private fun ProfileToggleRow(
 @Composable
 private fun ProfileTextLink(
     label: String,
+    icon: ImageVector,
     onClick: () -> Unit,
     ink: Color,
     showDivider: Boolean,
 ) {
     Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-            color = ink,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 64.dp)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        )
-        if (showDivider) ProfileHairline(start = 16.dp)
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            ProfileRowIcon(icon = icon, tint = ink)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = ink,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = feedCardMutedColor(),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        if (showDivider) ProfileHairline()
+    }
+}
+
+@Composable
+private fun ProfileRowIcon(icon: ImageVector, tint: Color) {
+    Box(
+        modifier = Modifier.size(36.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -669,7 +616,7 @@ private fun ProfileHairline(start: Dp = 52.dp) {
             .fillMaxWidth()
             .padding(start = start)
             .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
     )
 }
 
@@ -679,11 +626,10 @@ private fun ProfileAvatar(
     accent: Color,
     size: Dp,
 ) {
-    val ringBrush = Brush.sweepGradient(listOf(accent, accent.copy(alpha = 0.3f), accent))
     Box(
         modifier = Modifier
             .size(size)
-            .border(width = 2.dp, brush = ringBrush, shape = CircleShape)
+            .border(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant, shape = CircleShape)
             .padding(3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -692,6 +638,7 @@ private fun ProfileAvatar(
             AsyncImage(
                 model = photoUrl,
                 contentDescription = "Profile photo",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape),

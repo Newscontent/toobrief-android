@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,38 +62,45 @@ fun FeedCardSkeleton(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(feedCanvasColor())
-            .padding(horizontal = Dimens.CardOuterMargin, vertical = 4.dp),
+            .background(feedCanvasColor()),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(Dimens.CardRadius))
-                .background(feedCardSurfaceColor()),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.42f)
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(brush),
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val heroHeight = (maxHeight * if (maxHeight < 480.dp) 0.28f else 0.38f).coerceIn(72.dp, 360.dp)
             Column(
                 modifier = Modifier
-                    .weight(0.58f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(Dimens.CardRadius))
+                    .background(feedCardSurfaceColor()),
             ) {
-                SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth().height(22.dp))
-                Spacer(modifier = Modifier.height(10.dp))
-                SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.92f).height(14.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.85f).height(14.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.7f).height(14.dp))
-                Spacer(modifier = Modifier.weight(1f))
-                SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.45f).height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight)
+                        .background(brush),
+                )
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(Dimens.MinTouch)
+                        .padding(horizontal = Dimens.CardPadding, vertical = 16.dp),
+                ) {
+                    SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.3f).height(16.dp))
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.CardPadding, vertical = 14.dp),
+                ) {
+                    SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth().height(22.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.92f).height(14.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.85f).height(14.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.7f).height(14.dp))
+                    Spacer(modifier = Modifier.weight(1f))
+                    SkeletonBar(brush = brush, modifier = Modifier.fillMaxWidth(0.45f).height(12.dp))
+                }
+                Box(modifier = Modifier.fillMaxWidth().height(64.dp).background(base))
             }
         }
     }
