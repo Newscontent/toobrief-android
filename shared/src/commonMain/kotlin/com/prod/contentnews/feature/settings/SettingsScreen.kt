@@ -331,6 +331,7 @@ fun SettingsRoute(
                 onFeedback = { showFeedback = true },
                 onOpenSettingsOverview = { subScreen = ProfileSubScreen.Options },
                 onVideoWifiOnly = viewModel::setVideoWifiOnly,
+                onOpenMindFuel = onOpenMindFuel,
             )
         }
     }
