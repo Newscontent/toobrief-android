@@ -38,8 +38,11 @@ import com.prod.contentnews.ui.theme.feedCardMutedColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Launcher / splash mark red — matches mipmap ic_launcher background. */
+private val TooBriefLogoRed = Color(0xFFE30613)
+
 /**
- * Brand entrance: TooBrief wordmark fade+rise + thin teal progress.
+ * Brand entrance: TooBrief TOB mark + wordmark fade+rise + thin progress.
  * Caps around 800–1200ms so cold start never feels stuck.
  * Canvas follows the active light/dark theme.
  */
@@ -93,7 +96,7 @@ fun StartupLoadingScreen(
                     translationY = logoRise.value
                 },
         ) {
-            TooBriefMark(accent = accent, onAccent = MaterialTheme.colorScheme.onPrimary)
+            TooBriefMark()
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = "TooBrief",
@@ -122,23 +125,22 @@ fun StartupLoadingScreen(
     }
 }
 
+/** Matches the Play/home launcher mark: red tile + white TOB. */
 @Composable
-private fun TooBriefMark(
-    accent: Color,
-    onAccent: Color,
-) {
+private fun TooBriefMark() {
     Box(
         modifier = Modifier
-            .size(56.dp)
+            .size(64.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(accent),
+            .background(TooBriefLogoRed),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "TB",
-            color = onAccent,
-            fontSize = 28.sp,
+            text = "TOB",
+            color = Color.White,
+            fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
         )
     }
 }
