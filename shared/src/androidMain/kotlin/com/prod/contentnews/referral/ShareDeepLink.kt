@@ -7,7 +7,7 @@ package com.prod.contentnews.referral
  * - https://tech.toobrief.com/a/{articleId}?ref=...
  * - https://tech.toobrief.com/story/{articleId}?ref=...
  * - toobrief://a/{articleId}?ref=... (and legacy eyenewz://)
- * - Legacy https://*.eyenewz.com hosts still accepted for one release
+ * - Legacy eyenewz.com / www.eyenewz.com / tech.eyenewz.com hosts still accepted for one release
  */
 data class ShareDeepLink(
     val articleId: String?,
