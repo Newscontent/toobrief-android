@@ -247,6 +247,7 @@ enum class AppLanguage(
     ;
 
     companion object {
+        /** Launch picker: English + six major Indic languages. */
         val launchLanguages: List<AppLanguage> = listOf(
             English,
             Hindi,
@@ -254,13 +255,7 @@ enum class AppLanguage(
             Tamil,
             Kannada,
             Marathi,
-            Malayalam,
             Bengali,
-            Gujarati,
-            Punjabi,
-            Odia,
-            Assamese,
-            Urdu,
         )
     }
 

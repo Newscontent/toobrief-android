@@ -13,7 +13,7 @@ class IndiaEditionTest {
     @Test
     fun offersEnglishAndSupportedIndianLanguages() {
         assertEquals(
-            setOf("en", "hi", "mr", "ta", "te", "bn", "kn", "ml", "gu", "pa", "or", "as", "ur"),
+            setOf("en", "hi", "te", "ta", "kn", "mr", "bn"),
             AppLanguage.launchLanguages.map { it.languageTag }.toSet(),
         )
         assertEquals(AppLanguage.launchLanguages, CountryPacks.forRegion(NewsRegion.India).languages)

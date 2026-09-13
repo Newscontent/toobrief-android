@@ -463,58 +463,62 @@ private fun LanguageSettingsRoute(
             )
         },
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = Dimens.ScreenHorizontal),
             verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
         ) {
-            Text(
-                text = strings.chooseLanguageSubtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            ProfileSection(title = strings.chooseLanguage, cardSurface = cardSurface) {
-                Column {
-                    AppLanguage.launchLanguages.forEachIndexed { index, language ->
-                        val selected = language == preferences.language
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .clickable { onLanguage(language) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = language.nativeName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                )
-                                if (language.nativeName != language.displayName) {
+            item {
+                Text(
+                    text = strings.chooseLanguageSubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item {
+                ProfileSection(title = strings.chooseLanguage, cardSurface = cardSurface) {
+                    Column {
+                        AppLanguage.launchLanguages.forEachIndexed { index, language ->
+                            val selected = language == preferences.language
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .clickable { onLanguage(language) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = language.displayName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = language.nativeName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    )
+                                    if (language.nativeName != language.displayName) {
+                                        Text(
+                                            text = language.displayName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = feedAccentColor(),
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                             }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = feedAccentColor(),
-                                    modifier = Modifier.size(22.dp),
+                            if (index < AppLanguage.launchLanguages.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                 )
                             }
-                        }
-                        if (index < AppLanguage.launchLanguages.lastIndex) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            )
                         }
                     }
                 }
