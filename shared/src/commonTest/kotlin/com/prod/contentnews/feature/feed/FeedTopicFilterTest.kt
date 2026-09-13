@@ -49,15 +49,28 @@ class FeedTopicFilterTest {
     fun mediastackChipsMapToTooBriefCategories() {
         assertEquals(NewsCategory.DistrictNews.name, feedQueryForTopic(FeedHub.GENERAL_LABEL).categories)
         assertEquals(NewsCategory.Business.name, feedQueryForTopic(FeedHub.BUSINESS_LABEL).categories)
-        assertEquals(NewsCategory.Entertainment.name, feedQueryForTopic(FeedHub.ENTERTAINMENT_LABEL).categories)
         assertEquals(NewsCategory.Healthcare.name, feedQueryForTopic(FeedHub.HEALTH_LABEL).categories)
         assertEquals(NewsCategory.Science.name, feedQueryForTopic(FeedHub.SCIENCE_LABEL).categories)
         assertEquals(NewsCategory.Sports.name, feedQueryForTopic(FeedHub.SPORTS_LABEL).categories)
-        assertEquals(NewsCategory.Technology.name, feedQueryForTopic(FeedHub.TECHNOLOGY_LABEL).categories)
-        assertEquals(
-            NewsCategory.GovernmentPolicies.name,
-            feedQueryForTopic(FeedHub.POLITICS_LABEL).categories,
-        )
+    }
+
+    @Test
+    fun hotStripHubsRequestFullCategorySets() {
+        val entertainment = feedQueryForTopic(FeedHub.ENTERTAINMENT_LABEL).categories
+        assertTrue(entertainment.contains(NewsCategory.Entertainment.name))
+        assertTrue(entertainment.contains(NewsCategory.Bollywood.name))
+
+        val technology = feedQueryForTopic(FeedHub.TECHNOLOGY_LABEL).categories
+        assertTrue(technology.contains(NewsCategory.Technology.name))
+        assertTrue(technology.contains(NewsCategory.ArtificialIntelligence.name))
+
+        val politics = feedQueryForTopic(FeedHub.POLITICS_LABEL).categories
+        assertTrue(politics.contains(NewsCategory.GovernmentPolicies.name))
+        assertTrue(politics.contains(NewsCategory.GovernmentSchemes.name))
+
+        val jobs = feedQueryForTopic(FeedHub.JobsAndCareers.displayName).categories
+        assertTrue(jobs.contains(NewsCategory.Jobs.name))
+        assertTrue(jobs.contains(NewsCategory.Hiring.name))
     }
 
     @Test

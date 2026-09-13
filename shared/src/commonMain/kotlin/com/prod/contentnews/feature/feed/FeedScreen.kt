@@ -51,11 +51,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -310,26 +312,6 @@ fun FeedRoute(
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "TooBrief",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = feedCardInk,
-                    )
-                    Text(
-                        text = stripLabelLocalized(selectedTopic, preferences.language),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = feedCardMutedColor(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(start = 16.dp),
-                        textAlign = TextAlign.End,
-                    )
-                }
                 FeedTopicStrip(
                     topics = feedTopics,
                     selectedTopic = selectedTopic,
@@ -577,7 +559,7 @@ fun FeedRoute(
                             CompositionLocalProvider(LocalCategoryImagePool provides categoryImagePool) {
                                 VerticalPager(
                                     state = pagerState,
-                                    beyondViewportPageCount = 1,
+                                    beyondViewportPageCount = if (isVideosTopic(selectedTopic)) 2 else 1,
                                     pageSize = PageSize.Fill,
                                     pageSpacing = 8.dp,
                                     flingBehavior = PagerDefaults.flingBehavior(
@@ -1174,25 +1156,13 @@ fun LumenBriefCard(
 ) {
     val accent = feedAccentColor()
     val muted = feedCardMutedColor()
-    // Standard phone news scale: clear hierarchy, high-contrast body (not washed grey).
-    val headlineSize = if (expandedLayout) 18.sp else 17.sp
-    val headlineLineHeight = if (expandedLayout) 24.sp else 23.sp
-    val bodySize = if (expandedLayout) 16.sp else 15.5.sp
-    val bodyLineHeight = if (expandedLayout) 24.sp else 23.sp
     val metaSize = if (expandedLayout) 12.sp else 11.sp
-    // Leave more vertical room for the brief; hero stays dominant but not half the card.
-    val imageSectionWeight = if (expandedLayout) 0.34f else 0.32f
-    val textSectionWeight = 1f - imageSectionWeight
-    val headlineMaxLines = if (expandedLayout) 3 else 3
-    // ~65 words ≈ 8–10 lines at body size; allow full brief without mid-sentence cut.
-    val bodyMaxLines = if (expandedLayout) 12 else 11
-    val bodyWordLimit = FEED_SUMMARY_WORD_LIMIT
-    val latestOnOpen by rememberUpdatedState(onOpen)
     val pageAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.92f,
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
         label = "lumenPageSettle",
     )
+    val showRelated = onRelatedOpen != null && (relatedPreview != null || relatedThumbUrls.isNotEmpty())
 
     Card(
         onClick = onOpen,
@@ -1216,145 +1186,128 @@ fun LumenBriefCard(
                 lineHeight = MaterialTheme.typography.titleLarge.lineHeight * if (expandedLayout) 1.21f else 0.96f,
                 letterSpacing = 0.sp,
             )
+            val briefStyle = MaterialTheme.typography.bodyMedium
+            val attributionStyle = MaterialTheme.typography.bodySmall.copy(
+                fontSize = metaSize,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.1.sp,
+            )
+            val textWidth = with(density) { (maxWidth - Dimens.CardPadding * 2).roundToPx().coerceAtLeast(1) }
+            val textConstraints = Constraints(maxWidth = textWidth)
+            val textHeight = with(density) {
+                (
+                    textMeasurer.measure(headline, headlineStyle, maxLines = 3, constraints = textConstraints).size.height +
+                        textMeasurer.measure(brief, briefStyle, constraints = textConstraints).size.height
+                    ).toDp()
+            } + 28.dp
+            val chromeHeight = 44.dp
+            val relatedHeight = if (showRelated) 56.dp else 0.dp
+            val footerHeight = 36.dp
+            val heroHeight = minOf(
+                maxHeight * 0.38f,
+                360.dp,
+                (maxHeight - chromeHeight - footerHeight - relatedHeight - textHeight).coerceAtLeast(0.dp),
+            )
 
-            // TooBrief chrome: source + Follow on the left; listen / save / share on the right.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = article.publisher.name,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = feedCardInk,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (onFollowPublisherChange != null) {
-                    Text(
-                        text = if (isFollowingPublisher) followingLabel else followLabel,
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (isFollowingPublisher) accent else accent.copy(alpha = 0.12f),
-                            )
-                            .clickable { onFollowPublisherChange(!isFollowingPublisher) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = if (isFollowingPublisher) Color.White else accent,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                        ),
-                    )
-                }
-                IconButton(
-                    onClick = onToggleSpeak,
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isSpeaking) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
-                        contentDescription = if (isSpeaking) stopListeningLabel else listenLabel,
-                        tint = if (isSpeaking) accent else feedCardInk,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                IconButton(
-                    onClick = { onSavedChange(!article.isSaved) },
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = if (article.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (article.isSaved) "Saved" else "Save",
-                        tint = feedCardInk,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onShare,
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = "Share",
-                        tint = feedCardInk,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(textSectionWeight)
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .padding(top = 2.dp, bottom = 10.dp),
-            ) {
-                Column(
+            Column(modifier = Modifier.fillMaxSize()) {
+                // TooBrief chrome: source + Follow on the left; listen / save / share on the right.
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = article.headline.toFeedHeadlineDisplay(),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = headlineSize,
-                            lineHeight = headlineLineHeight,
-                            color = feedCardInk,
-                            letterSpacing = (-0.15).sp,
-                        ),
-                        maxLines = headlineMaxLines,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = article.feedBodyText(wordLimit = bodyWordLimit),
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.Normal,
-                            fontSize = bodySize,
-                            lineHeight = bodyLineHeight,
-                            color = feedCardInk,
-                            letterSpacing = 0.1.sp,
-                        ),
-                        maxLines = bodyMaxLines,
-                        overflow = TextOverflow.Ellipsis,
+                        text = article.publisher.name,
                         modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = feedCardInk,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (isLearned) {
-                        Icon(Icons.Outlined.Check, contentDescription = "Read", tint = muted, modifier = Modifier.size(16.dp))
+                    if (onFollowPublisherChange != null) {
+                        Text(
+                            text = if (isFollowingPublisher) followingLabel else followLabel,
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (isFollowingPublisher) accent else accent.copy(alpha = 0.12f),
+                                )
+                                .clickable { onFollowPublisherChange(!isFollowingPublisher) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = if (isFollowingPublisher) Color.White else accent,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                            ),
+                        )
                     }
-                    IconButton(onClick = onToggleSpeak, modifier = Modifier.size(Dimens.MinTouch)) {
+                    if (isLearned) {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = "Read",
+                            tint = muted,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onToggleSpeak,
+                        modifier = Modifier.size(36.dp),
+                    ) {
                         Icon(
                             imageVector = if (isSpeaking) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
                             contentDescription = if (isSpeaking) stopListeningLabel else listenLabel,
-                            tint = if (isSpeaking) accent else muted,
-                            modifier = Modifier.size(22.dp),
+                            tint = if (isSpeaking) accent else feedCardInk,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    IconButton(onClick = { onSavedChange(!article.isSaved) }, modifier = Modifier.size(Dimens.MinTouch)) {
+                    IconButton(
+                        onClick = { onSavedChange(!article.isSaved) },
+                        modifier = Modifier.size(36.dp),
+                    ) {
                         Icon(
                             imageVector = if (article.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = if (article.isSaved) "Remove bookmark" else "Save article",
-                            tint = if (article.isSaved) accent else muted,
+                            contentDescription = if (article.isSaved) "Saved" else "Save",
+                            tint = feedCardInk,
                             modifier = Modifier.size(22.dp),
                         )
                     }
-                    IconButton(onClick = onShare, modifier = Modifier.size(Dimens.MinTouch)) {
-                        Icon(Icons.Outlined.Share, contentDescription = "Share article", tint = muted, modifier = Modifier.size(22.dp))
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = "Share",
+                            tint = feedCardInk,
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                 }
+
+                LumenHeroMedia(
+                    article = article,
+                    imageModel = imageModel,
+                    apiBaseUrl = apiBaseUrl,
+                    isActive = isActive,
+                    videoAutoplayEnabled = videoAutoplayEnabled,
+                    onHeroUnavailable = onHeroUnavailable,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight),
+                )
+
                 key(article.id) {
                     Column(
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
                             .padding(horizontal = Dimens.CardPadding)
-                            .padding(bottom = 12.dp),
+                            .padding(top = 8.dp, bottom = 8.dp),
                     ) {
                         Text(
                             text = headline,
@@ -1369,18 +1322,10 @@ fun LumenBriefCard(
                             style = briefStyle,
                             color = muted,
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = attribution,
-                            style = attributionStyle,
-                            color = muted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                if (onRelatedOpen != null && (relatedPreview != null || relatedThumbUrls.isNotEmpty())) {
+
+                if (showRelated && onRelatedOpen != null) {
                     RelatedBriefsStrip(
                         preview = relatedPreview,
                         thumbUrls = relatedThumbUrls,
@@ -1390,11 +1335,16 @@ fun LumenBriefCard(
                         surface = muted.copy(alpha = 0.12f),
                         title = relatedBriefsLabel,
                         fallbackSubtitle = relatedBriefsSubtitle,
+                        modifier = Modifier.padding(horizontal = Dimens.CardPadding),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
+
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.CardPadding)
+                        .padding(bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val isJobCard = article.category == NewsCategory.Jobs ||
@@ -1432,13 +1382,9 @@ fun LumenBriefCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = article.feedAttributionLine(),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = muted,
-                            fontSize = metaSize,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.1.sp,
-                        ),
+                        text = attribution,
+                        style = attributionStyle,
+                        color = muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),

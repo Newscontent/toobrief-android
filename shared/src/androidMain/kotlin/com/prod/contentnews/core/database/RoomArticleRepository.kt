@@ -222,8 +222,9 @@ class RoomArticleRepository(
                     )
                 }
                 else -> {
-                    // Soft hub switch / warm: upsert only — keep sibling hub inventory.
-                    articleDao.mergeRemoteArticles(remoteEntities, preserveFeedRank = false)
+                    // Soft hub switch / warm: upsert only — keep sibling hub inventory and
+                    // existing ranks so the pager does not reshuffle under the user.
+                    articleDao.mergeRemoteArticles(remoteEntities, preserveFeedRank = true)
                 }
             }
         }
