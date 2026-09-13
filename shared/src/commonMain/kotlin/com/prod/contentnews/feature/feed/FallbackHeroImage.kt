@@ -72,7 +72,8 @@ fun FallbackHeroImage(
         model = imageRequest,
         contentDescription = contentDescription,
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
-        contentScale = ContentScale.Fit,
+        // Crop fills the hero box edge-to-edge; Fit left letterbox bars above/below.
+        contentScale = ContentScale.Crop,
         loading = {
             // Always paint a surface under the progressive thumb so a cold
             // proxy does not leave a pure-white blank hero (detail uses a
@@ -83,7 +84,7 @@ fun FallbackHeroImage(
                         model = thumbRequest,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
+                        contentScale = ContentScale.Crop,
                     )
                 }
             }
