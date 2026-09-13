@@ -80,24 +80,41 @@ fun looksLikeAssameseContent(headline: String, summary: String): Boolean =
 fun looksLikeUrduContent(headline: String, summary: String): Boolean =
     urduScriptRegex.containsMatchIn("$headline $summary")
 
+/**
+ * Whether an article belongs in the user's language feed.
+ *
+ * Prefer the API `contentLanguage` tag (backend already filtered by `language=`).
+ * Script heuristics are a fallback for blank/mis-tagged rows so Indic hubs stay filled
+ * without requiring Devanagari/Telugu glyphs on every transliterated brief.
+ */
 fun Article.matchesPreferredLanguage(language: AppLanguage): Boolean {
     val tag = contentLanguage.trim().lowercase()
-    if (tag.isNotBlank() && tag != "en") {
-        return tag == language.languageTag || tag.startsWith("${language.languageTag}-")
+    val preferred = language.languageTag.lowercase()
+    if (tag.isNotBlank()) {
+        val tagBase = tag.substringBefore('-')
+        return when (language) {
+            AppLanguage.English -> {
+                if (tagBase == "en") {
+                    looksLikeEnglishContent(headline, summary)
+                } else {
+                    // Mis-tagged Latin row: keep only if it still reads as English.
+                    looksLikeEnglishContent(headline, summary)
+                }
+            }
+            else -> {
+                when {
+                    tagBase == preferred || tag.startsWith("$preferred-") -> true
+                    // Mis-tagged English that is actually in the preferred script.
+                    tagBase == "en" -> hasPreferredScript(language)
+                    // Different language tag — never leak into this session.
+                    else -> false
+                }
+            }
+        }
     }
     return when (language) {
-        AppLanguage.English -> true
-        AppLanguage.Hindi, AppLanguage.Marathi -> looksLikeHindiContent(headline, summary)
-        AppLanguage.Telugu -> looksLikeTeluguContent(headline, summary)
-        AppLanguage.Malayalam -> looksLikeMalayalamContent(headline, summary)
-        AppLanguage.Tamil -> looksLikeTamilContent(headline, summary)
-        AppLanguage.Kannada -> looksLikeKannadaContent(headline, summary)
-        AppLanguage.Bengali -> looksLikeBengaliContent(headline, summary)
-        AppLanguage.Gujarati -> looksLikeGujaratiContent(headline, summary)
-        AppLanguage.Punjabi -> looksLikePunjabiContent(headline, summary)
-        AppLanguage.Odia -> looksLikeOdiaContent(headline, summary)
-        AppLanguage.Assamese -> looksLikeAssameseContent(headline, summary)
-        AppLanguage.Urdu -> looksLikeUrduContent(headline, summary)
+        AppLanguage.English -> looksLikeEnglishContent(headline, summary)
+        else -> hasPreferredScript(language)
     }
 }
 

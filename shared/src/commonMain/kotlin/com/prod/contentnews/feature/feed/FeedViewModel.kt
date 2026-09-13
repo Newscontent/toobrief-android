@@ -10,6 +10,7 @@ import com.prod.contentnews.core.domain.RefreshNewsUseCase
 import com.prod.contentnews.core.domain.SaveArticleUseCase
 import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.feed.SessionDwellBoosts
+import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.FeedHub
@@ -183,10 +184,16 @@ class FeedViewModel(
             var lastState = preferencesRepository.preferences.first().state
             preferencesRepository.preferences.collect { prefs ->
                 if (prefs.language != lastLanguage || prefs.city != lastCity || prefs.state != lastState) {
+                    val languageChanged = prefs.language != lastLanguage
                     lastLanguage = prefs.language
                     lastCity = prefs.city
                     lastState = prefs.state
                     _selectedTopic.value = FeedHub.TRENDING_LABEL
+                    if (languageChanged) {
+                        // Drop warm keys so every hub re-fetches in the new language.
+                        warmedHubs.clear()
+                        resetSessionForFreshFeed()
+                    }
                     refresh(
                         scrollToTop = true,
                         showUserRefreshIndicator = false,
@@ -314,16 +321,20 @@ class FeedViewModel(
     private val refreshGenMutex = Mutex()
     private var refreshJob: Job? = null
     private var warmJob: Job? = null
-    /** Hubs already soft-warmed this session — avoid re-fetching on every tap. */
+    /** Hubs already soft-warmed this session — keyed by language so Indic/English stay separate. */
     private val warmedHubs = mutableSetOf<String>()
+
+    private fun warmKey(hub: String, language: AppLanguage): String =
+        "${language.languageTag}|$hub"
 
     /**
      * Quietly prefetch high-traffic hubs into Room so Technology / Jobs / Politics /
-     * Entertainment / Videos paint instantly on first tap.
+     * Entertainment / Videos paint instantly on first tap — for every language.
      */
     private fun warmAdjacentHubs(currentTopic: String) {
         warmJob?.cancel()
         warmJob = viewModelScope.launch {
+            val language = preferencesRepository.preferences.first().language
             val index = FeedHub.primaryStripLabels.indexOfFirst {
                 it.equals(currentTopic, ignoreCase = true)
             }
@@ -342,10 +353,8 @@ class FeedViewModel(
                     it.equals(currentTopic, ignoreCase = true) ||
                         it == FeedHub.DailyRitual.displayName
                 }
-                .filter { hub ->
-                    warmedHubs.none { warmed -> warmed.equals(hub, ignoreCase = true) }
-                }
-                .take(5)
+                .filter { hub -> warmKey(hub, language) !in warmedHubs }
+                .take(6)
             if (priority.isEmpty()) return@launch
             // Three at a time for the hot hubs; still gentler than warming the whole strip.
             priority.chunked(3).forEach { chunk ->
@@ -364,7 +373,7 @@ class FeedViewModel(
                                     ),
                                 )
                             }.isSuccess
-                            if (ok) warmedHubs += topic
+                            if (ok) warmedHubs += warmKey(topic, language)
                         }
                     }.awaitAll()
                 }
@@ -437,7 +446,8 @@ class FeedViewModel(
                 when {
                     refreshResult.isSuccess -> {
                         lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
-                        warmedHubs += topicAtStart
+                        val language = preferencesRepository.preferences.first().language
+                        warmedHubs += warmKey(topicAtStart, language)
                         // Soft hub refresh must not mark hub exhausted — unlimited scroll continues.
                         if (!softHubRefresh) {
                             _hubExhausted.value = !loadMoreFeed.hasMore()
@@ -861,6 +871,8 @@ class FeedViewModel(
             FeedHub.JobsAndCareers.displayName,
             FeedHub.PoliticsNews.displayName,
             FeedHub.EntertainmentNews.displayName,
+            FeedHub.Sports.displayName,
+            FeedHub.ExamAndCurrentAffairs.displayName,
             FeedHub.VIDEOS_LABEL,
         )
 

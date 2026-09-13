@@ -362,27 +362,34 @@ class KtorNewsRemoteDataSource(
         categories: String,
         contentType: String,
     ): FeedPageResult {
+        val languageMatched = apiPage.articles.filter { article ->
+            article.matchesPreferredLanguage(preferences.language)
+        }
+        // Never fall back to opposite-language rows for Indic — that poisons Room and
+        // leaves hubs blank after ObserveTrustedFeedUseCase filters them out.
+        val matching = if (preferences.language.usesLatinTypography) {
+            languageMatched.ifEmpty { apiPage.articles }
+        } else {
+            languageMatched
+        }
         if (contentType == "video") {
-            val videos = apiPage.articles.filter { article -> isNewsShortsEligible(article) }
+            val videos = matching.filter { article -> isNewsShortsEligible(article) }
             val ordered = interleaveViralAndTechVideos(videos).ifEmpty { videos }
             return FeedPageResult(
                 articles = ordered,
                 nextCursor = if (ordered.isEmpty()) null else apiPage.nextCursor,
             )
         }
-        val matching = apiPage.articles.filter { article ->
-            article.matchesPreferredLanguage(preferences.language)
-        }
         if (categories.isNotBlank()) {
             return FeedPageResult(
-                articles = matching.ifEmpty { apiPage.articles },
+                articles = matching,
                 nextCursor = apiPage.nextCursor,
             )
         }
         val filtered = TrendingHomePolicy.filterForTrendingHome(matching, preferences)
         val preferred = filtered.filter { TrendingHomePolicy.isPreferredTrendingBand(it) }
         val ranked = TrendingRanker.rank(
-            preferred.ifEmpty { filtered }.ifEmpty { matching }.ifEmpty { apiPage.articles },
+            preferred.ifEmpty { filtered }.ifEmpty { matching },
             preferences,
         )
         return FeedPageResult(
