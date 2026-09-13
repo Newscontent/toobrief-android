@@ -72,7 +72,7 @@ class ExamCurrentAffairsPolicyTest {
         category = category,
         readingTimeMinutes = 1,
         imageUrl = "https://example.com/hero.jpg",
-        region = NewsRegion.India,
+        countryCode = "in",
         geoScope = GeoScope.National,
     )
 }
