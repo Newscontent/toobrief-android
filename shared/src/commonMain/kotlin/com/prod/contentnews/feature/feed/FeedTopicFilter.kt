@@ -109,6 +109,13 @@ internal fun filterArticlesByTopic(
                     article.category in categories
             FeedHub.World.displayName ->
                 article.geoScope == GeoScope.World || article.category in categories
+            FeedHub.EntertainmentNews.displayName,
+            FeedHub.ENTERTAINMENT_LABEL,
+            -> TrendingHomePolicy.isEntertainment(article.category)
+            FeedHub.PoliticsNews.displayName,
+            FeedHub.POLITICS_LABEL,
+            -> TrendingHomePolicy.isPolitics(article.category)
+            FeedHub.JobsAndCareers.displayName -> article.category in categories
             else -> article.category in categories
         }
     }
@@ -165,12 +172,16 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
 internal fun mediastackFeedCategories(topic: String): Set<NewsCategory>? = when {
     topic.equals(FeedHub.GENERAL_LABEL, ignoreCase = true) -> setOf(NewsCategory.DistrictNews)
     topic.equals(FeedHub.BUSINESS_LABEL, ignoreCase = true) -> setOf(NewsCategory.Business)
-    topic.equals(FeedHub.ENTERTAINMENT_LABEL, ignoreCase = true) -> setOf(NewsCategory.Entertainment)
+    // Prefer full hub sets so one soft fetch fills the strip (not a single sparse category).
+    topic.equals(FeedHub.ENTERTAINMENT_LABEL, ignoreCase = true) ->
+        TrendingHomePolicy.entertainmentCategories
     topic.equals(FeedHub.HEALTH_LABEL, ignoreCase = true) -> setOf(NewsCategory.Healthcare)
     topic.equals(FeedHub.SCIENCE_LABEL, ignoreCase = true) -> setOf(NewsCategory.Science)
     topic.equals(FeedHub.SPORTS_LABEL, ignoreCase = true) -> setOf(NewsCategory.Sports)
-    topic.equals(FeedHub.TECHNOLOGY_LABEL, ignoreCase = true) -> setOf(NewsCategory.Technology)
-    topic.equals(FeedHub.POLITICS_LABEL, ignoreCase = true) -> setOf(NewsCategory.GovernmentPolicies)
+    topic.equals(FeedHub.TECHNOLOGY_LABEL, ignoreCase = true) ->
+        TrendingHomePolicy.techCategories
+    topic.equals(FeedHub.POLITICS_LABEL, ignoreCase = true) ->
+        TrendingHomePolicy.politicsCategories
     else -> null
 }
 

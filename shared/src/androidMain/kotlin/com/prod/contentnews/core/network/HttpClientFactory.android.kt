@@ -25,11 +25,10 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Android) {
         installNewsJson()
         engine {
-            connectTimeout = 30_000
-            socketTimeout = 30_000
+            connectTimeout = 12_000
+            socketTimeout = 12_000
         }
         defaultRequest {
-            header(HttpHeaders.CacheControl, "no-cache")
             if (apiKey.isNotBlank()) {
                 header("X-API-Key", apiKey)
             }
@@ -39,8 +38,8 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
 actual fun createImageHttpClient(apiKey: String): HttpClient =
     HttpClient(Android) {
         engine {
-            connectTimeout = 30_000
-            socketTimeout = 30_000
+            connectTimeout = 12_000
+            socketTimeout = 12_000
         }
         defaultRequest {
             // Browser-like UA so publisher CDNs (e.g. images.indianexpress.com) are not blocked.

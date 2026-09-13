@@ -51,9 +51,13 @@ class KtorNewsRemoteDataSource(
         val apiPage = runCatching {
             val response = httpClient.get("$normalizedBase/v1/feed") {
                 applyFeedParams(preferences, deviceId, pageSize, cursor, categories, contentType)
-                header(HttpHeaders.CacheControl, "no-cache, no-store")
-                header("Pragma", "no-cache")
-                parameter("_ts", kotlin.time.Clock.System.now().toEpochMilliseconds().toString())
+                // Soft hub switches pass skipRssOverlay=true — allow HTTP caching and skip
+                // cache-busting so repeat taps are faster. Hard refresh keeps no-store.
+                if (!skipRssOverlay) {
+                    header(HttpHeaders.CacheControl, "no-cache, no-store")
+                    header("Pragma", "no-cache")
+                    parameter("_ts", kotlin.time.Clock.System.now().toEpochMilliseconds().toString())
+                }
             }
             when (response.status.value) {
                 401 -> error("News server rejected this app (401).")

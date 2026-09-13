@@ -25,12 +25,11 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Darwin) {
         engine {
             configureRequest {
-                setTimeoutInterval(30.0)
+                setTimeoutInterval(12.0)
             }
         }
         installNewsJson()
         defaultRequest {
-            header(HttpHeaders.CacheControl, "no-cache")
             if (apiKey.isNotBlank()) {
                 header("X-API-Key", apiKey)
             }

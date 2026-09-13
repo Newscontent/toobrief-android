@@ -25,6 +25,9 @@ import com.prod.contentnews.platform.NoOpArticleSpeechReader
 import com.prod.contentnews.util.buildSpeakScript
 import com.prod.contentnews.util.speechLanguageTag
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -216,11 +219,16 @@ class FeedViewModel(
             } else {
                 viewModelScope.launch {
                     val prefs = preferencesRepository.preferences.first()
-                    val hasLocalForTopic =
-                        filterArticlesByTopic(allArticles.value, topic, prefs).isNotEmpty()
+                    val localForTopic = filterArticlesByTopic(allArticles.value, topic, prefs)
+                    val hasLocalForTopic = localForTopic.isNotEmpty()
                     // Never full-screen block on hub switch — paint cache or empty, fetch in background.
                     _isLoading.value = false
                     _isRefreshing.value = false
+                    // Let Compose paint Room cache for one frame before soft network work.
+                    // Priority hubs with no cache fetch immediately (no delay).
+                    if (hasLocalForTopic) {
+                        delay(32)
+                    }
                     refresh(
                         scrollToTop = false,
                         showUserRefreshIndicator = false,
@@ -228,8 +236,9 @@ class FeedViewModel(
                         allowInitialSkeleton = false,
                         softHubRefresh = true,
                     )
-                    if (hasLocalForTopic) {
-                        loadMoreIfNeeded(currentIndex = 0, storyCount = 4)
+                    // Top-up only when the hub inventory is thin.
+                    if (localForTopic.size in 1..11) {
+                        loadMoreIfNeeded(currentIndex = 0, storyCount = localForTopic.size)
                     }
                 }
             }
@@ -290,42 +299,74 @@ class FeedViewModel(
         _refreshMessage.value = null
     }
 
+    /** Clear in-session hides so a cold open / rebuild can resurface unread stories. */
+    fun resetSessionForFreshFeed() {
+        if (sessionSeenIds.isNotEmpty()) {
+            sessionSeenIds.clear()
+            _sessionSeenRevision.value += 1
+        }
+        previousVisibleArticleId = null
+        lastTrackedArticleId = null
+        lastTrackedPostcardId = null
+    }
+
     private var refreshGeneration = 0
     private val refreshGenMutex = Mutex()
     private var refreshJob: Job? = null
     private var warmJob: Job? = null
+    /** Hubs already soft-warmed this session — avoid re-fetching on every tap. */
+    private val warmedHubs = mutableSetOf<String>()
 
     /**
-     * Quietly prefetch the whole hub strip into Room so category taps paint instantly.
+     * Quietly prefetch high-traffic hubs into Room so Technology / Jobs / Politics /
+     * Entertainment / Videos paint instantly on first tap.
      */
     private fun warmAdjacentHubs(currentTopic: String) {
         warmJob?.cancel()
         warmJob = viewModelScope.launch {
-            val strip = FeedHub.primaryStripLabels.filterNot {
-                it.equals(currentTopic, ignoreCase = true) ||
-                    it == FeedHub.DailyRitual.displayName ||
-                    it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true)
-            }
-            // Prefer neighbors first, then the rest of the strip.
             val index = FeedHub.primaryStripLabels.indexOfFirst {
                 it.equals(currentTopic, ignoreCase = true)
             }
             val neighbors = listOfNotNull(
                 FeedHub.primaryStripLabels.getOrNull(index - 1),
                 FeedHub.primaryStripLabels.getOrNull(index + 1),
-            ).filter { it in strip }
-            val ordered = (neighbors + strip).distinct()
-            for (topic in ordered) {
+            ).filterNot {
+                it.equals(currentTopic, ignoreCase = true) ||
+                    it == FeedHub.DailyRitual.displayName
+            }
+            val priority = buildList {
+                addAll(PRIORITY_WARM_HUBS)
+                addAll(neighbors)
+            }.distinct()
+                .filterNot {
+                    it.equals(currentTopic, ignoreCase = true) ||
+                        it == FeedHub.DailyRitual.displayName
+                }
+                .filter { hub ->
+                    warmedHubs.none { warmed -> warmed.equals(hub, ignoreCase = true) }
+                }
+                .take(5)
+            if (priority.isEmpty()) return@launch
+            // Three at a time for the hot hubs; still gentler than warming the whole strip.
+            priority.chunked(3).forEach { chunk ->
                 ensureActive()
-                runCatching {
-                    refreshNews(
-                        feedQueryForTopic(topic).copy(
-                            replaceLocalFeed = false,
-                            maxUnseenPages = 1,
-                            skipRemoteSync = true,
-                            skipRssOverlay = true,
-                        ),
-                    )
+                coroutineScope {
+                    chunk.map { topic ->
+                        async {
+                            val pages = if (isPriorityWarmHub(topic)) 2 else 1
+                            val ok = runCatching {
+                                refreshNews(
+                                    feedQueryForTopic(topic).copy(
+                                        replaceLocalFeed = false,
+                                        maxUnseenPages = pages,
+                                        skipRemoteSync = true,
+                                        skipRssOverlay = true,
+                                    ),
+                                )
+                            }.isSuccess
+                            if (ok) warmedHubs += topic
+                        }
+                    }.awaitAll()
                 }
             }
         }
@@ -358,12 +399,26 @@ class FeedViewModel(
             try {
                 if (!softHubRefresh) {
                     refreshPostcards()
+                    warmedHubs.clear()
                 } else {
-                    _isHubFetching.value = true
+                    val prefs = preferencesRepository.preferences.first()
+                    val emptyForTopic = filterArticlesByTopic(
+                        allArticles.value,
+                        topicAtStart,
+                        prefs,
+                    ).isEmpty()
+                    // Only show "Loading…" when this hub has nothing cached yet.
+                    if (emptyForTopic) {
+                        _isHubFetching.value = true
+                    }
                 }
                 val feedQuery = feedQueryForTopic(topicAtStart).copy(
                     replaceLocalFeed = !softHubRefresh,
-                    maxUnseenPages = if (softHubRefresh) 1 else 20,
+                    maxUnseenPages = when {
+                        softHubRefresh && isPriorityWarmHub(topicAtStart) -> 2
+                        softHubRefresh -> 1
+                        else -> 20
+                    },
                     skipRemoteSync = softHubRefresh,
                     skipRssOverlay = softHubRefresh,
                 )
@@ -382,6 +437,7 @@ class FeedViewModel(
                 when {
                     refreshResult.isSuccess -> {
                         lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                        warmedHubs += topicAtStart
                         // Soft hub refresh must not mark hub exhausted — unlimited scroll continues.
                         if (!softHubRefresh) {
                             _hubExhausted.value = !loadMoreFeed.hasMore()
@@ -799,5 +855,16 @@ class FeedViewModel(
         const val RATE_PROMPT_AFTER_CARDS = 8
         const val TUNE_PROMPT_AFTER_CARDS = 5
 
+        /** Strip hubs users tap most — warm these first after Trending loads. */
+        val PRIORITY_WARM_HUBS: List<String> = listOf(
+            FeedHub.Technology.displayName,
+            FeedHub.JobsAndCareers.displayName,
+            FeedHub.PoliticsNews.displayName,
+            FeedHub.EntertainmentNews.displayName,
+            FeedHub.VIDEOS_LABEL,
+        )
+
+        fun isPriorityWarmHub(topic: String): Boolean =
+            PRIORITY_WARM_HUBS.any { it.equals(topic, ignoreCase = true) }
     }
 }

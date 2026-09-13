@@ -95,12 +95,22 @@ actual fun ArticleHeroMedia(
             ?: article.imageUrl
             ?: imageCandidates.firstOrNull()
         if (videoUrl.isYouTubeVideoUrl()) {
-            ArticleHeroVideo(
-                videoUrl = videoUrl,
-                thumbnailUrl = poster,
-                contentDescription = article.headline,
-                modifier = modifier,
-            )
+            if (isActive && videoAutoplayEnabled) {
+                ArticleHeroVideo(
+                    videoUrl = videoUrl,
+                    thumbnailUrl = poster,
+                    contentDescription = article.headline,
+                    modifier = modifier,
+                )
+            } else {
+                FallbackHeroImage(
+                    imageUrls = listOfNotNull(poster) + imageCandidates,
+                    contentDescription = article.headline,
+                    category = article.category,
+                    publisherName = article.publisher.name,
+                    modifier = modifier,
+                )
+            }
             return
         }
         IosFeedVideoPlayer(

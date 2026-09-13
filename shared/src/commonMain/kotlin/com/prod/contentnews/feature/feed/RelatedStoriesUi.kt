@@ -71,7 +71,7 @@ fun RelatedBriefsStrip(
             .fillMaxWidth()
             .clickable(onClick = onOpen),
         shape = RoundedCornerShape(14.dp),
-        color = surface.copy(alpha = 0.96f),
+        color = surface.copy(alpha = surface.alpha.coerceIn(0.22f, 0.48f)),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
