@@ -1208,7 +1208,11 @@ fun LumenBriefCard(
             val chromeHeight = 44.dp
             val relatedHeight = if (showRelated) 56.dp else 0.dp
             val footerHeight = 36.dp
+            // Match typical landscape heroes (3:2) so the image fills without
+            // letterbox bars from a taller-than-wide slot.
+            val aspectHeroHeight = maxWidth * 2f / 3f
             val heroHeight = minOf(
+                aspectHeroHeight,
                 maxHeight * 0.48f,
                 420.dp,
                 (maxHeight - chromeHeight - footerHeight - relatedHeight - textHeight)
