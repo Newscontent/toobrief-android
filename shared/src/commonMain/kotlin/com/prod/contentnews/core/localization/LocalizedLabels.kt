@@ -274,6 +274,9 @@ fun FeedHub.localizedName(language: AppLanguage): String {
         FeedHub.World -> when (language) {
             AppLanguage.Hindi -> "विश्व"
             AppLanguage.Marathi -> "विश्व"
+            AppLanguage.Telugu -> "ప్రపంచం"
+            AppLanguage.Tamil -> "உலகம்"
+            AppLanguage.Bengali -> "বিশ্ব"
             else -> displayName
         }
         FeedHub.HowToUseAi -> when (language) {
@@ -287,29 +290,63 @@ fun FeedHub.localizedName(language: AppLanguage): String {
         FeedHub.DailyRitual -> displayName
         FeedHub.General -> when (language) {
             AppLanguage.Hindi -> "सामान्य"
+            AppLanguage.Marathi -> "सामान्य"
             else -> displayName
         }
         FeedHub.BusinessNews -> when (language) {
             AppLanguage.Hindi -> "व्यापार"
+            AppLanguage.Marathi -> "व्यवसाय"
+            AppLanguage.Telugu -> "వ్యాపారం"
+            AppLanguage.Tamil -> "வணிகம்"
             else -> displayName
         }
         FeedHub.EntertainmentNews -> when (language) {
             AppLanguage.Hindi -> "मनोरंजन"
+            AppLanguage.Marathi -> "मनोरंजन"
+            AppLanguage.Telugu -> "వినోదం"
+            AppLanguage.Tamil -> "பொழுதுபோக்கு"
+            AppLanguage.Bengali -> "বিনোদন"
+            AppLanguage.Kannada -> "ಮನರಂಜನೆ"
+            AppLanguage.Malayalam -> "വിനോദം"
+            AppLanguage.Gujarati -> "મનોરંજન"
+            AppLanguage.Punjabi -> "ਮਨੋਰੰਜਨ"
             else -> displayName
         }
         FeedHub.HealthNews -> when (language) {
             AppLanguage.Hindi -> "स्वास्थ्य"
+            AppLanguage.Marathi -> "आरोग्य"
             else -> displayName
         }
         FeedHub.ScienceNews -> when (language) {
             AppLanguage.Hindi -> "विज्ञान"
+            AppLanguage.Marathi -> "विज्ञान"
             else -> displayName
         }
         FeedHub.PoliticsNews -> when (language) {
             AppLanguage.Hindi -> "राजनीति"
+            AppLanguage.Marathi -> "राजकारण"
+            AppLanguage.Telugu -> "రాజకీయాలు"
+            AppLanguage.Tamil -> "அரசியல்"
+            AppLanguage.Bengali -> "রাজনীতি"
+            AppLanguage.Kannada -> "ರಾಜಕೀಯ"
+            AppLanguage.Malayalam -> "രാഷ്ട്രീയം"
+            AppLanguage.Gujarati -> "રાજકારણ"
+            AppLanguage.Punjabi -> "ਰਾਜਨੀਤੀ"
             else -> displayName
         }
-        else -> if (language == AppLanguage.English) displayName else displayName
+        FeedHub.Technology -> when (language) {
+            AppLanguage.Hindi -> "तकनीक"
+            AppLanguage.Marathi -> "तंत्रज्ञान"
+            AppLanguage.Telugu -> "టెక్నాలజీ"
+            AppLanguage.Tamil -> "தொழில்நுட்பம்"
+            AppLanguage.Bengali -> "প্রযুক্তি"
+            AppLanguage.Kannada -> "ತಂತ್ರಜ್ಞಾನ"
+            AppLanguage.Malayalam -> "സാങ്കേതികവിദ്യ"
+            AppLanguage.Gujarati -> "ટેક્નોલોજી"
+            AppLanguage.Punjabi -> "ਤਕਨਾਲੋਜੀ"
+            else -> displayName
+        }
+        else -> displayName
     }
 }
 
@@ -332,14 +369,14 @@ fun stripLabelLocalized(label: String, language: AppLanguage): String {
     val strings = LocalizedStrings.forLanguage(language)
     return when (label) {
         FeedHub.TRENDING_LABEL, "Trending", "For You", "Mix", "Today", "My Feed" -> strings.forYou
-        FeedHub.GENERAL_LABEL -> "General"
-        FeedHub.BUSINESS_LABEL -> "Business"
-        FeedHub.ENTERTAINMENT_LABEL -> "Entertainment"
-        FeedHub.HEALTH_LABEL -> "Health"
-        FeedHub.SCIENCE_LABEL -> "Science"
-        FeedHub.SPORTS_LABEL -> "Sports"
-        FeedHub.TECHNOLOGY_LABEL -> "Technology"
-        FeedHub.POLITICS_LABEL -> "Politics"
+        FeedHub.VIDEOS_LABEL, "Videos" -> when (language) {
+            AppLanguage.Hindi -> "वीडियो"
+            AppLanguage.Marathi -> "व्हिडिओ"
+            AppLanguage.Telugu -> "వీడియోలు"
+            AppLanguage.Tamil -> "வீடியோக்கள்"
+            AppLanguage.Bengali -> "ভিডিও"
+            else -> label
+        }
         "More" -> strings.more
         else -> FeedHub.fromDisplayName(label)?.localizedName(language) ?: label
     }
