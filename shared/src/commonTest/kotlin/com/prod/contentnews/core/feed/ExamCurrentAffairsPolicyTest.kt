@@ -3,7 +3,6 @@ package com.prod.contentnews.core.feed
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.GeoScope
 import com.prod.contentnews.core.model.NewsCategory
-import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.feature.feed.filterArticlesByTopic
 import com.prod.contentnews.feature.feed.feedQueryForTopic
@@ -65,7 +64,7 @@ class ExamCurrentAffairsPolicyTest {
     private fun sample(category: NewsCategory, headline: String): Article = Article(
         id = headline.hashCode().toString(),
         headline = headline,
-        summary = "Brief for testing exam hub filters with enough words to pass visual checks if needed.",
+        summary = "Short news brief used only for unit coverage of hub membership rules.",
         originalUrl = "https://example.com/$headline",
         publisher = Publisher("toi", "TOI", "https://example.com"),
         publishedAtEpochMillis = 1_700_000_000_000,
