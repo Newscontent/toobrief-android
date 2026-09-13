@@ -3,12 +3,8 @@ package com.prod.contentnews.core.network
 import com.prod.contentnews.core.feed.TrendingRanker
 import com.prod.contentnews.core.feed.TrendingHomePolicy
 import com.prod.contentnews.core.model.Article
-import com.prod.contentnews.core.model.NewsCategory
-import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
-import com.prod.contentnews.util.looksLikeEnglishContent
 import com.prod.contentnews.util.matchesPreferredLanguage
-import com.prod.contentnews.util.requiresEnglishBody
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -27,7 +23,6 @@ class KtorNewsRemoteDataSource(
     private val httpClient: io.ktor.client.HttpClient = createNewsHttpClient(apiKey),
     private val fallback: NewsRemoteDataSource = FakeNewsRemoteDataSource(),
 ) : NewsRemoteDataSource {
-    private val vernacularRss = VernacularRssDataSource(httpClient)
     override suspend fun fetchFeedPage(
         cursor: String?,
         preferences: UserNewsPreferences,
@@ -35,7 +30,10 @@ class KtorNewsRemoteDataSource(
         pageSize: Int,
         categories: String,
         contentType: String,
+        skipRssOverlay: Boolean,
     ): FeedPageResult {
+        // Client never pulls RSS. TooBrief feed = backend /v1/feed only
+        // (server ingest may still use RSS/APIs — phones never see that).
         val normalizedBase = baseUrl.trimEnd('/')
         if (normalizedBase.isBlank()) {
             val articles = if (allowFakeFallback) {
@@ -43,12 +41,11 @@ class KtorNewsRemoteDataSource(
             } else {
                 emptyList()
             }
-            return mergeRssPage(
-                apiPage = FeedPageResult(articles = articles, nextCursor = null),
-                preferences = preferences,
-                cursor = cursor,
-                contentType = contentType,
-                categories = categories,
+            return polishApiFeedPage(
+                FeedPageResult(articles = articles, nextCursor = null),
+                preferences,
+                categories,
+                contentType,
             )
         }
         val apiPage = runCatching {
@@ -56,7 +53,6 @@ class KtorNewsRemoteDataSource(
                 applyFeedParams(preferences, deviceId, pageSize, cursor, categories, contentType)
                 header(HttpHeaders.CacheControl, "no-cache, no-store")
                 header("Pragma", "no-cache")
-                // Bust intermediary caches so pull-to-refresh always hits latest server data.
                 parameter("_ts", kotlin.time.Clock.System.now().toEpochMilliseconds().toString())
             }
             when (response.status.value) {
@@ -76,23 +72,22 @@ class KtorNewsRemoteDataSource(
                     articles = fallback.latestArticles(preferences, deviceId),
                     nextCursor = null,
                 )
-            } else if (
-                !preferences.language.usesLatinTypography ||
-                EnglishTechRssCatalog.sources.isNotEmpty()
-            ) {
-                FeedPageResult(articles = emptyList(), nextCursor = null)
             } else {
                 throw IllegalStateException("Feed request failed.", error)
             }
         }
-        return mergeRssPage(apiPage, preferences, cursor, contentType, categories)
+        return polishApiFeedPage(apiPage, preferences, categories, contentType)
     }
 
-    override suspend fun syncUserState(deviceId: String, preferences: UserNewsPreferences) {
+    override suspend fun syncUserState(
+        deviceId: String,
+        preferences: UserNewsPreferences,
+        firebaseIdToken: String?,
+    ): UserSyncResponseDto? {
         val normalizedBase = baseUrl.trimEnd('/')
-        if (normalizedBase.isBlank() || deviceId.isBlank()) return
-        runCatching {
-            httpClient.post("$normalizedBase/v1/sync") {
+        if (normalizedBase.isBlank() || deviceId.isBlank()) return null
+        return runCatching {
+            val response = httpClient.post("$normalizedBase/v1/sync") {
                 if (apiKey.isNotBlank()) {
                     header("X-API-Key", apiKey)
                 }
@@ -104,14 +99,44 @@ class KtorNewsRemoteDataSource(
                         hiddenCategories = preferences.hiddenCategories.map { it.name },
                         blockedPublisherIds = preferences.blockedPublisherIds.toList(),
                         blockedKeywords = preferences.blockedKeywords.toList(),
+                        favoritePublisherIds = preferences.favoritePublisherIds.toList(),
+                        ratePromptCompleted = preferences.ratePromptCompleted,
+                        ratePromptSnoozeUntilEpochMs = preferences.ratePromptSnoozeUntilEpochMs,
+                        ratePromptSnoozeCount = preferences.ratePromptSnoozeCount,
                         language = preferences.language.languageTag,
                         region = preferences.region.code,
                         city = preferences.city,
                         state = preferences.state,
+                        firebaseIdToken = firebaseIdToken?.takeIf { it.isNotBlank() },
                     ),
                 )
             }
-        }
+            if (!response.status.isSuccess()) return@runCatching null
+            response.body<UserSyncResponseDto>()
+        }.getOrNull()
+    }
+
+    override suspend fun deleteAccount(
+        deviceId: String,
+        firebaseIdToken: String?,
+    ): Boolean {
+        val normalizedBase = baseUrl.trimEnd('/')
+        if (normalizedBase.isBlank() || deviceId.isBlank()) return false
+        return runCatching {
+            val response = httpClient.post("$normalizedBase/v1/account/delete") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                contentType(ContentType.Application.Json)
+                setBody(
+                    mapOf(
+                        "deviceId" to deviceId,
+                        "firebaseIdToken" to (firebaseIdToken ?: ""),
+                    ),
+                )
+            }
+            response.status.isSuccess()
+        }.getOrDefault(false)
     }
 
     override suspend fun searchArticles(
@@ -161,7 +186,9 @@ class KtorNewsRemoteDataSource(
             }
             val remote = response.body<FeedResponseDto>().articles
                 .map { dto -> dto.asExternalModel() }
-            mergeVernacularSearch(remote, needle, preferences)
+            remote.filter { article ->
+                article.matchesPreferredLanguage(preferences.language)
+            }.ifEmpty { remote }
         }.getOrElse { error ->
             if (allowFakeFallback) {
                 fallback.searchArticles(needle, preferences, deviceId)
@@ -193,6 +220,24 @@ class KtorNewsRemoteDataSource(
                 null
             }
         }
+    }
+
+    override suspend fun fetchRelatedArticles(articleId: String, limit: Int): List<Article> {
+        val normalizedBase = baseUrl.trimEnd('/')
+        val id = articleId.trim()
+        if (normalizedBase.isBlank() || id.isBlank()) return emptyList()
+        return runCatching {
+            val response = httpClient.get("$normalizedBase/v1/articles/$id/related") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                parameter("limit", limit.coerceIn(1, 20))
+            }
+            if (!response.status.isSuccess()) {
+                return emptyList()
+            }
+            response.body<FeedResponseDto>().articles.map { it.asExternalModel() }
+        }.getOrDefault(emptyList())
     }
 
     override suspend fun fetchActivePostcards(): List<com.prod.contentnews.core.model.SharePostcard> {
@@ -304,187 +349,41 @@ class KtorNewsRemoteDataSource(
         }
     }
 
-    private suspend fun mergeRssPage(
+    /**
+     * Light client polish only — no RSS. Ranking/filters for Trending + Videos.
+     */
+    private fun polishApiFeedPage(
         apiPage: FeedPageResult,
         preferences: UserNewsPreferences,
-        cursor: String?,
+        categories: String,
         contentType: String,
-        categories: String = "",
     ): FeedPageResult {
         if (contentType == "video") {
-            return mergeMixedVideoPage(apiPage, preferences, cursor)
+            val videos = apiPage.articles.filter { article -> isNewsShortsEligible(article) }
+            val ordered = interleaveViralAndTechVideos(videos).ifEmpty { videos }
+            return FeedPageResult(
+                articles = ordered,
+                nextCursor = if (ordered.isEmpty()) null else apiPage.nextCursor,
+            )
         }
-        val vernacularRaw = if (cursor.isNullOrBlank()) {
-            when {
-                !preferences.language.usesLatinTypography ->
-                    runCatching { vernacularRss.load(preferences) }.getOrDefault(emptyList())
-                preferences.region == NewsRegion.India ->
-                    runCatching { vernacularRss.loadIndiaLocalForEnglish(preferences) }
-                        .getOrDefault(emptyList())
-                else -> emptyList()
-            }
-        } else {
-            emptyList()
-        }
-        // English language = English (Latin) copy only. Never inject Hindi/Indic
-        // local RSS into an English session.
-        val vernacular = if (preferences.language.requiresEnglishBody()) {
-            vernacularRaw.filter { article ->
-                looksLikeEnglishContent(article.headline, article.summary)
-            }
-        } else {
-            vernacularRaw
-        }
-        val matchingApi = apiPage.articles.filter { article ->
+        val matching = apiPage.articles.filter { article ->
             article.matchesPreferredLanguage(preferences.language)
         }
-        // Trending (blank categories): never pull English tech RSS into the home mix.
-        // Technology hub: load tech RSS. If Trending inventory is thin after filtering
-        // tech out, lean on vernacular India local + API — not LWiAI.
-        val englishOverlay = if (cursor.isNullOrBlank() && preferences.language.usesLatinTypography) {
-            val techLimit = when {
-                isTechnologyCategoryQuery(categories) -> 32
-                isTechnologyHubQuery(categories) -> 24
-                else -> 0
-            }
-            if (techLimit == 0) {
-                emptyList()
-            } else {
-                runCatching { vernacularRss.loadEnglishTech(preferences, limit = techLimit) }
-                    .getOrDefault(emptyList())
-            }
-        } else {
-            emptyList()
-        }
-        val mergedRaw = (vernacular + englishOverlay + matchingApi)
-            .distinctBy { article -> article.originalUrl.lowercase() }
-        val merged = if (categories.isBlank()) {
-            val filtered = TrendingHomePolicy.filterForTrendingHome(mergedRaw, preferences)
-            // Prefer civic/entertainment/local, but if that preferred band is empty,
-            // keep any non-tech so Trending is not blank.
-            val preferred = filtered.filter { TrendingHomePolicy.isPreferredTrendingBand(it) }
-            preferred.ifEmpty { filtered }
-        } else {
-            mergedRaw
-        }
-        val ranked = if (categories.isBlank()) {
-            TrendingRanker.rank(merged, preferences)
-        } else {
-            merged
-        }
-        return when {
-            ranked.isNotEmpty() -> FeedPageResult(
-                articles = ranked,
-                nextCursor = if (matchingApi.isEmpty() && vernacular.isEmpty() && englishOverlay.isEmpty()) {
-                    null
-                } else {
-                    apiPage.nextCursor
-                },
+        if (categories.isNotBlank()) {
+            return FeedPageResult(
+                articles = matching.ifEmpty { apiPage.articles },
+                nextCursor = apiPage.nextCursor,
             )
-            categories.isBlank() && matchingApi.isNotEmpty() -> {
-                // Last resort: API rows with tech stripped (ranker also strips tech).
-                FeedPageResult(
-                    articles = TrendingRanker.rank(matchingApi, preferences),
-                    nextCursor = apiPage.nextCursor,
-                )
-            }
-            categories.isBlank() && apiPage.articles.isNotEmpty() -> {
-                FeedPageResult(
-                    articles = TrendingRanker.rank(apiPage.articles, preferences),
-                    nextCursor = apiPage.nextCursor,
-                )
-            }
-            VernacularRssCatalog.feedsFor(
-                preferences.language,
-                preferences.city,
-                preferences.state,
-            ).isNotEmpty() -> {
-                FeedPageResult(articles = emptyList(), nextCursor = null)
-            }
-            else -> apiPage
         }
-    }
-
-    private fun isTechnologyCategoryQuery(categories: String): Boolean {
-        val categoryNames = categories.split(",").map { name -> name.trim() }.filter { it.isNotEmpty() }
-        return categoryNames.size == 1 &&
-            categoryNames.first().equals("Technology", ignoreCase = true)
-    }
-
-    private fun isTechnologyHubQuery(categories: String): Boolean {
-        val categoryNames = categories.split(",").map { name -> name.trim() }.filter { it.isNotEmpty() }
-        if (categoryNames.isEmpty()) return false
-        return categoryNames.any { name ->
-            TrendingHomePolicy.techCategories.any { tech ->
-                tech.name.equals(name, ignoreCase = true) ||
-                    tech.displayName.equals(name, ignoreCase = true)
-            }
-        } && categoryNames.none { name ->
-            name.equals("GovernmentPolicies", ignoreCase = true) ||
-                name.equals("DistrictNews", ignoreCase = true) ||
-                name.equals("Entertainment", ignoreCase = true) ||
-                name.equals("Bollywood", ignoreCase = true)
-        }
-    }
-
-    private suspend fun mergeMixedVideoPage(
-        apiPage: FeedPageResult,
-        preferences: UserNewsPreferences,
-        cursor: String?,
-    ): FeedPageResult {
-        val mixed = if (cursor.isNullOrBlank()) {
-            runCatching { vernacularRss.loadMixedVideos(preferences, limit = 24) }
-                .getOrDefault(emptyList())
-        } else {
-            emptyList()
-        }
-        val merged = (mixed + apiPage.articles)
-            .filter { article -> article.mediaType == "video" && !article.videoUrl.isNullOrBlank() }
-            .distinctBy { article -> article.originalUrl.lowercase() }
-        return when {
-            merged.isNotEmpty() -> FeedPageResult(
-                articles = interleaveViralAndTechVideos(merged),
-                nextCursor = if (apiPage.articles.isEmpty()) null else apiPage.nextCursor,
-            )
-            else -> apiPage
-        }
-    }
-
-    private suspend fun mergeVernacularSearch(
-        remote: List<Article>,
-        query: String,
-        preferences: UserNewsPreferences,
-    ): List<Article> {
-        val matchingRemote = remote.filter { article ->
-            article.matchesPreferredLanguage(preferences.language)
-        }
-        if (preferences.language.usesLatinTypography) {
-            val tech = runCatching { vernacularRss.loadEnglishTech(preferences, limit = 40) }
-                .getOrDefault(emptyList())
-                .filter { article ->
-                    val haystack = "${article.headline} ${article.summary} ${article.publisher.name}"
-                    haystack.contains(query, ignoreCase = true)
-                }
-            val merged = (tech + matchingRemote).distinctBy { it.originalUrl.lowercase() }
-            return merged.ifEmpty { matchingRemote.ifEmpty { remote } }
-        }
-        val vernacular = runCatching { vernacularRss.load(preferences, limit = 40) }
-            .getOrDefault(emptyList())
-            .filter { article ->
-                val haystack = "${article.headline} ${article.summary} ${article.publisher.name}"
-                haystack.contains(query, ignoreCase = true)
-            }
-        val merged = (vernacular + matchingRemote).distinctBy { it.originalUrl.lowercase() }
-        return merged.ifEmpty {
-            if (VernacularRssCatalog.feedsFor(
-                    preferences.language,
-                    preferences.city,
-                    preferences.state,
-                ).isNotEmpty()) {
-                emptyList()
-            } else {
-                remote
-            }
-        }
+        val filtered = TrendingHomePolicy.filterForTrendingHome(matching, preferences)
+        val preferred = filtered.filter { TrendingHomePolicy.isPreferredTrendingBand(it) }
+        val ranked = TrendingRanker.rank(
+            preferred.ifEmpty { filtered }.ifEmpty { matching }.ifEmpty { apiPage.articles },
+            preferences,
+        )
+        return FeedPageResult(
+            articles = ranked,
+            nextCursor = apiPage.nextCursor,
+        )
     }
 }

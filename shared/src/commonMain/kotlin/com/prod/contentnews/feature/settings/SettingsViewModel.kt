@@ -11,6 +11,8 @@ import com.prod.contentnews.core.model.LaunchCatalog
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.TextSizePreference
+import com.prod.contentnews.core.network.NewsAnalytics
+import com.prod.contentnews.core.network.NoOpNewsAnalytics
 import com.prod.contentnews.push.FcmTopicManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -18,11 +20,31 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val preferencesRepository: UserPreferencesRepository,
     val authRepository: AuthRepository,
+    private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
+    private val linkAccountSync: (suspend () -> Unit)? = null,
+    private val deleteAccountRemote: (suspend () -> Boolean)? = null,
 ) : ViewModel() {
     val preferences = preferencesRepository.preferences
     val categories = LaunchCatalog.supportedCategories
     val localPriorityCategories = LaunchCatalog.localPriorityCategories
     val authUser = authRepository.getAuthState()
+
+    fun onAuthResult(result: com.prod.contentnews.core.auth.AuthResult) {
+        if (!result.isSuccess) return
+        viewModelScope.launch {
+            runCatching { linkAccountSync?.invoke() }
+        }
+    }
+
+    fun deleteAccount(onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = runCatching { deleteAccountRemote?.invoke() ?: false }.getOrDefault(false)
+            if (ok) {
+                runCatching { authRepository.signOut() }
+            }
+            onDone(ok)
+        }
+    }
 
     fun signOut() {
         viewModelScope.launch {
@@ -33,6 +55,10 @@ class SettingsViewModel(
     fun setCategoryHidden(category: NewsCategory, hidden: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setCategoryHidden(category, hidden)
+            newsAnalytics.recordSignalPrefChange(
+                action = if (hidden) "mute" else "unmute",
+                label = category.displayName,
+            )
         }
     }
 
@@ -70,6 +96,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             val expanded = InterestCard.expandFavoriteLabels(labels)
             preferencesRepository.setFavoriteTopics(expanded)
+            newsAnalytics.recordSignalPrefChange(
+                action = "save",
+                label = "interests",
+                metadata = mapOf("count" to labels.size.toString()),
+            )
         }
     }
 

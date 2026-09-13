@@ -42,6 +42,7 @@ class IosArticleRepository(
         Int,
         String,
         String,
+        Boolean,
     ) -> FeedPageResult,
     private val remoteSearch: suspend (String, UserNewsPreferences, String) -> List<Article>,
     private val remoteArticle: suspend (String) -> Article?,
@@ -51,13 +52,31 @@ class IosArticleRepository(
     private val mutex = Mutex()
     private val articles = MutableStateFlow(loadCache())
     private val durableReadIds = linkedSetOf<String>().also { it.addAll(loadReadIds()) }
+    private data class HubKey(val categories: String, val contentType: String)
+
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
-    private var lastWrapEpochMs: Long = 0L
+    private var activeHubKey: HubKey? = null
+    private val hubCursors = mutableMapOf<HubKey, String?>()
+    private val hubHasMore = mutableMapOf<HubKey, Boolean>()
     // `synchronized` does not exist on Kotlin/Native. Copy-on-write behind
     // @Volatile keeps this readable from any thread without a lock.
     @kotlin.concurrent.Volatile
     private var protectedArticleIds: Set<String> = emptySet()
+
+    private fun hubKey(query: FeedQuery): HubKey =
+        HubKey(
+            categories = query.categories.trim(),
+            contentType = query.contentType.trim().ifBlank { "image" },
+        )
+
+    private fun rememberHubCursor(key: HubKey, cursor: String?, more: Boolean) {
+        hubCursors[key] = cursor
+        hubHasMore[key] = more
+        activeHubKey = key
+        nextCursor = cursor
+        hasMore = more
+    }
 
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> = articles
 
@@ -121,32 +140,42 @@ class IosArticleRepository(
         protectedArticleIds = protectedArticleIds - articleId.trim()
     }
 
-    override fun hasMoreFeed(): Boolean = hasMore
+    override fun hasMoreFeed(): Boolean {
+        val key = activeHubKey
+        return if (key != null) hubHasMore[key] ?: false else hasMore
+    }
 
     override suspend fun refresh(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedRefreshResult {
+        val key = hubKey(query)
+        activeHubKey = key
         val existingIds = articles.value.map { it.id }.toSet()
         val readIds = mutex.withLock { durableReadIdsLocked() }
         val deviceId = deviceIdProvider()
-        remoteSync(deviceId, preferences)
+        if (!query.skipRemoteSync) {
+            remoteSync(deviceId, preferences)
+        }
+        val softPages = query.maxUnseenPages.coerceIn(1, UNSEEN_REFRESH_MAX_PAGES)
         val unseen = collectUnseenArticles(
             preferences = preferences,
             deviceId = deviceId,
             query = query,
             readIds = readIds,
-            targetCount = FEED_PAGE_SIZE,
-            maxPages = UNSEEN_REFRESH_MAX_PAGES,
+            targetCount = if (softPages <= 2) FEED_PAGE_SIZE else FEED_PAGE_SIZE * 2,
+            maxPages = softPages,
+            hubKey = key,
         ).ifEmpty {
-            if (existingIds.isEmpty()) {
+            if (existingIds.isEmpty() || query.contentType == "video") {
                 collectUnseenArticles(
                     preferences = preferences,
                     deviceId = deviceId,
                     query = query,
                     readIds = emptySet(),
                     targetCount = FEED_PAGE_SIZE,
-                    maxPages = UNSEEN_REFRESH_MAX_PAGES,
+                    maxPages = softPages,
+                    hubKey = key,
                 )
             } else {
                 emptyList()
@@ -159,14 +188,25 @@ class IosArticleRepository(
                 article.isSaved || article.id in keepIds
             }
             val keptIds = kept.map { it.id }.toSet()
-            val next = if (query.contentType == "video") {
-                val existingNonVideo = articles.value.filter { article ->
-                    article.mediaType != "video" || article.isSaved || article.id in keepIds
+            val next = when {
+                query.contentType == "video" && query.replaceLocalFeed -> {
+                    val existingNonVideo = articles.value.filter { article ->
+                        article.mediaType != "video" || article.isSaved || article.id in keepIds
+                    }
+                    val existingIdsKept = existingNonVideo.map { it.id }.toSet()
+                    unseen.filter { it.id !in existingIdsKept } + existingNonVideo
                 }
-                val existingIdsKept = existingNonVideo.map { it.id }.toSet()
-                unseen.filter { it.id !in existingIdsKept } + existingNonVideo
-            } else {
-                unseen.filter { it.id !in keptIds } + kept
+                query.replaceLocalFeed -> {
+                    unseen.filter { it.id !in keptIds } + kept
+                }
+                else -> {
+                    // Soft merge: keep all existing, upsert unseen by id.
+                    val byId = articles.value.associateBy { it.id }.toMutableMap()
+                    for (article in unseen) {
+                        byId[article.id] = article
+                    }
+                    byId.values.toList()
+                }
             }.map { article ->
                 if (article.id in durableReadIds) article.copy(isRead = true) else article
             }
@@ -185,22 +225,23 @@ class IosArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedLoadMoreResult {
-        val cursor = nextCursor
-        if (!hasMore || cursor.isNullOrBlank()) {
-            return wrapFromStart(preferences, query)
+        val key = hubKey(query)
+        activeHubKey = key
+        var cursor = hubCursors[key] ?: nextCursor
+        var more = hubHasMore[key] ?: hasMore
+        if (!more || cursor.isNullOrBlank()) {
+            rememberHubCursor(key, null, false)
+            return FeedLoadMoreResult(appendedCount = 0, hasMore = false, exhausted = true)
         }
         val readIds = mutex.withLock { durableReadIdsLocked() }
         val deviceId = deviceIdProvider()
+        val knownIds = articles.value.map { it.id }.toMutableSet()
         var appendedCount = 0
-        repeat(2) {
-            val pageCursor = nextCursor
-            if (!hasMore || pageCursor.isNullOrBlank()) {
-                return if (appendedCount > 0) {
-                    FeedLoadMoreResult(appendedCount = appendedCount, hasMore = true)
-                } else {
-                    wrapFromStart(preferences, query)
-                }
-            }
+        var pagesFetched = 0
+        while (pagesFetched < LOAD_MORE_MAX_PAGES && appendedCount == 0) {
+            val pageCursor = cursor
+            if (pageCursor.isNullOrBlank()) break
+            pagesFetched++
             val page = remoteFeedPage(
                 pageCursor,
                 preferences,
@@ -208,87 +249,37 @@ class IosArticleRepository(
                 FEED_PAGE_SIZE,
                 query.categories,
                 query.contentType,
+                false,
             )
-            nextCursor = page.nextCursor
-            hasMore = !page.nextCursor.isNullOrBlank()
-            val existingIds = articles.value.map { it.id }.toSet()
-            val unread = page.articles
+            cursor = page.nextCursor
+            more = !page.nextCursor.isNullOrBlank()
+            rememberHubCursor(key, cursor, more)
+            val fresh = page.articles
                 .asSequence()
                 .filter { article -> article.passesCacheVisualFilter(query.contentType) }
                 .filter { article -> article.id !in readIds }
-                .filter { article -> article.id !in existingIds }
+                .filter { article -> article.id !in knownIds }
                 .distinctBy { article -> article.id }
                 .toList()
-            if (unread.isNotEmpty()) {
+            if (fresh.isNotEmpty()) {
                 mutex.withLock {
-                    persistLocked(articles.value + unread)
+                    persistLocked(articles.value + fresh)
                 }
-                appendedCount = unread.size
-                if (!hasMore) hasMore = true
-                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = true)
+                knownIds.addAll(fresh.map { it.id })
+                appendedCount = fresh.size
+                return FeedLoadMoreResult(
+                    appendedCount = appendedCount,
+                    hasMore = more,
+                    exhausted = !more,
+                )
             }
-            if (!hasMore) {
-                return wrapFromStart(preferences, query)
-            }
+            if (!more) break
         }
-        return if (hasMore) {
-            FeedLoadMoreResult(appendedCount = 0, hasMore = true)
-        } else {
-            wrapFromStart(preferences, query)
-        }
-    }
-
-    private suspend fun wrapFromStart(
-        preferences: UserNewsPreferences,
-        query: FeedQuery,
-    ): FeedLoadMoreResult {
-        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        if (now - lastWrapEpochMs < WRAP_COOLDOWN_MS) {
-            hasMore = true
-            nextCursor = null
-            return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
-        }
-        lastWrapEpochMs = now
-        val deviceId = deviceIdProvider()
-        val readIds = mutex.withLock { durableReadIdsLocked() }
-        val page = remoteFeedPage(
-            null,
-            preferences,
-            deviceId,
-            FEED_PAGE_SIZE,
-            query.categories,
-            query.contentType,
-        )
-        nextCursor = page.nextCursor
-        hasMore = true
-        val existingIds = articles.value.map { it.id }.toSet()
-        val candidates = page.articles
-            .asSequence()
-            .filter { article -> article.passesCacheVisualFilter(query.contentType) }
-            .distinctBy { article -> article.id }
-            .toList()
-        val preferred = candidates.filter { article ->
-            article.id !in readIds && article.id !in existingIds
-        }
-        val toAppend = when {
-            preferred.isNotEmpty() -> preferred
-            candidates.isNotEmpty() -> candidates
-            else -> emptyList()
-        }
-        if (toAppend.isEmpty()) {
-            nextCursor = null
-            return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
-        }
-        val onlyRequeueExisting = toAppend.all { it.id in existingIds } && preferred.isEmpty()
-        mutex.withLock {
-            val withoutDupes = articles.value.filter { article -> article.id !in toAppend.map { it.id }.toSet() }
-            // Move re-queued stories to the end of the in-memory feed.
-            persistLocked(withoutDupes + toAppend)
-        }
+        rememberHubCursor(key, cursor, more)
         return FeedLoadMoreResult(
-            appendedCount = toAppend.size,
-            hasMore = true,
-            loopToStart = onlyRequeueExisting,
+            appendedCount = appendedCount,
+            hasMore = more,
+            exhausted = !more,
         )
     }
 
@@ -362,6 +353,7 @@ class IosArticleRepository(
         readIds: Set<String>,
         targetCount: Int,
         maxPages: Int,
+        hubKey: HubKey,
     ): List<Article> {
         val collected = ArrayList<Article>(targetCount)
         val collectedIds = HashSet<String>()
@@ -375,10 +367,12 @@ class IosArticleRepository(
                 FEED_PAGE_SIZE,
                 query.categories,
                 query.contentType,
+                query.skipRssOverlay,
             )
             pagesFetched++
-            nextCursor = page.nextCursor
-            hasMore = !page.nextCursor.isNullOrBlank()
+            cursor = page.nextCursor
+            val more = !page.nextCursor.isNullOrBlank()
+            rememberHubCursor(hubKey, cursor, more)
             for (article in page.articles) {
                 if (!article.passesCacheVisualFilter(query.contentType)) continue
                 if (article.id in readIds) continue
@@ -386,7 +380,6 @@ class IosArticleRepository(
                 collected.add(article)
                 if (collected.size >= targetCount) break
             }
-            cursor = page.nextCursor
             if (cursor.isNullOrBlank()) break
         }
         return collected
@@ -419,9 +412,9 @@ class IosArticleRepository(
     }
 
     private companion object {
-        const val UNSEEN_REFRESH_MAX_PAGES = 5
+        const val UNSEEN_REFRESH_MAX_PAGES = 20
+        const val LOAD_MORE_MAX_PAGES = 16
         const val MAX_DURABLE_READ_IDS = 5_000
-        const val WRAP_COOLDOWN_MS = 3_000L
         const val CACHE_FILE = "ios_articles_cache.json"
         const val READ_IDS_FILE = "ios_read_article_ids.json"
         val json = Json {
@@ -497,6 +490,8 @@ private data class CachedArticle(
     val geoState: String? = null,
     val geoCity: String? = null,
     val isTrending: Boolean = false,
+    val clusterId: String? = null,
+    val clusterSourceCount: Int = 1,
 )
 
 private fun Article.toCached(): CachedArticle = CachedArticle(
@@ -537,6 +532,8 @@ private fun Article.toCached(): CachedArticle = CachedArticle(
     geoState = geoState,
     geoCity = geoCity,
     isTrending = isTrending,
+    clusterId = clusterId,
+    clusterSourceCount = clusterSourceCount,
 )
 
 private fun CachedArticle.toArticle(): Article = Article(
@@ -575,4 +572,6 @@ private fun CachedArticle.toArticle(): Article = Article(
     geoState = geoState,
     geoCity = geoCity,
     isTrending = isTrending,
+    clusterId = clusterId,
+    clusterSourceCount = clusterSourceCount.coerceAtLeast(1),
 )

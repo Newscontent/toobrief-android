@@ -184,7 +184,7 @@ private fun YouTubeHeroVideo(
         </head>
         <body>
           <iframe
-            src="https://www.youtube.com/embed/$videoId?playsinline=1&rel=0&modestbranding=1"
+            src="https://www.youtube.com/embed/$videoId?playsinline=1&autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$videoId"
             referrerpolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowfullscreen

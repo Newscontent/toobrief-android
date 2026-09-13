@@ -23,12 +23,20 @@ interface NewsRemoteDataSource {
         pageSize: Int = FEED_PAGE_SIZE,
         categories: String = "",
         contentType: String = "all",
+        skipRssOverlay: Boolean = false,
     ): FeedPageResult
 
     suspend fun syncUserState(
         deviceId: String,
         preferences: UserNewsPreferences,
-    ) = Unit
+        firebaseIdToken: String? = null,
+    ): UserSyncResponseDto? = null
+
+    /** Wipe server-side account data (Play/App Store deletion). */
+    suspend fun deleteAccount(
+        deviceId: String,
+        firebaseIdToken: String? = null,
+    ): Boolean = false
 
     suspend fun searchArticles(
         query: String,
@@ -37,6 +45,9 @@ interface NewsRemoteDataSource {
     ): List<Article>
 
     suspend fun fetchArticle(articleId: String): Article? = null
+
+    /** Related briefs for the Related Stories postcard deck. */
+    suspend fun fetchRelatedArticles(articleId: String, limit: Int = 8): List<Article> = emptyList()
 
     suspend fun fetchActivePostcards(): List<SharePostcard> = emptyList()
 
@@ -95,6 +106,8 @@ data class BackendArticleDto(
     val geoState: String? = null,
     val geoCity: String? = null,
     val isTrending: Boolean = false,
+    val clusterId: String? = null,
+    val clusterSourceCount: Int = 1,
 )
 
 @Serializable
@@ -111,10 +124,32 @@ data class UserSyncRequestDto(
     val hiddenCategories: List<String> = emptyList(),
     val blockedPublisherIds: List<String> = emptyList(),
     val blockedKeywords: List<String> = emptyList(),
+    val favoritePublisherIds: List<String> = emptyList(),
+    val ratePromptCompleted: Boolean = false,
+    val ratePromptSnoozeUntilEpochMs: Long = 0L,
+    val ratePromptSnoozeCount: Int = 0,
     val language: String = "en",
     val region: String = "global",
     val city: String? = null,
     val state: String? = null,
+    val firebaseIdToken: String? = null,
+)
+
+@Serializable
+data class UserSyncResponseDto(
+    val accepted: Boolean = false,
+    val serverTimeEpochMillis: Long = 0L,
+    val favoriteTopics: List<String> = emptyList(),
+    val hiddenCategories: List<String> = emptyList(),
+    val blockedPublisherIds: List<String> = emptyList(),
+    val blockedKeywords: List<String> = emptyList(),
+    val favoritePublisherIds: List<String> = emptyList(),
+    val ratePromptCompleted: Boolean = false,
+    val ratePromptSnoozeUntilEpochMs: Long = 0L,
+    val ratePromptSnoozeCount: Int = 0,
+    val language: String = "en",
+    val region: String = "global",
+    val city: String? = null,
 )
 
 @Serializable
@@ -126,6 +161,16 @@ data class SharePostcardDto(
     val ctaLabel: String = "Share App",
     val insertEveryN: Int = 8,
     val shareUrl: String = "",
+    val postcardType: String = "share",
+    val slides: List<UnfoldSlideDto> = emptyList(),
+)
+
+@Serializable
+data class UnfoldSlideDto(
+    val headline: String = "",
+    val body: String = "",
+    val imageUrl: String = "",
+    val label: String = "SIGNAL",
 )
 
 @Serializable
@@ -135,14 +180,27 @@ data class ActivePostcardsResponseDto(
 
 fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
     val base = apiBaseUrl.trimEnd('/')
-    val resolvedImage = when {
-        imageUrl.startsWith("http://") || imageUrl.startsWith("https://") -> imageUrl
-        imageUrl.startsWith("/") && base.isNotBlank() -> "$base$imageUrl"
-        else -> imageUrl
+    fun resolveUrl(url: String): String = when {
+        url.startsWith("http://") || url.startsWith("https://") -> url
+        url.startsWith("/") && base.isNotBlank() -> "$base$url"
+        else -> url
     }
+    val resolvedImage = resolveUrl(imageUrl)
     val resolvedShare = shareUrl.ifBlank {
         "https://toobrief.com/?utm_source=toobrief_app&utm_medium=postcard" +
             "&utm_campaign=share_app&utm_content=$id"
+    }
+    val kind = postcardType.ifBlank { "share" }
+    val mappedSlides = slides.mapNotNull { slide ->
+        val headline = slide.headline.trim()
+        val body = slide.body.trim()
+        if (headline.isEmpty() && body.isEmpty()) null
+        else com.prod.contentnews.core.model.UnfoldSlide(
+            headline = headline,
+            body = body,
+            imageUrl = resolveUrl(slide.imageUrl),
+            label = slide.label.ifBlank { "SIGNAL" },
+        )
     }
     return SharePostcard(
         id = id,
@@ -155,6 +213,8 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
         ctaLabel = ctaLabel.ifBlank { "Share on WhatsApp" },
         insertEveryN = insertEveryN.coerceIn(1, 50),
         shareUrl = resolvedShare,
+        postcardType = kind,
+        slides = mappedSlides,
     )
 }
 

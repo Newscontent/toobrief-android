@@ -138,7 +138,7 @@ class InMemoryArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedLoadMoreResult {
-        return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
+        return FeedLoadMoreResult(appendedCount = 0, hasMore = false, exhausted = true)
     }
 
     override suspend fun setSaved(articleId: String, saved: Boolean) {
@@ -203,6 +203,18 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
                 mutablePreferences.value.favoriteTopics + normalized
             } else {
                 mutablePreferences.value.favoriteTopics - normalized
+            },
+        )
+    }
+
+    override suspend fun setPublisherFollowed(publisherId: String, followed: Boolean) {
+        val normalized = publisherId.trim()
+        if (normalized.isEmpty()) return
+        mutablePreferences.value = mutablePreferences.value.copy(
+            favoritePublisherIds = if (followed) {
+                mutablePreferences.value.favoritePublisherIds + normalized
+            } else {
+                mutablePreferences.value.favoritePublisherIds - normalized
             },
         )
     }
@@ -330,6 +342,63 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
     override suspend fun setLastWrappedWeekKey(weekKey: String?) {
         mutablePreferences.value = mutablePreferences.value.copy(
             lastWrappedWeekKey = weekKey?.trim()?.takeIf { it.isNotEmpty() }?.take(32),
+        )
+    }
+
+    override suspend fun setRatePromptCompleted(completed: Boolean) {
+        mutablePreferences.value = mutablePreferences.value.copy(
+            ratePromptCompleted = completed,
+            ratePromptSnoozeUntilEpochMs = if (completed) 0L else mutablePreferences.value.ratePromptSnoozeUntilEpochMs,
+        )
+    }
+
+    override suspend fun snoozeRatePrompt(days: Int) {
+        val until = kotlin.time.Clock.System.now().toEpochMilliseconds() +
+            days.coerceIn(1, 90) * 86_400_000L
+        val current = mutablePreferences.value
+        val count = current.ratePromptSnoozeCount + 1
+        mutablePreferences.value = current.copy(
+            ratePromptSnoozeUntilEpochMs = until,
+            ratePromptSnoozeCount = count,
+            ratePromptCompleted = count >= 2 || current.ratePromptCompleted,
+        )
+    }
+
+    override suspend fun mergeSyncedSignalState(
+        favoritePublisherIds: Set<String>,
+        ratePromptCompleted: Boolean,
+        ratePromptSnoozeUntilEpochMs: Long,
+        ratePromptSnoozeCount: Int,
+        favoriteTopics: Set<String>,
+        hiddenCategoryNames: Set<String>,
+        blockedPublisherIds: Set<String>,
+        blockedKeywords: Set<String>,
+    ) {
+        val current = mutablePreferences.value
+        val completed = ratePromptCompleted || current.ratePromptCompleted
+        val hidden = current.hiddenCategories + hiddenCategoryNames.mapNotNull { name ->
+            runCatching { NewsCategory.valueOf(name.trim()) }.getOrNull()
+        }
+        mutablePreferences.value = current.copy(
+            favoritePublisherIds = current.favoritePublisherIds +
+                favoritePublisherIds.map { it.trim() }.filter { it.isNotEmpty() },
+            favoriteTopics = current.favoriteTopics +
+                favoriteTopics.map { it.trim() }.filter { it.isNotEmpty() },
+            hiddenCategories = hidden,
+            blockedPublisherIds = current.blockedPublisherIds +
+                blockedPublisherIds.map { it.trim() }.filter { it.isNotEmpty() },
+            blockedKeywords = current.blockedKeywords +
+                blockedKeywords.map { it.trim() }.filter { it.isNotEmpty() },
+            ratePromptCompleted = completed,
+            ratePromptSnoozeUntilEpochMs = if (completed) {
+                0L
+            } else {
+                maxOf(current.ratePromptSnoozeUntilEpochMs, ratePromptSnoozeUntilEpochMs.coerceAtLeast(0L))
+            },
+            ratePromptSnoozeCount = maxOf(
+                current.ratePromptSnoozeCount,
+                ratePromptSnoozeCount.coerceAtLeast(0),
+            ),
         )
     }
 }

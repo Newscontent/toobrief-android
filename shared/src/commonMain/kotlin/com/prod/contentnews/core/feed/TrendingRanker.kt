@@ -192,6 +192,7 @@ object TrendingRanker {
         if (TrendingHomePolicy.isEntertainment(article.category)) score += 9f
         if (article.category in TrendingHomePolicy.localCivicCategories) score += 6f
         if (article.category in favoriteCategories) score += 6f
+        if (article.publisher.id in preferences.favoritePublisherIds) score += 8f
         score += (categoryDwellBoosts[article.category.displayName] ?: 0f).coerceAtMost(8f)
 
         return score

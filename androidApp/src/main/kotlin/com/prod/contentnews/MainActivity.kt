@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
             val preferences by dependencies.preferencesRepository.preferences.collectAsState(
                 UserNewsPreferences(),
             )
+            val feedArticles by dependencies.observeTrustedFeed().collectAsState(initial = emptyList())
+            val headlineTeaser = feedArticles.firstOrNull()?.headline?.take(80)
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (preferences.themeMode) {
                 AppThemeMode.System -> systemDark
@@ -110,11 +112,13 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(
                 preferences.learnedCountToday,
                 preferences.learnedStreakDays,
+                headlineTeaser,
             ) {
                 DailySparkWidgetUpdater.publish(
                     context = this@MainActivity,
                     learnedToday = preferences.learnedCountToday,
                     streakDays = preferences.learnedStreakDays,
+                    teaser = headlineTeaser,
                 )
             }
 
@@ -157,7 +161,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.prod.contentnews.platform.AndroidAppContext.setCurrentActivity(this)
         flexibleUpdate?.onResume()
+    }
+
+    override fun onPause() {
+        com.prod.contentnews.platform.AndroidAppContext.setCurrentActivity(null)
+        super.onPause()
     }
 
     override fun onDestroy() {

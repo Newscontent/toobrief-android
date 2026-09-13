@@ -1,18 +1,22 @@
 package com.prod.contentnews.core.auth
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 
 class IosAuthRepository : AuthRepository {
     override suspend fun signInWithGoogle(idToken: String): AuthResult =
-        AuthResult(
-            isSuccess = false,
-            errorMessage = "Google Sign-In is not available on iOS yet",
-        )
+        IosAuthBridge.completeGoogleSignIn(idToken)
 
-    override suspend fun signOut() = Unit
+    override suspend fun signOut() {
+        IosAuthBridge.handlers?.signOut?.invoke()
+        IosAuthBridge.publishAuthUser(null)
+    }
 
-    override fun isUserSignedIn(): Boolean = false
+    override fun isUserSignedIn(): Boolean =
+        IosAuthBridge.handlers?.isSignedIn?.invoke() == true ||
+            IosAuthBridge.handlers?.currentUser?.invoke() != null
 
-    override fun getAuthState(): Flow<AuthUser?> = flowOf(null)
+    override fun getAuthState(): Flow<AuthUser?> = IosAuthBridge.authStateFlow()
+
+    override suspend fun getIdToken(forceRefresh: Boolean): String? =
+        IosAuthBridge.handlers?.getIdToken?.invoke(forceRefresh)
 }

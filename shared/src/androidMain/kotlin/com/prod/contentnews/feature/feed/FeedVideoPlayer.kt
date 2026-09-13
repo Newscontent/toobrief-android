@@ -30,6 +30,7 @@ fun FeedVideoPlayer(
     posterUrl: String?,
     isActive: Boolean,
     modifier: Modifier = Modifier,
+    soundEnabled: Boolean = false,
 ) {
     val context = LocalContext.current
     val player = remember(videoUrl) {
@@ -69,6 +70,11 @@ fun FeedVideoPlayer(
         onDispose { }
     }
 
+    DisposableEffect(soundEnabled, player) {
+        player.volume = if (soundEnabled) 1f else 0f
+        onDispose { }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         if (!isActive && !posterUrl.isNullOrBlank()) {
             SubcomposeAsyncImage(
@@ -87,10 +93,14 @@ fun FeedVideoPlayer(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                         )
                         useController = false
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         this.player = player
                     }
                 },
-                update = { view -> view.player = player },
+                update = { view ->
+                    view.player = player
+                    view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                },
             )
             if (player.playbackState == Player.STATE_BUFFERING) {
                 Box(

@@ -122,4 +122,25 @@ class VernacularRssCatalogTest {
         val urdu = VernacularRssCatalog.feedsFor(AppLanguage.Urdu, "Delhi").map { it.rssUrl }
         assertTrue(urdu.any { it.contains("siasat") || it.contains("qaumi") })
     }
+
+    @Test
+    fun assameseGuwahatiPrefersLocalTime8Feeds() {
+        val feeds = VernacularRssCatalog.feedsFor(AppLanguage.Assamese, "Guwahati")
+        val urls = feeds.map { it.rssUrl }
+        assertTrue(feeds.size >= 4, "expected denser Assamese catalog, got ${feeds.size}")
+        assertTrue(urls.size <= 14)
+        assertTrue(urls.any { it.contains("guwahati") }, urls.toString())
+        assertTrue(urls.any { it.contains("asomiyapratidin") || it.contains("time8") })
+        assertTrue(urls.none { it.contains("kerala") || it.contains("tv9marathi") })
+    }
+
+    @Test
+    fun assameseDefaultIncludesNationalAndEducation() {
+        val sources = VernacularRssCatalog.sources.filter { it.language == AppLanguage.Assamese }
+        assertTrue(sources.size >= 8, "expected expanded Assamese sources, got ${sources.size}")
+        assertTrue(sources.any { it.rssUrl.contains("/education/") })
+        assertTrue(sources.any { it.rssUrl.contains("/politics/") })
+        val defaultFeeds = VernacularRssCatalog.feedsFor(AppLanguage.Assamese, city = null)
+        assertTrue(defaultFeeds.isNotEmpty())
+    }
 }

@@ -62,6 +62,8 @@ fun BackendArticleDto.asExternalModel(): Article {
         geoState = geoState?.trim()?.takeIf { it.isNotEmpty() },
         geoCity = geoCity?.trim()?.takeIf { it.isNotEmpty() },
         isTrending = isTrending,
+        clusterId = clusterId?.trim()?.takeIf { it.isNotEmpty() },
+        clusterSourceCount = clusterSourceCount.coerceAtLeast(1),
     )
 }
 

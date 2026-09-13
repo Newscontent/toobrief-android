@@ -1,6 +1,7 @@
 package com.prod.contentnews.feature.feed
 
 import com.prod.contentnews.core.domain.FeedQuery
+import com.prod.contentnews.core.feed.ExamCurrentAffairsPolicy
 import com.prod.contentnews.core.feed.TrendingHomePolicy
 import com.prod.contentnews.core.feed.resolvedAgainst
 import com.prod.contentnews.core.model.Article
@@ -12,6 +13,7 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.interleaveViralAndTechVideos
+import com.prod.contentnews.core.network.isNewsShortsEligible
 import com.prod.contentnews.util.hasFeedVisual
 
 internal fun isTrendingHomeTopic(topic: String): Boolean =
@@ -24,6 +26,11 @@ internal fun isTrendingHomeTopic(topic: String): Boolean =
 
 /** @deprecated Use [isTrendingHomeTopic]. */
 internal fun isForYouHomeTopic(topic: String): Boolean = isTrendingHomeTopic(topic)
+
+internal fun isExamCurrentAffairsTopic(topic: String): Boolean =
+    topic.equals(FeedHub.ExamAndCurrentAffairs.displayName, ignoreCase = true) ||
+        topic.equals("Exam", ignoreCase = true) ||
+        topic.equals("Current Affairs", ignoreCase = true)
 
 internal fun filterArticlesByTopic(
     articles: List<Article>,
@@ -41,16 +48,18 @@ internal fun filterArticlesByTopic(
     }
     if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
         return interleaveViralAndTechVideos(
-            withHero.filter { article ->
-                article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
-            },
+            withHero.filter { article -> isNewsShortsEligible(article) },
         )
+    }
+    if (isExamCurrentAffairsTopic(topic)) {
+        return ExamCurrentAffairsPolicy.filterForExamHub(withHero)
     }
     val categories = topicCategories(topic)
     if (categories.isEmpty()) return emptyList()
     if (topic == FeedHub.Technology.displayName) {
         return withHero.filter { article ->
-            TrendingHomePolicy.isTechCategory(article.category)
+            article.mediaType != "video" &&
+                TrendingHomePolicy.isTechCategory(article.category)
         }
     }
     if (topic == FeedHub.Local.displayName) {
@@ -62,7 +71,8 @@ internal fun filterArticlesByTopic(
         val userCity = preferences?.city?.trim().orEmpty()
         val userState = preferences?.state?.trim().orEmpty()
         val nearby = resolved.filter { article ->
-            article.geoScope == GeoScope.Hyperlocal || article.geoScope == GeoScope.Local
+            article.mediaType != "video" &&
+                (article.geoScope == GeoScope.Hyperlocal || article.geoScope == GeoScope.Local)
         }
         val placeMatched = if (userCity.isNotBlank() || userState.isNotBlank()) {
             nearby.filter { article ->
@@ -92,6 +102,7 @@ internal fun filterArticlesByTopic(
         }
     }
     return withHero.filter { article ->
+        if (article.mediaType == "video") return@filter false
         when (topic) {
             FeedHub.India.displayName ->
                 (article.geoScope == GeoScope.National && article.countryCode == "in") ||
@@ -110,6 +121,12 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
     }
     if (isTrendingHomeTopic(topic)) {
         return FeedQuery(contentType = "image")
+    }
+    if (isExamCurrentAffairsTopic(topic)) {
+        return FeedQuery(
+            categories = ExamCurrentAffairsPolicy.primaryCategories.joinToString(",") { it.name },
+            contentType = "image",
+        )
     }
     if (topic.equals(FeedHub.TECH_AND_AI_LABEL, ignoreCase = true) ||
         topic.equals("Technology and AI", ignoreCase = true)
@@ -197,7 +214,13 @@ internal fun topicCategories(topic: String): Set<NewsCategory> {
         "Agriculture" -> setOf(NewsCategory.Agriculture)
         "Finance" -> setOf(NewsCategory.Finance, NewsCategory.Business)
         "Schemes" -> setOf(NewsCategory.GovernmentSchemes)
-        "Jobs" -> setOf(NewsCategory.Jobs, NewsCategory.Hiring, NewsCategory.RemoteWork, NewsCategory.Layoffs)
+        "Jobs" -> setOf(
+            NewsCategory.Jobs,
+            NewsCategory.Hiring,
+            NewsCategory.RemoteWork,
+            NewsCategory.Layoffs,
+            NewsCategory.LocalJobs,
+        )
         "Science" -> setOf(NewsCategory.Science, NewsCategory.Space)
         "Space" -> setOf(NewsCategory.Space)
         "World" -> setOf(NewsCategory.WorldNews, NewsCategory.GovernmentPolicies)

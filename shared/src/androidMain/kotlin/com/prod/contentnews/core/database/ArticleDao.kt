@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY feedRank ASC, publishedAtEpochMillis DESC, id DESC LIMIT 500")
+    @Query("SELECT * FROM articles ORDER BY feedRank ASC, publishedAtEpochMillis DESC, id DESC LIMIT 2000")
     fun feedArticles(): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE isSaved = 1 ORDER BY publishedAtEpochMillis DESC, id DESC")
@@ -47,6 +47,17 @@ interface ArticleDao {
     @Query("SELECT id FROM articles WHERE isRead = 1")
     suspend fun getReadArticleIds(): List<String>
 
+    /** Keep Videos-hub cache when Trending/category refresh wipes unsaved image cards. */
+    @Query("SELECT id FROM articles WHERE mediaType = 'video'")
+    suspend fun getVideoArticleIds(): List<String>
+
+    /** Drop unsaved video rows so Videos refresh can replace entertainment filler. */
+    @Query("DELETE FROM articles WHERE mediaType = 'video' AND isSaved = 0 AND id NOT IN (:keepIds)")
+    suspend fun deleteUnsavedVideosExcept(keepIds: List<String>)
+
+    @Query("DELETE FROM articles WHERE mediaType = 'video' AND isSaved = 0")
+    suspend fun deleteAllUnsavedVideos()
+
     @Query("DELETE FROM articles WHERE isSaved = 0")
     suspend fun deleteAllUnsavedArticles()
 
@@ -83,6 +94,20 @@ interface ArticleDao {
      * Pull-to-refresh: drop unsaved cache (optionally scoped to hub categories), then upsert.
      * [keepArticleIds] survive the wipe (notification deep-link / open article).
      */
+    @Transaction
+    suspend fun replaceVideosFromRemote(
+        remoteArticles: List<ArticleEntity>,
+        keepArticleIds: Collection<String> = emptyList(),
+    ) {
+        val keepIds = keepArticleIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (keepIds.isEmpty()) {
+            deleteAllUnsavedVideos()
+        } else {
+            deleteUnsavedVideosExcept(keepIds)
+        }
+        mergeRemoteArticles(remoteArticles, preserveFeedRank = false)
+    }
+
     @Transaction
     suspend fun replaceFeedFromRemote(
         remoteArticles: List<ArticleEntity>,

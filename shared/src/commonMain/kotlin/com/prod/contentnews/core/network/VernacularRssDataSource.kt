@@ -90,15 +90,27 @@ internal class VernacularRssDataSource(
     }
 
     suspend fun loadMixedVideos(preferences: UserNewsPreferences, limit: Int = 24): List<Article> {
-        if (!preferences.language.usesLatinTypography) return emptyList()
+        val feeds = if (preferences.language.usesLatinTypography) {
+            VideoRssCatalog.feedsForLoad()
+        } else {
+            VideoRssCatalog.hindiFeedsForLoad()
+        }
         return loadFeeds(
-            feeds = VideoRssCatalog.feedsForLoad(),
+            feeds = feeds,
             preferences = preferences,
             limit = limit,
             requirePreferredScript = false,
-            requirePreferredLanguage = true,
+            requirePreferredLanguage = false,
         ).filter { article ->
             article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+        }.let { clips ->
+            if (preferences.language.usesLatinTypography) {
+                clips.filter { article ->
+                    looksLikeEnglishContent(article.headline, article.summary)
+                }
+            } else {
+                clips
+            }
         }
     }
 
@@ -196,9 +208,23 @@ private fun RssItem.toArticle(
     val rightsDetail = if (teaser.isBlank()) "MetadataOnly" else "RssTeaser"
     val (publishedAt, hasReliableDate) = resolveRssPublishedAt(publishedAtEpochMillis)
     val baseTags = if (hasReliableDate) emptyList() else listOf(RSS_UNDATED_TAG)
+    val ytId = youtubeVideoId
+        ?: Regex("""(?:v=|youtu\.be/|embed/|shorts/)([A-Za-z0-9_-]{6,})""")
+            .find(link)
+            ?.groupValues
+            ?.getOrNull(1)
+    val headline = title.trim().ifBlank { return null }
+    // Videos hub is news Shorts — skip livestreams and pure celebrity filler.
+    if (source.isVideoFeed && isNonNewsVideoHeadline(headline)) return null
+    val playUrl = when {
+        source.isVideoFeed && !ytId.isNullOrBlank() ->
+            "https://www.youtube.com/shorts/$ytId"
+        source.isVideoFeed -> link
+        else -> null
+    }
     return Article(
         id = "rss-${source.publisherId}-${originalId(link)}",
-        headline = title.trim().ifBlank { return null },
+        headline = headline,
         summary = teaser,
         originalUrl = link,
         publisher = Publisher(
@@ -209,11 +235,11 @@ private fun RssItem.toArticle(
         publishedAtEpochMillis = publishedAt,
         category = if (source.isPhotoFeed) NewsCategory.DistrictNews else source.category,
         readingTimeMinutes = 1,
-        imageUrl = image,
-        thumbnailUrl = image,
-        posterUrl = image,
+        imageUrl = image ?: ytId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" },
+        thumbnailUrl = image ?: ytId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" },
+        posterUrl = image ?: ytId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" },
         mediaType = if (source.isVideoFeed) "video" else "image",
-        videoUrl = if (source.isVideoFeed) link else null,
+        videoUrl = playUrl,
         trustSignals = listOf(
             TrustSignal(label = "Source", detail = source.publisherName),
             TrustSignal(label = "Rights", detail = rightsDetail),
@@ -288,6 +314,62 @@ private val ENGLISH_GLOBAL_CATEGORIES: Set<NewsCategory> = setOf(
     NewsCategory.WorldNews,
 )
 
+/** Drop livestreams, music, and celebrity filler from the Videos / Shorts mix. */
+internal fun isNonNewsVideoHeadline(headline: String): Boolean {
+    val h = headline.lowercase()
+    // Keep "live updates" / breaking news; drop pure livestream / concert packaging.
+    if (
+        Regex(
+            """\blivestream\b|\bfull\s+match\b|\bpodcast\b|\bconcert\b|\bworld\s+tour\b""" +
+                """|\bmusic\s+video\b|\bofficial\s+video\b|\blyric\b|\bcover\s+song\b""" +
+                """|\bwatch\s+live\s+stream\b""",
+        ).containsMatchIn(h)
+    ) {
+        return true
+    }
+    return Regex(
+        """#bollywood|\bbollywood\b|\bairport\s+(look|fashion)\b|\bred\s+carpet\b""" +
+            """|\bneha\s+kakkar\b|\bfatima\s+sana\b|\bcelebrity\b|\bviral\s+dance\b""" +
+            """|\bed\s+sheeran\b|\btaylor\s+swift\b|\bjustin\s+bieber\b|\bkpop\b""" +
+            """|\btrailer\b|\bteaser\b|\bsinging\b|\bguitar\b|\bstandup\b""" +
+            """|\bcomedy\s+sketch\b|\bprank\b|\bgaming\b|\bminecraft\b|\bfortnite\b""" +
+            """|\blove\s+yourself\b|\bofficial\s+mv\b""",
+    ).containsMatchIn(h)
+}
+
+/** True when a video clip is acceptable for the Videos / news-Shorts hub. */
+internal fun isNewsShortsEligible(article: com.prod.contentnews.core.model.Article): Boolean {
+    if (article.mediaType != "video" || article.videoUrl.isNullOrBlank()) return false
+    val entertainment = setOf(
+        NewsCategory.Entertainment,
+        NewsCategory.Bollywood,
+        NewsCategory.Gaming,
+    )
+    if (article.category in entertainment) return false
+    if (isNonNewsVideoHeadline(article.headline)) return false
+    val publisher = article.publisher.name.lowercase()
+    // Old viral VideoRssCatalog used fake publisher labels Sports / Entertainment / Tech.
+    if (publisher in setOf("sports", "entertainment", "tech", "viral", "mkbhd")) {
+        return false
+    }
+    if (article.id.startsWith("rss-yt-sports-") ||
+        article.id.startsWith("rss-yt-ent-") ||
+        article.id.startsWith("rss-yt-tech-")
+    ) {
+        return false
+    }
+    // Drop obvious music / creator channels that slip in via API miscategorization.
+    if (
+        Regex(
+            """ed sheeran|vevo|official artist|spotify|record label|""" +
+                """pewdiepie|mrbeast|t-series|sony music|warner music""",
+        ).containsMatchIn(publisher)
+    ) {
+        return false
+    }
+    return true
+}
+
 private val CITY_NATIVE_HINTS = mapOf(
     "Delhi" to listOf("दिल्ली", "NCR"),
     "Mumbai" to listOf("मुंबई"),
@@ -339,4 +421,5 @@ private val CITY_NATIVE_HINTS = mapOf(
     "Guwahati" to listOf("গুৱাহাটী", "गुवाहाटी"),
     "Dibrugarh" to listOf("ডিব্ৰুগড়"),
     "Jorhat" to listOf("যোৰহাট"),
+    "Silchar" to listOf("শিলচৰ"),
 )

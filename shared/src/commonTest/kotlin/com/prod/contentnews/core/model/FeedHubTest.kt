@@ -14,15 +14,19 @@ class FeedHubTest {
             listOf(
                 FeedHub.TRENDING_LABEL,
                 FeedHub.DailyRitual.displayName,
-                FeedHub.General.displayName,
+                FeedHub.VIDEOS_LABEL,
+                FeedHub.ExamAndCurrentAffairs.displayName,
+                FeedHub.JobsAndCareers.displayName,
+                FeedHub.PoliticsNews.displayName,
+                FeedHub.Technology.displayName,
                 FeedHub.EntertainmentNews.displayName,
                 FeedHub.Sports.displayName,
-                FeedHub.Technology.displayName,
-                FeedHub.PoliticsNews.displayName,
             ),
             labels,
         )
-        assertFalse("Videos" in labels)
+        assertTrue("Videos" in labels)
+        assertTrue("Jobs" in labels)
+        assertTrue("Exam & Current Affairs" in labels)
         assertFalse("Local" in labels)
         assertFalse("India" in labels)
         assertFalse("World" in labels)
@@ -62,6 +66,7 @@ class FeedHubTest {
             region = NewsRegion.India,
         )
         assertFalse("More" in labels)
-        assertEquals(7, labels.size)
+        assertEquals(8, labels.size)
+        assertTrue(FeedHub.VIDEOS_LABEL in labels)
     }
 }

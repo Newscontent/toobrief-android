@@ -41,6 +41,28 @@ class SharePostcardFeedPagesTest {
     }
 
     @Test
+    fun unfoldSkipsFirstTwoSlotsAndCapsDensity() {
+        val postcard = SharePostcard(
+            id = "pc-u",
+            title = "Unfold",
+            imageUrl = "https://example.com/u.webp",
+            shareText = "",
+            insertEveryN = 2,
+            shareUrl = "https://toobrief.com/",
+            postcardType = "unfold",
+            slides = listOf(
+                UnfoldSlide("One", "Body one"),
+                UnfoldSlide("Two", "Body two"),
+            ),
+        )
+        val pages = buildFeedPages((1..10).map { article("a$it") }, postcard)
+        val postcardCount = pages.count { it is FeedPage.Postcard }
+        assertTrue(postcardCount <= 1) // max 1 per 20 pages for unfold
+        val firstPostcardAt = pages.indexOfFirst { it is FeedPage.Postcard }
+        assertTrue(firstPostcardAt >= 3)
+    }
+
+    @Test
     fun noPostcardWhenNull() {
         val pages = buildFeedPages(listOf(article("a1"), article("a2")), null)
         assertEquals(2, pages.size)

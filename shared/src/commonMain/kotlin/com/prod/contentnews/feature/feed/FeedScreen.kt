@@ -102,6 +102,8 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.FeedPage
+import com.prod.contentnews.core.model.InterestCard
+import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.SharePostcard
 import com.prod.contentnews.core.model.UserNewsPreferences
@@ -169,8 +171,10 @@ fun FeedRoute(
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
+    val isHubFetching by viewModel.isHubFetching.collectAsState()
     val scrollToTopSignal by viewModel.scrollToTopSignal.collectAsState()
     val loopToStartSignal by viewModel.loopToStartSignal.collectAsState()
+    val hubExhausted by viewModel.hubExhausted.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
     val loadErrorMessage by viewModel.loadErrorMessage.collectAsState()
     val refreshMessage by viewModel.refreshMessage.collectAsState()
@@ -180,8 +184,15 @@ fun FeedRoute(
     val authUser by viewModel.authUser.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
     val sharePromptArticleId by viewModel.sharePromptArticleId.collectAsState()
+    val relatedArticles by viewModel.relatedArticles.collectAsState()
+    val relatedForArticleId by viewModel.relatedForArticleId.collectAsState()
+    val showRatePrompt by viewModel.showRatePrompt.collectAsState()
+    val tunePromptArticle by viewModel.tunePromptArticle.collectAsState()
     val appStrings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     val videoAutoplayEnabled = rememberVideoAutoplayEnabled(preferences.videoWifiOnly)
+    var showRegionSheet by remember { mutableStateOf(false) }
+    var showRelatedDeck by remember { mutableStateOf(false) }
+    val regionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(openMindFuel) {
         if (openMindFuel) {
@@ -405,8 +416,17 @@ fun FeedRoute(
                                         loadErrorMessage
                                             ?: "Can't reach the news server. Check your connection and pull down to retry."
                                     }
-                                    !isForYouHomeTopic(selectedTopic) -> {
-                                        appStrings.emptyFeed
+                                    isVideosTopic(selectedTopic) -> {
+                                        "No videos yet. Pull to refresh."
+                                    }
+                                    isJobsTopic(selectedTopic) -> {
+                                        "No job alerts yet. Pull to refresh."
+                                    }
+                                    isExamTopic(selectedTopic) -> {
+                                        "No exam briefs yet. Pull to refresh."
+                                    }
+                                    isHubFetching -> {
+                                        "Loading…"
                                     }
                                     else -> {
                                         appStrings.emptyFeed
@@ -427,14 +447,22 @@ fun FeedRoute(
                             val n = preferences.learnedCountToday.coerceAtMost(DAILY_RITUAL_GOAL)
                             "$n/$DAILY_RITUAL_GOAL"
                         }
-                        // Trailing page only while a load-more is in flight (never "caught up").
-                        val extraPages = if (isLoadingMore) 1 else 0
+                        // Trailing page: spinner while fetching, or soft end when hub is exhausted.
+                        val extraPages = when {
+                            isLoadingMore -> 1
+                            hubExhausted && feedPages.isNotEmpty() -> 1
+                            else -> 0
+                        }
                         val pagerState = rememberPagerState(pageCount = { feedPages.size + extraPages })
 
                         LaunchedEffect(pagerState.settledPage, feedPages.size) {
                             val page = feedPages.getOrNull(pagerState.settledPage)
                             viewModel.onVisiblePageChanged(page, pagerState.settledPage)
                             viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
+                            val story = (page as? FeedPage.Story)?.article
+                            if (story != null) {
+                                viewModel.loadRelatedArticles(story.id)
+                            }
                         }
 
                         val haptic = LocalHapticFeedback.current
@@ -452,14 +480,9 @@ fun FeedRoute(
                         // Disabled while an open/stale/pull refresh forces a fresh top.
                         var restoreReadingPosition by remember { mutableStateOf(true) }
 
-                        // Endless feed: when the pool wraps with nothing new, restart at first story.
+                        // Soft end: hub inventory exhausted — no wrap / no duplicate loop.
                         LaunchedEffect(loopToStartSignal) {
-                            if (loopToStartSignal > 0 && feedPages.isNotEmpty()) {
-                                restoreReadingPosition = false
-                                readingPageKey = feedPages.first().stableKey()
-                                pagerState.animateScrollToPage(0)
-                                restoreReadingPosition = true
-                            }
+                            // Deprecated — wrap-to-start disabled to avoid duplicate news.
                         }
 
                         LaunchedEffect(pagerState.settledPage, feedPages) {
@@ -578,12 +601,46 @@ fun FeedRoute(
                                                 modifier = pageModifier,
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                CircularProgressIndicator()
+                                                if (isLoadingMore) {
+                                                    CircularProgressIndicator()
+                                                } else {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        modifier = Modifier.padding(24.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = "You're caught up",
+                                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                                color = feedCardInkColor(),
+                                                                fontWeight = FontWeight.SemiBold,
+                                                            ),
+                                                            textAlign = TextAlign.Center,
+                                                        )
+                                                        Spacer(modifier = Modifier.height(8.dp))
+                                                        Text(
+                                                            text = "Pull to refresh for newer stories",
+                                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                                color = feedCardMutedColor(),
+                                                            ),
+                                                            textAlign = TextAlign.Center,
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                         else -> {
                                             when (val feedPage = feedPages.getOrNull(page)) {
                                                 is FeedPage.Postcard -> {
+                                                    if (feedPage.postcard.isUnfold) {
+                                                        UnfoldFeedCard(
+                                                            postcard = feedPage.postcard,
+                                                            accent = feedAccent,
+                                                            modifier = pageModifier.padding(
+                                                                horizontal = 4.dp,
+                                                                vertical = 4.dp,
+                                                            ),
+                                                        )
+                                                    } else {
                                                     SharePostcardCard(
                                                         postcard = feedPage.postcard,
                                                         onShare = {
@@ -601,6 +658,7 @@ fun FeedRoute(
                                                         feedCardSurface = feedCardSurface,
                                                         modifier = pageModifier.padding(horizontal = Dimens.CardOuterMargin, vertical = 6.dp),
                                                     )
+                                                    }
                                                 }
                                                 is FeedPage.Story, null -> {
                                                     val article = (feedPage as? FeedPage.Story)?.article
@@ -616,31 +674,77 @@ fun FeedRoute(
                                                         }
                                                         Unit
                                                     }
-                                                    LumenBriefCard(
-                                                        article = article,
-                                                        imageModel = article.heroImageModel(
-                                                            dependencies.apiBaseUrl,
-                                                            widthPx = heroWidthPx,
-                                                        ),
-                                                        apiBaseUrl = dependencies.apiBaseUrl,
-                                                        isActive = pagerState.settledPage == page,
-                                                        videoAutoplayEnabled = videoAutoplayEnabled,
-                                                        isLearned = article.id in preferences.learnedArticleIdsToday,
-                                                        isSpeaking = speakingArticleId == article.id,
-                                                        listenLabel = appStrings.listen,
-                                                        stopListeningLabel = appStrings.stopListening,
-                                                        openStoryLabel = appStrings.showMore,
-                                                        onOpen = { onOpenArticle(article.id) },
-                                                        onSavedChange = { saved ->
-                                                            viewModel.setSaved(article.id, saved)
-                                                        },
-                                                        onToggleSpeak = { viewModel.toggleSpeak(article) },
-                                                        onShare = openShare,
-                                                        expandedLayout = expandedLayout,
-                                                        feedCardSurface = feedCardSurface,
-                                                        feedCardInk = feedCardInk,
-                                                        modifier = pageModifier,
-                                                    )
+                                                    if (isVideosTopic(selectedTopic)) {
+                                                        VideoFeedPost(
+                                                            article = article,
+                                                            imageModel = article.heroImageModel(
+                                                                dependencies.apiBaseUrl,
+                                                                widthPx = heroWidthPx,
+                                                            ),
+                                                            apiBaseUrl = dependencies.apiBaseUrl,
+                                                            isActive = pagerState.settledPage == page,
+                                                            videoAutoplayEnabled = videoAutoplayEnabled,
+                                                            onOpen = { onOpenArticle(article.id) },
+                                                            onSavedChange = { saved ->
+                                                                viewModel.setSaved(article.id, saved)
+                                                            },
+                                                            onShare = openShare,
+                                                            modifier = pageModifier,
+                                                        )
+                                                    } else {
+                                                        LumenBriefCard(
+                                                            article = article,
+                                                            imageModel = article.heroImageModel(
+                                                                dependencies.apiBaseUrl,
+                                                                widthPx = heroWidthPx,
+                                                            ),
+                                                            apiBaseUrl = dependencies.apiBaseUrl,
+                                                            isActive = pagerState.settledPage == page,
+                                                            videoAutoplayEnabled = videoAutoplayEnabled,
+                                                            isLearned = article.id in preferences.learnedArticleIdsToday,
+                                                            isSpeaking = speakingArticleId == article.id,
+                                                            listenLabel = appStrings.listen,
+                                                            stopListeningLabel = appStrings.stopListening,
+                                                            onOpen = { onOpenArticle(article.id) },
+                                                            onSavedChange = { saved ->
+                                                                viewModel.setSaved(article.id, saved)
+                                                            },
+                                                            onToggleSpeak = { viewModel.toggleSpeak(article) },
+                                                            onShare = openShare,
+                                                            expandedLayout = expandedLayout,
+                                                            feedCardSurface = feedCardSurface,
+                                                            feedCardInk = feedCardInk,
+                                                            relatedPreview = relatedArticles
+                                                                .takeIf { relatedForArticleId == article.id }
+                                                                ?.firstOrNull(),
+                                                            relatedThumbUrls = relatedArticles
+                                                                .takeIf { relatedForArticleId == article.id }
+                                                                ?.mapNotNull { related ->
+                                                                    related.thumbnailUrl
+                                                                        ?: related.imageUrl
+                                                                        ?: related.posterUrl
+                                                                }
+                                                                .orEmpty()
+                                                                .take(3),
+                                                            onRelatedOpen = {
+                                                                viewModel.loadRelatedArticles(article.id)
+                                                                showRelatedDeck = true
+                                                            },
+                                                            isFollowingPublisher = article.publisher.id in preferences.favoritePublisherIds,
+                                                            onFollowPublisherChange = { followed ->
+                                                                viewModel.setPublisherFollowed(
+                                                                    article.publisher.id,
+                                                                    followed,
+                                                                )
+                                                            },
+                                                            onTuneTopics = { viewModel.openTuneTopics(article) },
+                                                            followLabel = appStrings.follow,
+                                                            followingLabel = appStrings.following,
+                                                            relatedBriefsLabel = appStrings.relatedBriefs,
+                                                            relatedBriefsSubtitle = appStrings.relatedBriefsSubtitle,
+                                                            modifier = pageModifier,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -692,13 +796,129 @@ fun FeedRoute(
             }
         }
 
+        if (showRegionSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showRegionSheet = false },
+                sheetState = regionSheetState,
+                containerColor = feedCardSurface,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .padding(bottom = 28.dp),
+                ) {
+                    Text(
+                        text = "Region",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = feedCardInk,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Shapes local packs on Discover and optional hub filters.",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = feedCardMutedColor()),
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    NewsRegion.entries.forEach { region ->
+                        val selected = region == preferences.region
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Dimens.HubRailMinHeight)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    shareScope.launch {
+                                        dependencies.preferencesRepository.setRegion(region)
+                                    }
+                                    showRegionSheet = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = region.localizedName(preferences.language),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) feedAccent else feedCardInk,
+                                ),
+                            )
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(2.dp)
+                                        .width(28.dp)
+                                        .background(feedAccent, RoundedCornerShape(1.dp)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showRelatedDeck && relatedArticles.isNotEmpty()) {
+            RelatedStoriesDeck(
+                articles = relatedArticles,
+                apiBaseUrl = dependencies.apiBaseUrl,
+                onDismiss = { showRelatedDeck = false },
+                onOpenBrief = { articleId ->
+                    showRelatedDeck = false
+                    onOpenArticle(articleId)
+                },
+                accent = feedAccent,
+            )
+        }
+
+        if (showRatePrompt) {
+            RateAppPromptDialog(
+                accent = feedAccent,
+                onLater = { viewModel.dismissRatePromptLater() },
+                onRateNow = {
+                    viewModel.completeRatePrompt()
+                    com.prod.contentnews.platform.requestAppReview()
+                },
+                title = appStrings.ratePromptTitle,
+                body = appStrings.ratePromptBody,
+                rateNowLabel = appStrings.rateNow,
+                laterLabel = appStrings.rateLater,
+            )
+        }
+
+        val selectedSignalLabels = remember(preferences.favoriteTopics) {
+            InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics)
+        }
+        tunePromptArticle?.let { article ->
+            TuneBriefTopicsSheet(
+                article = article,
+                selectedLabels = selectedSignalLabels,
+                hiddenCategories = preferences.hiddenCategories,
+                accent = feedAccent,
+                onBoost = { option, enable -> viewModel.boostTuneTopic(option, enable) },
+                onMute = { option, enable -> viewModel.muteTuneTopic(option, enable) },
+                title = appStrings.tuneBriefTopics,
+                body = appStrings.tuneBriefTopicsBody,
+                onShareFeedback = {
+                    viewModel.dismissTuneTopics()
+                    shareScope.launch {
+                        com.prod.contentnews.platform.shareText(
+                            title = "TooBrief feedback",
+                            text = buildString {
+                                append("Feedback on TooBrief brief:\n")
+                                append(article.headline)
+                                append("\n")
+                                append(article.originalUrl)
+                            },
+                        )
+                    }
+                },
+                onDismiss = { viewModel.dismissTuneTopics() },
+            )
+        }
     }
 }
-
-/**
- * Horizontal hub switch that yields to vertical scrolling when the drag is mostly vertical.
- * Used above ritual screens and VerticalPager so Mind Fuel category swipe works everywhere.
- */
 private suspend fun PointerInputScope.detectCategorySwipe(
     thresholdPx: Float,
     onSwipe: (Int) -> Unit,
@@ -912,6 +1132,15 @@ private fun SharePostcardCard(
 private fun isVideosTopic(topic: String): Boolean =
     topic == FeedHub.VIDEOS_LABEL || topic.equals("Videos", ignoreCase = true)
 
+private fun isJobsTopic(topic: String): Boolean =
+    topic.equals(FeedHub.JobsAndCareers.displayName, ignoreCase = true) ||
+        topic.equals("Jobs & Careers", ignoreCase = true) ||
+        topic.equals("Jobs", ignoreCase = true)
+
+private fun isExamTopic(topic: String): Boolean =
+    topic.equals(FeedHub.ExamAndCurrentAffairs.displayName, ignoreCase = true) ||
+        topic.equals("Exam", ignoreCase = true)
+
 @Composable
 fun LumenBriefCard(
     article: Article,
@@ -932,10 +1161,33 @@ fun LumenBriefCard(
     listenLabel: String = "Listen",
     stopListeningLabel: String = "Stop listening",
     onToggleSpeak: () -> Unit = {},
-    openStoryLabel: String = "Read full story",
+    relatedPreview: Article? = null,
+    relatedThumbUrls: List<String> = emptyList(),
+    onRelatedOpen: (() -> Unit)? = null,
+    isFollowingPublisher: Boolean = false,
+    onFollowPublisherChange: ((Boolean) -> Unit)? = null,
+    onTuneTopics: (() -> Unit)? = null,
+    followLabel: String = "Follow",
+    followingLabel: String = "Following",
+    relatedBriefsLabel: String = "Related briefs",
+    relatedBriefsSubtitle: String = "Same story, other angles",
 ) {
     val accent = feedAccentColor()
     val muted = feedCardMutedColor()
+    // Standard phone news scale: clear hierarchy, high-contrast body (not washed grey).
+    val headlineSize = if (expandedLayout) 18.sp else 17.sp
+    val headlineLineHeight = if (expandedLayout) 24.sp else 23.sp
+    val bodySize = if (expandedLayout) 16.sp else 15.5.sp
+    val bodyLineHeight = if (expandedLayout) 24.sp else 23.sp
+    val metaSize = if (expandedLayout) 12.sp else 11.sp
+    // Leave more vertical room for the brief; hero stays dominant but not half the card.
+    val imageSectionWeight = if (expandedLayout) 0.34f else 0.32f
+    val textSectionWeight = 1f - imageSectionWeight
+    val headlineMaxLines = if (expandedLayout) 3 else 3
+    // ~65 words ≈ 8–10 lines at body size; allow full brief without mid-sentence cut.
+    val bodyMaxLines = if (expandedLayout) 12 else 11
+    val bodyWordLimit = FEED_SUMMARY_WORD_LIMIT
+    val latestOnOpen by rememberUpdatedState(onOpen)
     val pageAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.92f,
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
@@ -964,41 +1216,114 @@ fun LumenBriefCard(
                 lineHeight = MaterialTheme.typography.titleLarge.lineHeight * if (expandedLayout) 1.21f else 0.96f,
                 letterSpacing = 0.sp,
             )
-            val briefStyle = MaterialTheme.typography.bodyMedium
-            val attributionStyle = MaterialTheme.typography.bodySmall
-            val textWidth = with(density) { (maxWidth - Dimens.CardPadding * 2).roundToPx().coerceAtLeast(1) }
-            val textConstraints = Constraints(maxWidth = textWidth)
-            val textHeight = with(density) {
-                (textMeasurer.measure(headline, headlineStyle, maxLines = 3, constraints = textConstraints).size.height +
-                    textMeasurer.measure(brief, briefStyle, constraints = textConstraints).size.height +
-                    textMeasurer.measure(attribution, attributionStyle, maxLines = 2, constraints = textConstraints).size.height).toDp()
-            } + 36.dp
-            val footerConstraints = Constraints(maxWidth = (textWidth - with(density) { 22.dp.roundToPx() }).coerceAtLeast(1))
-            val footerHeight = maxOf(64.dp, with(density) {
-                (textMeasurer.measure(openStoryLabel, MaterialTheme.typography.labelLarge, constraints = footerConstraints).size.height +
-                    textMeasurer.measure(article.category.displayName, attributionStyle, constraints = footerConstraints).size.height).toDp()
-            } + 20.dp)
-            val heroHeight = minOf(maxHeight * 0.38f, 360.dp,
-                (maxHeight - Dimens.MinTouch - footerHeight - textHeight).coerceAtLeast(0.dp))
-            Column(modifier = Modifier.fillMaxSize()) {
-                LumenHeroMedia(
-                    article = article,
-                    imageModel = imageModel,
-                    apiBaseUrl = apiBaseUrl,
-                    isActive = isActive,
-                    videoAutoplayEnabled = videoAutoplayEnabled,
-                    onHeroUnavailable = onHeroUnavailable,
-                    modifier = Modifier.fillMaxWidth().height(heroHeight),
+
+            // TooBrief chrome: source + Follow on the left; listen / save / share on the right.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = article.publisher.name,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        color = feedCardInk,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = Dimens.CardPadding, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                if (onFollowPublisherChange != null) {
+                    Text(
+                        text = if (isFollowingPublisher) followingLabel else followLabel,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (isFollowingPublisher) accent else accent.copy(alpha = 0.12f),
+                            )
+                            .clickable { onFollowPublisherChange(!isFollowingPublisher) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = if (isFollowingPublisher) Color.White else accent,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                        ),
+                    )
+                }
+                IconButton(
+                    onClick = onToggleSpeak,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isSpeaking) Icons.Filled.VolumeUp else Icons.Outlined.VolumeUp,
+                        contentDescription = if (isSpeaking) stopListeningLabel else listenLabel,
+                        tint = if (isSpeaking) accent else feedCardInk,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { onSavedChange(!article.isSaved) },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = if (article.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = if (article.isSaved) "Saved" else "Save",
+                        tint = feedCardInk,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = "Share",
+                        tint = feedCardInk,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(textSectionWeight)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 2.dp, bottom = 10.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 ) {
                     Text(
-                        text = "TooBrief",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = feedCardInk,
-                        maxLines = 1,
+                        text = article.headline.toFeedHeadlineDisplay(),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = headlineSize,
+                            lineHeight = headlineLineHeight,
+                            color = feedCardInk,
+                            letterSpacing = (-0.15).sp,
+                        ),
+                        maxLines = headlineMaxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = article.feedBodyText(wordLimit = bodyWordLimit),
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Normal,
+                            fontSize = bodySize,
+                            lineHeight = bodyLineHeight,
+                            color = feedCardInk,
+                            letterSpacing = 0.1.sp,
+                        ),
+                        maxLines = bodyMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
@@ -1054,27 +1379,70 @@ fun LumenBriefCard(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                if (onRelatedOpen != null && (relatedPreview != null || relatedThumbUrls.isNotEmpty())) {
+                    RelatedBriefsStrip(
+                        preview = relatedPreview,
+                        thumbUrls = relatedThumbUrls,
+                        onOpen = onRelatedOpen,
+                        ink = feedCardInk,
+                        accent = accent,
+                        surface = muted.copy(alpha = 0.12f),
+                        title = relatedBriefsLabel,
+                        fallbackSubtitle = relatedBriefsSubtitle,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = onOpen)
-                        .heightIn(min = 64.dp)
-                        .padding(horizontal = Dimens.CardPadding, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = openStoryLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = feedCardInk,
-                        )
-                        Text(
-                            text = article.category.displayName,
-                            style = MaterialTheme.typography.bodySmall,
+                    val isJobCard = article.category == NewsCategory.Jobs ||
+                        article.category == NewsCategory.Hiring ||
+                        article.category == NewsCategory.Layoffs ||
+                        article.category == NewsCategory.RemoteWork ||
+                        article.category == NewsCategory.LocalJobs
+                    Text(
+                        text = when {
+                            isJobCard && article.category == NewsCategory.Layoffs -> "LAYOFFS"
+                            isJobCard && article.category == NewsCategory.Hiring -> "HIRING"
+                            isJobCard -> "JOB ALERT"
+                            else -> article.category.displayName.uppercase()
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (isJobCard) accent.copy(alpha = 0.18f) else accent.copy(alpha = 0.12f),
+                                RoundedCornerShape(8.dp),
+                            )
+                            .then(
+                                if (onTuneTopics != null) {
+                                    Modifier.clickable(onClick = onTuneTopics)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = accent,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.4.sp,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = article.feedAttributionLine(),
+                        style = MaterialTheme.typography.bodySmall.copy(
                             color = muted,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                            fontSize = metaSize,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.1.sp,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }

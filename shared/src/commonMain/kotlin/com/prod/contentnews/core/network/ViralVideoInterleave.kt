@@ -15,16 +15,17 @@ internal val TECH_VIDEO_CATEGORIES: Set<NewsCategory> = setOf(
 )
 
 fun interleaveViralAndTechVideos(articles: List<Article>): List<Article> {
-    val tech = articles.filter { it.category in TECH_VIDEO_CATEGORIES }
-    val viral = articles.filter { it.category !in TECH_VIDEO_CATEGORIES }
-    val out = ArrayList<Article>(articles.size)
-    var viralIndex = 0
+    val pool = articles.filter { isNewsShortsEligible(it) }
+    val tech = pool.filter { it.category in TECH_VIDEO_CATEGORIES }
+    val news = pool.filter { it.category !in TECH_VIDEO_CATEGORIES }
+    val out = ArrayList<Article>(pool.size)
+    var newsIndex = 0
     var techIndex = 0
-    while (viralIndex < viral.size || techIndex < tech.size) {
-        repeat(2) {
-            if (viralIndex < viral.size) {
-                out.add(viral[viralIndex])
-                viralIndex++
+    while (newsIndex < news.size || techIndex < tech.size) {
+        repeat(4) {
+            if (newsIndex < news.size) {
+                out.add(news[newsIndex])
+                newsIndex++
             }
         }
         if (techIndex < tech.size) {

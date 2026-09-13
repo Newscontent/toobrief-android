@@ -41,7 +41,7 @@ internal object VernacularRssCatalog {
             gujaratiNational + gujaratiLocal + gujaratiSections +
             punjabiNational + punjabiLocal + punjabiSections +
             odiaNational + odiaLocal + odiaSections +
-            assameseNational +
+            assameseNational + assameseLocal + assameseSections +
             urduNational
 
     fun feedsFor(
@@ -1195,6 +1195,74 @@ internal object VernacularRssCatalog {
             AppLanguage.Assamese,
             NewsCategory.DistrictNews,
             RssTier.National,
+            states = setOf("Assam"),
+        ),
+        source(
+            "time8-as-india",
+            "TIME8 India",
+            "https://www.time8.in/",
+            "https://www.time8.in/category/india/feed",
+            AppLanguage.Assamese,
+            NewsCategory.DistrictNews,
+            RssTier.National,
+            states = setOf("Assam"),
+        ),
+        source(
+            "time8-as-world",
+            "TIME8 World",
+            "https://www.time8.in/",
+            "https://www.time8.in/category/world/feed",
+            AppLanguage.Assamese,
+            NewsCategory.WorldNews,
+            RssTier.National,
+            states = setOf("Assam"),
+        ),
+        source(
+            "time8-as-politics",
+            "TIME8 Politics",
+            "https://www.time8.in/",
+            "https://www.time8.in/category/politics/feed",
+            AppLanguage.Assamese,
+            NewsCategory.GovernmentPolicies,
+            RssTier.National,
+            states = setOf("Assam"),
+        ),
+    )
+
+    private val assameseLocal = listOf(
+        source(
+            "time8-as-guwahati",
+            "TIME8 Guwahati",
+            "https://www.time8.in/",
+            "https://www.time8.in/category/guwahati/feed",
+            AppLanguage.Assamese,
+            NewsCategory.DistrictNews,
+            RssTier.Local,
+            states = setOf("Assam"),
+            cities = setOf("Guwahati"),
+        ),
+        source(
+            "time8-as-assam",
+            "TIME8 Assam",
+            "https://www.time8.in/",
+            "https://www.time8.in/category/assam/feed",
+            AppLanguage.Assamese,
+            NewsCategory.DistrictNews,
+            RssTier.Local,
+            states = setOf("Assam"),
+            cities = setOf("Guwahati", "Dibrugarh", "Jorhat", "Silchar"),
+        ),
+    )
+
+    private val assameseSections = listOf(
+        source(
+            "time8-as-education",
+            "TIME8 Education",
+            "https://www.time8.in/",
+            "https://www.time8.in/category/education/feed",
+            AppLanguage.Assamese,
+            NewsCategory.Education,
+            RssTier.Section,
             states = setOf("Assam"),
         ),
     )

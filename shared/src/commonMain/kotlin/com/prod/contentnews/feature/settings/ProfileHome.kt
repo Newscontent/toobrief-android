@@ -83,6 +83,7 @@ internal enum class ProfileDestination {
     Appearance,
     Reading,
     Feed,
+    FocusPacks,
     Legal,
 }
 
@@ -103,6 +104,7 @@ internal fun ProfileHomeContent(
     onOpenSettingsOverview: () -> Unit,
     onVideoWifiOnly: (Boolean) -> Unit,
     onOpenMindFuel: () -> Unit,
+    onDeleteAccount: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val canvas = feedCanvasColor()
@@ -111,7 +113,9 @@ internal fun ProfileHomeContent(
     val muted = feedCardMutedColor()
     val accent = feedAccentColor()
     var confirmSignOut by remember { mutableStateOf(false) }
-    var showDeleteInfo by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var deleteBusy by remember { mutableStateOf(false) }
+    var deleteMessage by remember { mutableStateOf<String?>(null) }
     val strings = LocalizedStrings.forLanguage(preferences.language)
 
     Column(
@@ -185,7 +189,7 @@ internal fun ProfileHomeContent(
             onFeedback = onFeedback,
             onLegal = { onNavigate(ProfileDestination.Legal) },
             onSignOut = { confirmSignOut = true },
-            onDeleteAccount = { showDeleteInfo = true },
+            onDeleteAccount = { showDeleteConfirm = true },
         )
         Spacer(modifier = Modifier.height(24.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -219,19 +223,33 @@ internal fun ProfileHomeContent(
             },
         )
     }
-    if (showDeleteInfo) {
+    if (showDeleteConfirm) {
         AlertDialog(
-            onDismissRequest = { showDeleteInfo = false },
-            title = { Text("Delete account") },
+            onDismissRequest = { if (!deleteBusy) showDeleteConfirm = false },
+            title = { Text("Delete account?") },
             text = {
                 Text(
-                    "Account deletion will be available once the server endpoint is live. " +
-                        "Email support@toobrief.com if you need help sooner.",
+                    deleteMessage
+                        ?: "This permanently deletes your synced preferences, Follow list, and rate-prompt state from TooBrief servers on this account.",
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showDeleteInfo = false }) {
-                    Text("Got it", color = accent)
+                TextButton(
+                    onClick = {
+                        if (deleteBusy) return@TextButton
+                        deleteBusy = true
+                        onDeleteAccount?.invoke()
+                        deleteMessage = "Deletion requested. Sign-in data cleared on this device."
+                        deleteBusy = false
+                        showDeleteConfirm = false
+                    },
+                ) {
+                    Text(if (deleteBusy) "Deleting…" else "Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!deleteBusy) showDeleteConfirm = false }) {
+                    Text("Cancel", color = muted)
                 }
             },
         )
@@ -429,9 +447,19 @@ private fun ProfileSettingsList(
             )
             ProfileValueRow(
                 icon = Icons.Filled.Tune,
-                title = "Briefing interests",
+                title = "Signal Preferences",
                 value = if (interestCount == 0) "Set up" else "$interestCount topics",
                 onClick = { onNavigate(ProfileDestination.Feed) },
+                accent = accent,
+                ink = ink,
+                muted = muted,
+                showDivider = true,
+            )
+            ProfileValueRow(
+                icon = Icons.Filled.MenuBook,
+                title = "Focus Packs",
+                value = "Exam revision",
+                onClick = { onNavigate(ProfileDestination.FocusPacks) },
                 accent = accent,
                 ink = ink,
                 muted = muted,

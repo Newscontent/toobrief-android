@@ -53,6 +53,14 @@ interface NewsAnalytics {
     suspend fun recordHubSwitch(hub: String) = Unit
     suspend fun recordDiscoverSectionTap(section: String) = Unit
     suspend fun recordSessionStart(metadata: Map<String, String> = emptyMap()) = Unit
+    suspend fun recordRelatedOpen(articleId: String) = Unit
+    suspend fun recordVideoView(articleId: String, metadata: Map<String, String> = emptyMap()) = Unit
+    suspend fun recordRatePrompt(action: String) = Unit
+    suspend fun recordSignalPrefChange(
+        action: String,
+        label: String = "",
+        metadata: Map<String, String> = emptyMap(),
+    ) = Unit
     suspend fun attributeReferral(referrerUserId: String, articleId: String = "") = Unit
     /** Returns true when the server accepted completion (referrer may unlock a badge). */
     suspend fun completeReferral(articleId: String = ""): Boolean = false
@@ -218,6 +226,37 @@ class KtorNewsAnalytics(
 
     override suspend fun recordSessionStart(metadata: Map<String, String>) {
         postEvent("session_start", "system", metadata)
+    }
+
+    override suspend fun recordRelatedOpen(articleId: String) {
+        if (articleId.isBlank()) return
+        postEvent("related_open", articleId)
+    }
+
+    override suspend fun recordVideoView(articleId: String, metadata: Map<String, String>) {
+        if (articleId.isBlank()) return
+        postEvent("video_view", articleId, metadata)
+    }
+
+    override suspend fun recordRatePrompt(action: String) {
+        val normalized = action.trim().lowercase().ifBlank { return }
+        postEvent("rate_prompt_$normalized", "system")
+    }
+
+    override suspend fun recordSignalPrefChange(
+        action: String,
+        label: String,
+        metadata: Map<String, String>,
+    ) {
+        val normalized = action.trim().lowercase().ifBlank { return }
+        postEvent(
+            "signal_pref_change",
+            "system",
+            metadata + mapOf(
+                "action" to normalized,
+                "label" to label,
+            ),
+        )
     }
 
     override suspend fun attributeReferral(referrerUserId: String, articleId: String) {

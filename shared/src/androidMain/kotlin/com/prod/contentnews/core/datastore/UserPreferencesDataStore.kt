@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -72,6 +73,7 @@ class DataStoreUserPreferencesRepository(
                     blockedPublisherIds = preferences[PreferenceKeys.blockedPublisherIds].orEmpty(),
                     blockedKeywords = preferences[PreferenceKeys.blockedKeywords].orEmpty(),
                     favoriteTopics = preferences[PreferenceKeys.favoriteTopics].orEmpty(),
+                    favoritePublisherIds = preferences[PreferenceKeys.favoritePublisherIds].orEmpty(),
                     language = preferences[PreferenceKeys.language]
                         .toEnumOrDefault(AppLanguage.English)
                         .let { stored ->
@@ -116,6 +118,12 @@ class DataStoreUserPreferencesRepository(
                     lastWrappedWeekKey = preferences[PreferenceKeys.lastWrappedWeekKey]
                         ?.trim()
                         ?.takeIf { it.isNotEmpty() },
+                    ratePromptCompleted =
+                        preferences[PreferenceKeys.ratePromptCompleted] ?: false,
+                    ratePromptSnoozeUntilEpochMs =
+                        preferences[PreferenceKeys.ratePromptSnoozeUntilEpochMs] ?: 0L,
+                    ratePromptSnoozeCount =
+                        preferences[PreferenceKeys.ratePromptSnoozeCount] ?: 0,
                 ).forIndiaEdition()
             }
 
@@ -138,6 +146,13 @@ class DataStoreUserPreferencesRepository(
         val normalized = topic.trim()
         if (normalized.isNotEmpty()) {
             updateSet(PreferenceKeys.favoriteTopics, normalized, favorite)
+        }
+    }
+
+    override suspend fun setPublisherFollowed(publisherId: String, followed: Boolean) {
+        val normalized = publisherId.trim()
+        if (normalized.isNotEmpty()) {
+            updateSet(PreferenceKeys.favoritePublisherIds, normalized, followed)
         }
     }
 
@@ -293,6 +308,77 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setRatePromptCompleted(completed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.ratePromptCompleted] = completed
+            if (completed) {
+                preferences.remove(PreferenceKeys.ratePromptSnoozeUntilEpochMs)
+            }
+        }
+    }
+
+    override suspend fun snoozeRatePrompt(days: Int) {
+        val until = System.currentTimeMillis() + days.coerceIn(1, 90) * 86_400_000L
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.ratePromptSnoozeUntilEpochMs] = until
+            val snoozeCount = (preferences[PreferenceKeys.ratePromptSnoozeCount] ?: 0) + 1
+            preferences[PreferenceKeys.ratePromptSnoozeCount] = snoozeCount
+            // After two Laters, stop asking forever.
+            if (snoozeCount >= 2) {
+                preferences[PreferenceKeys.ratePromptCompleted] = true
+            }
+        }
+    }
+
+    override suspend fun mergeSyncedSignalState(
+        favoritePublisherIds: Set<String>,
+        ratePromptCompleted: Boolean,
+        ratePromptSnoozeUntilEpochMs: Long,
+        ratePromptSnoozeCount: Int,
+        favoriteTopics: Set<String>,
+        hiddenCategoryNames: Set<String>,
+        blockedPublisherIds: Set<String>,
+        blockedKeywords: Set<String>,
+    ) {
+        dataStore.edit { preferences ->
+            val localPublishers = preferences[PreferenceKeys.favoritePublisherIds].orEmpty()
+            preferences[PreferenceKeys.favoritePublisherIds] =
+                localPublishers + favoritePublisherIds.map { it.trim() }.filter { it.isNotEmpty() }
+            if (favoriteTopics.isNotEmpty()) {
+                preferences[PreferenceKeys.favoriteTopics] =
+                    preferences[PreferenceKeys.favoriteTopics].orEmpty() +
+                        favoriteTopics.map { it.trim() }.filter { it.isNotEmpty() }
+            }
+            if (hiddenCategoryNames.isNotEmpty()) {
+                preferences[PreferenceKeys.hiddenCategories] =
+                    preferences[PreferenceKeys.hiddenCategories].orEmpty() +
+                        hiddenCategoryNames.map { it.trim() }.filter { it.isNotEmpty() }
+            }
+            if (blockedPublisherIds.isNotEmpty()) {
+                preferences[PreferenceKeys.blockedPublisherIds] =
+                    preferences[PreferenceKeys.blockedPublisherIds].orEmpty() +
+                        blockedPublisherIds.map { it.trim() }.filter { it.isNotEmpty() }
+            }
+            if (blockedKeywords.isNotEmpty()) {
+                preferences[PreferenceKeys.blockedKeywords] =
+                    preferences[PreferenceKeys.blockedKeywords].orEmpty() +
+                        blockedKeywords.map { it.trim() }.filter { it.isNotEmpty() }
+            }
+            val completed =
+                ratePromptCompleted || (preferences[PreferenceKeys.ratePromptCompleted] ?: false)
+            preferences[PreferenceKeys.ratePromptCompleted] = completed
+            val localSnooze = preferences[PreferenceKeys.ratePromptSnoozeUntilEpochMs] ?: 0L
+            preferences[PreferenceKeys.ratePromptSnoozeUntilEpochMs] =
+                maxOf(localSnooze, ratePromptSnoozeUntilEpochMs.coerceAtLeast(0L))
+            val localCount = preferences[PreferenceKeys.ratePromptSnoozeCount] ?: 0
+            preferences[PreferenceKeys.ratePromptSnoozeCount] =
+                maxOf(localCount, ratePromptSnoozeCount.coerceAtLeast(0))
+            if (completed) {
+                preferences.remove(PreferenceKeys.ratePromptSnoozeUntilEpochMs)
+            }
+        }
+    }
+
     override suspend fun markArticleLearned(articleId: String): Boolean {
         val id = articleId.trim()
         if (id.isEmpty()) return false
@@ -346,6 +432,7 @@ private object PreferenceKeys {
     val blockedPublisherIds = stringSetPreferencesKey("blocked_publisher_ids")
     val blockedKeywords = stringSetPreferencesKey("blocked_keywords")
     val favoriteTopics = stringSetPreferencesKey("favorite_topics")
+    val favoritePublisherIds = stringSetPreferencesKey("favorite_publisher_ids")
     val language = stringPreferencesKey("language")
     val themeMode = stringPreferencesKey("theme_mode")
     val textSize = stringPreferencesKey("text_size")
@@ -368,6 +455,9 @@ private object PreferenceKeys {
     val hasMindFuelForTwoBadge = booleanPreferencesKey("has_mind_fuel_for_two_badge")
     val promptShareAfterLearn = booleanPreferencesKey("prompt_share_after_learn")
     val lastWrappedWeekKey = stringPreferencesKey("last_wrapped_week_key")
+    val ratePromptCompleted = booleanPreferencesKey("rate_prompt_completed")
+    val ratePromptSnoozeUntilEpochMs = longPreferencesKey("rate_prompt_snooze_until_ms")
+    val ratePromptSnoozeCount = intPreferencesKey("rate_prompt_snooze_count")
 }
 
 private fun String.toCategoryOrNull(): NewsCategory? =

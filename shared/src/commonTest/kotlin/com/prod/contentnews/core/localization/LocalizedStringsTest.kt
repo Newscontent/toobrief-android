@@ -23,5 +23,8 @@ class LocalizedStringsTest {
         val english = LocalizedStrings.forLanguage(AppLanguage.English)
         assertTrue(hindi.feed != english.feed)
         assertEquals("स्रोत: ", hindi.sourcePrefix)
+        assertTrue(hindi.follow != english.follow)
+        assertTrue(hindi.signalPreferences != english.signalPreferences)
+        assertTrue(hindi.relatedBriefs != english.relatedBriefs)
     }
 }

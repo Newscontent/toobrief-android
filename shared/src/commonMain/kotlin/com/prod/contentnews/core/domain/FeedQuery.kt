@@ -10,8 +10,20 @@ data class FeedQuery(
     val contentType: String = "image",
     /**
      * When true, unsaved local stories are cleared (all, or only matching [categories])
-     * before upserting an unread-only remote queue at ranks 0..n.
-     * Refresh always rebuilds an unseen queue; this flag is retained for API compatibility.
+     * before upserting remote. Use for pull-to-refresh / stale rebuild only.
+     * Hub switches should set false so sibling hubs stay warm in Room.
      */
     val replaceLocalFeed: Boolean = true,
+    /**
+     * Max remote feed pages to walk while collecting unseen stories on refresh.
+     * Soft hub switch: 1–2. Pull-to-refresh / cold: higher.
+     */
+    val maxUnseenPages: Int = 20,
+    /** Skip POST /v1/sync on soft hub switches (prefs already synced). */
+    val skipRemoteSync: Boolean = false,
+    /**
+     * Deprecated no-op for call sites: client never overlays RSS.
+     * Kept so soft-hub refresh flags compile without behavior change.
+     */
+    val skipRssOverlay: Boolean = false,
 )

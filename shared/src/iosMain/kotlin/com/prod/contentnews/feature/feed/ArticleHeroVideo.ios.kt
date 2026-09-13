@@ -64,7 +64,7 @@ actual fun ArticleHeroVideo(
           </head>
           <body>
             <iframe
-              src="https://www.youtube.com/embed/$videoId?playsinline=1&rel=0"
+              src="https://www.youtube.com/embed/$videoId?playsinline=1&autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$videoId"
               allow="autoplay; encrypted-media; picture-in-picture"
               allowfullscreen>
             </iframe>

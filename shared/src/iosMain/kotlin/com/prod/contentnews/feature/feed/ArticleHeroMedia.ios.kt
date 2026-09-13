@@ -45,6 +45,7 @@ actual fun ArticleHeroMedia(
     apiBaseUrl: String,
     isActive: Boolean,
     videoAutoplayEnabled: Boolean,
+    soundEnabled: Boolean,
     modifier: Modifier,
     onHeroUnavailable: (() -> Unit)?,
 ) {
@@ -106,6 +107,7 @@ actual fun ArticleHeroMedia(
             videoUrl = article.playbackVideoUrl(apiBaseUrl) ?: videoUrl,
             posterUrl = poster,
             isActive = isActive && videoAutoplayEnabled,
+            soundEnabled = soundEnabled,
             modifier = modifier,
         )
         return
@@ -128,6 +130,7 @@ private fun IosFeedVideoPlayer(
     videoUrl: String,
     posterUrl: String?,
     isActive: Boolean,
+    soundEnabled: Boolean,
     modifier: Modifier,
 ) {
     val player = remember(videoUrl) {
@@ -159,6 +162,11 @@ private fun IosFeedVideoPlayer(
 
     DisposableEffect(isActive, player) {
         if (isActive) player.play() else player.pause()
+        onDispose { }
+    }
+
+    DisposableEffect(soundEnabled, player) {
+        player.muted = !soundEnabled
         onDispose { }
     }
 

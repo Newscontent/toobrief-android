@@ -5,39 +5,60 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.Publisher
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class VideoRssCatalogTest {
     @Test
-    fun loadMixesMoreViralFeedsThanTech() {
+    fun loadMixesNewsShortsFeeds() {
         val feeds = VideoRssCatalog.feedsForLoad(nowEpochMillis = 0L)
-        val viralCount = feeds.count { it.category !in TECH_VIDEO_CATEGORIES }
-        val techCount = feeds.count { it.category in TECH_VIDEO_CATEGORIES }
-        assertEquals(8, feeds.size)
-        assertEquals(6, viralCount)
-        assertEquals(2, techCount)
+        assertEquals(10, feeds.size)
         assertTrue(feeds.all { it.isVideoFeed })
-        assertTrue(feeds.all { "youtube.com/feeds/videos.xml" in it.rssUrl })
+        assertTrue(feeds.any { "playlist_id=UUSH" in it.rssUrl })
+        assertTrue(
+            feeds.any {
+                it.publisherName.contains("NDTV") ||
+                    it.publisherName.contains("India Today") ||
+                    it.publisherName.contains("WION")
+            },
+        )
+        assertTrue(feeds.none { it.category == NewsCategory.Entertainment })
+        assertTrue(feeds.none { it.publisherName.contains("MKBHD", ignoreCase = true) })
+        val hindi = VideoRssCatalog.hindiFeedsForLoad(nowEpochMillis = 0L)
+        assertEquals(10, hindi.size)
+        assertTrue(hindi.any { it.publisherName.contains("Aaj Tak") || it.publisherName.contains("Zee") })
     }
 
     @Test
-    fun interleavePutsTwoViralThenOneTech() {
+    fun interleaveDropsEntertainmentAndMusic() {
         val clips = listOf(
-            video("t1", NewsCategory.Technology),
-            video("t2", NewsCategory.Technology),
-            video("s1", NewsCategory.Sports),
-            video("e1", NewsCategory.Entertainment),
-            video("w1", NewsCategory.WorldNews),
+            video("t1", NewsCategory.Technology, "Chip launch"),
+            video("e1", NewsCategory.Entertainment, "Movie night"),
+            video("n1", NewsCategory.DistrictNews, "Cabinet clears bill"),
+            video("m1", NewsCategory.Sports, "Can't go to Toronto and not play Love Yourself - Ed HQ"),
         )
-        assertEquals(
-            listOf("s1", "e1", "t1", "w1", "t2"),
-            interleaveViralAndTechVideos(clips).map { it.id },
+        val ids = interleaveViralAndTechVideos(clips).map { it.id }
+        assertTrue("e1" !in ids)
+        assertTrue("m1" !in ids)
+        assertTrue(ids.containsAll(listOf("n1", "t1")))
+    }
+
+    @Test
+    fun newsShortsEligibilityRejectsMusicPublishers() {
+        val clip = video("x", NewsCategory.Sports, "Stage performance").copy(
+            publisher = Publisher(id = "ed", name = "Ed Sheeran", homeUrl = "https://youtube.com"),
+        )
+        assertFalse(isNewsShortsEligible(clip))
+        assertTrue(
+            isNewsShortsEligible(
+                video("ok", NewsCategory.DistrictNews, "Top headlines at 5 PM"),
+            ),
         )
     }
 
-    private fun video(id: String, category: NewsCategory) = Article(
+    private fun video(id: String, category: NewsCategory, headline: String = id) = Article(
         id = id,
-        headline = id,
+        headline = headline,
         summary = "Summary",
         originalUrl = "https://example.com/$id",
         publisher = Publisher(id = "p", name = "Pub", homeUrl = "https://example.com"),
@@ -46,6 +67,6 @@ class VideoRssCatalogTest {
         readingTimeMinutes = 1,
         imageUrl = "https://example.com/$id.jpg",
         mediaType = "video",
-        videoUrl = "https://www.youtube.com/watch?v=$id",
+        videoUrl = "https://www.youtube.com/shorts/$id",
     )
 }

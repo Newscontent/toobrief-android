@@ -73,32 +73,16 @@ actual suspend fun shareArticleToWhatsApp(
 }
 
 private fun Intent.preferWhatsAppPackage(packageManager: PackageManager) {
-    val target = listOf(WHATSAPP_PACKAGE, WHATSAPP_BUSINESS_PACKAGE).firstOrNull { pkg ->
-        runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
-    }
-    if (target != null) {
-        setPackage(target)
-    }
+    // Always use the system share sheet so users can pick WhatsApp, Telegram, etc.
+    @Suppress("UNUSED_PARAMETER")
+    val ignored = packageManager
 }
 
 private fun startShare(context: android.content.Context, intent: Intent, title: String) {
-    val launch = if (intent.`package` != null) {
-        intent
-    } else {
-        Intent.createChooser(intent, title).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+    intent.`package` = null
+    val chooser = Intent.createChooser(intent, title).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching { context.startActivity(launch) }.onFailure {
-        // WhatsApp targeted but failed — fall back to system chooser.
-        if (intent.`package` != null) {
-            intent.`package` = null
-            val chooser = Intent.createChooser(intent, title).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            runCatching { context.startActivity(chooser) }
-        }
-    }
+    runCatching { context.startActivity(chooser) }
 }

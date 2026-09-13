@@ -14,6 +14,7 @@ import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.FeedPage
+import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.SharePostcard
 import com.prod.contentnews.core.model.buildFeedPages
 import com.prod.contentnews.core.network.NewsAnalytics
@@ -25,6 +26,7 @@ import com.prod.contentnews.util.buildSpeakScript
 import com.prod.contentnews.util.speechLanguageTag
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,11 +58,19 @@ class FeedViewModel(
     private val _isLoadingMore = MutableStateFlow(false)
     val isLoadingMore = _isLoadingMore.asStateFlow()
 
+    /** Soft hub fetch in progress — empty hub shows a light message, not a full skeleton. */
+    private val _isHubFetching = MutableStateFlow(false)
+    val isHubFetching = _isHubFetching.asStateFlow()
+
     private val _scrollToTopSignal = MutableStateFlow(0)
     val scrollToTopSignal = _scrollToTopSignal.asStateFlow()
 
     private val _loopToStartSignal = MutableStateFlow(0)
     val loopToStartSignal = _loopToStartSignal.asStateFlow()
+    private val _hubExhausted = MutableStateFlow(false)
+    val hubExhausted = _hubExhausted.asStateFlow()
+    private val sessionSeenIds = linkedSetOf<String>()
+    private val _sessionSeenRevision = MutableStateFlow(0)
 
     private val _loadError = MutableStateFlow(false)
     val loadError = _loadError.asStateFlow()
@@ -100,6 +110,25 @@ class FeedViewModel(
     private val _activePostcard = MutableStateFlow<SharePostcard?>(null)
     private val _hiddenHeroArticleIds = MutableStateFlow<Set<String>>(emptySet())
 
+    private val _relatedArticles = MutableStateFlow<List<Article>>(emptyList())
+    val relatedArticles = _relatedArticles.asStateFlow()
+
+    private val _relatedLoading = MutableStateFlow(false)
+    val relatedLoading = _relatedLoading.asStateFlow()
+
+    private val _relatedForArticleId = MutableStateFlow<String?>(null)
+    val relatedForArticleId = _relatedForArticleId.asStateFlow()
+
+    private val _showRatePrompt = MutableStateFlow(false)
+    val showRatePrompt = _showRatePrompt.asStateFlow()
+
+    private val _tunePromptArticle = MutableStateFlow<Article?>(null)
+    val tunePromptArticle = _tunePromptArticle.asStateFlow()
+
+    private var sessionStoryViews = 0
+    private val ratedArticleIdsThisSession = mutableSetOf<String>()
+    private var tunePromptOfferedThisSession = false
+
     private var lastRefreshEpochMillis = 0L
     private var viewTrackingJob: Job? = null
     private var speechWatchJob: Job? = null
@@ -119,8 +148,14 @@ class FeedViewModel(
         allArticles,
         selectedTopic,
         preferencesRepository.preferences,
-    ) { articles, topic, prefs ->
+        _sessionSeenRevision,
+    ) { articles, topic, prefs, _ ->
+        val pinned = previousVisibleArticleId
         filterArticlesByTopic(articles, topic, prefs)
+            .distinctBy { article -> article.dedupeKey() }
+            .filter { article ->
+                article.id == pinned || article.id !in sessionSeenIds
+            }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -171,6 +206,7 @@ class FeedViewModel(
                 _ritualReadingActive.value = false
             }
             _selectedTopic.value = topic
+            _hubExhausted.value = false
             _scrollToTopSignal.value += 1
             viewModelScope.launch {
                 newsAnalytics.recordHubSwitch(topic)
@@ -180,18 +216,21 @@ class FeedViewModel(
             } else {
                 viewModelScope.launch {
                     val prefs = preferencesRepository.preferences.first()
-                    val hasLocalForTopic = filterArticlesByTopic(allArticles.value, topic, prefs).isNotEmpty()
-                    if (!hasLocalForTopic) {
-                        _isLoading.value = true
-                    } else if (allArticles.value.isNotEmpty()) {
-                        _isLoading.value = false
-                    }
+                    val hasLocalForTopic =
+                        filterArticlesByTopic(allArticles.value, topic, prefs).isNotEmpty()
+                    // Never full-screen block on hub switch — paint cache or empty, fetch in background.
+                    _isLoading.value = false
+                    _isRefreshing.value = false
                     refresh(
-                        scrollToTop = true,
+                        scrollToTop = false,
                         showUserRefreshIndicator = false,
                         announceMessage = false,
-                        allowInitialSkeleton = !hasLocalForTopic && allArticles.value.isEmpty(),
+                        allowInitialSkeleton = false,
+                        softHubRefresh = true,
                     )
+                    if (hasLocalForTopic) {
+                        loadMoreIfNeeded(currentIndex = 0, storyCount = 4)
+                    }
                 }
             }
         }
@@ -254,6 +293,43 @@ class FeedViewModel(
     private var refreshGeneration = 0
     private val refreshGenMutex = Mutex()
     private var refreshJob: Job? = null
+    private var warmJob: Job? = null
+
+    /**
+     * Quietly prefetch the whole hub strip into Room so category taps paint instantly.
+     */
+    private fun warmAdjacentHubs(currentTopic: String) {
+        warmJob?.cancel()
+        warmJob = viewModelScope.launch {
+            val strip = FeedHub.primaryStripLabels.filterNot {
+                it.equals(currentTopic, ignoreCase = true) ||
+                    it == FeedHub.DailyRitual.displayName ||
+                    it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true)
+            }
+            // Prefer neighbors first, then the rest of the strip.
+            val index = FeedHub.primaryStripLabels.indexOfFirst {
+                it.equals(currentTopic, ignoreCase = true)
+            }
+            val neighbors = listOfNotNull(
+                FeedHub.primaryStripLabels.getOrNull(index - 1),
+                FeedHub.primaryStripLabels.getOrNull(index + 1),
+            ).filter { it in strip }
+            val ordered = (neighbors + strip).distinct()
+            for (topic in ordered) {
+                ensureActive()
+                runCatching {
+                    refreshNews(
+                        feedQueryForTopic(topic).copy(
+                            replaceLocalFeed = false,
+                            maxUnseenPages = 1,
+                            skipRemoteSync = true,
+                            skipRssOverlay = true,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * Rebuilds the feed from stories the user has not marked read yet.
@@ -267,6 +343,7 @@ class FeedViewModel(
         showUserRefreshIndicator: Boolean = true,
         announceMessage: Boolean = false,
         allowInitialSkeleton: Boolean = true,
+        softHubRefresh: Boolean = false,
     ) {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
@@ -279,9 +356,16 @@ class FeedViewModel(
                 _isRefreshing.value = true
             }
             try {
-                refreshPostcards()
+                if (!softHubRefresh) {
+                    refreshPostcards()
+                } else {
+                    _isHubFetching.value = true
+                }
                 val feedQuery = feedQueryForTopic(topicAtStart).copy(
-                    replaceLocalFeed = true,
+                    replaceLocalFeed = !softHubRefresh,
+                    maxUnseenPages = if (softHubRefresh) 1 else 20,
+                    skipRemoteSync = softHubRefresh,
+                    skipRssOverlay = softHubRefresh,
                 )
                 val refreshResult = runCatching { refreshNews(feedQuery) }
                 val hasCachedArticles = allArticles.value.isNotEmpty()
@@ -298,9 +382,14 @@ class FeedViewModel(
                 when {
                     refreshResult.isSuccess -> {
                         lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                        // Soft hub refresh must not mark hub exhausted — unlimited scroll continues.
+                        if (!softHubRefresh) {
+                            _hubExhausted.value = !loadMoreFeed.hasMore()
+                        }
                         if (scrollToTop) {
                             _scrollToTopSignal.value += 1
                         }
+                        warmAdjacentHubs(topicAtStart)
                     }
                     hasCachedArticles && announceMessage && scrollToTop -> {
                         _refreshMessage.value = formatFeedRefreshMessage(failureDetail)
@@ -311,6 +400,7 @@ class FeedViewModel(
                 if (gen == latestGen) {
                     _isLoading.value = false
                     _isRefreshing.value = false
+                    _isHubFetching.value = false
                 }
             }
         }
@@ -318,15 +408,17 @@ class FeedViewModel(
 
     fun loadMoreIfNeeded(currentIndex: Int, storyCount: Int) {
         if (_isLoadingMore.value) return
+        if (_hubExhausted.value) return
         if (storyCount <= 0) return
         if (currentIndex < storyCount - 3) return
         viewModelScope.launch {
             _isLoadingMore.value = true
             val result = runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
             result.getOrNull()?.let { more ->
-                if (more.loopToStart) {
-                    _loopToStartSignal.value += 1
+                if (more.exhausted || !more.hasMore) {
+                    _hubExhausted.value = true
                 }
+                // loopToStart is deprecated — do not recycle the pager.
             }
             _isLoadingMore.value = false
         }
@@ -336,6 +428,7 @@ class FeedViewModel(
         when (page) {
             is FeedPage.Story -> {
                 onVisibleArticleChanged(page.article.id, position)
+                onStoryEngaged(page.article)
             }
             is FeedPage.Postcard -> {
                 stopSpeaking()
@@ -352,10 +445,120 @@ class FeedViewModel(
         }
     }
 
+    private fun onStoryEngaged(article: Article) {
+        if (!ratedArticleIdsThisSession.add(article.id)) return
+        sessionStoryViews += 1
+        maybeOfferTunePrompt(article)
+        maybeOfferRatePrompt()
+    }
+
+    private fun maybeOfferRatePrompt() {
+        if (sessionStoryViews < RATE_PROMPT_AFTER_CARDS) return
+        if (_tunePromptArticle.value != null) return
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            if (prefs.ratePromptCompleted) return@launch
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            if (prefs.ratePromptSnoozeUntilEpochMs > now) return@launch
+            _showRatePrompt.value = true
+            newsAnalytics.recordRatePrompt("shown")
+        }
+    }
+
+    private fun maybeOfferTunePrompt(article: Article) {
+        if (tunePromptOfferedThisSession) return
+        if (sessionStoryViews < TUNE_PROMPT_AFTER_CARDS) return
+        if (_showRatePrompt.value) return
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val labels = InterestCard.selectedLabelsFromFavorites(prefs.favoriteTopics)
+            val hasSignal =
+                prefs.hiddenCategories.isNotEmpty() ||
+                    labels.any { it != InterestCard.Trending.label }
+            if (hasSignal) {
+                tunePromptOfferedThisSession = true
+                return@launch
+            }
+            if (_tunePromptArticle.value != null) return@launch
+            tunePromptOfferedThisSession = true
+            _tunePromptArticle.value = article
+        }
+    }
+
+    fun openTuneTopics(article: Article) {
+        _showRatePrompt.value = false
+        _tunePromptArticle.value = article
+    }
+
+    fun dismissTuneTopics() {
+        _tunePromptArticle.value = null
+    }
+
+    fun boostTuneTopic(option: TuneTopicOption, enable: Boolean) {
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val labels = InterestCard.selectedLabelsFromFavorites(prefs.favoriteTopics).toMutableSet()
+            option.categories.forEach { category ->
+                preferencesRepository.setCategoryHidden(category, false)
+            }
+            if (enable) {
+                labels += option.label
+            } else {
+                labels -= option.label
+            }
+            preferencesRepository.setFavoriteTopics(InterestCard.expandFavoriteLabels(labels))
+            newsAnalytics.recordSignalPrefChange(
+                action = if (enable) "boost" else "unboost",
+                label = option.label,
+            )
+        }
+    }
+
+    fun muteTuneTopic(option: TuneTopicOption, enable: Boolean) {
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val labels = InterestCard.selectedLabelsFromFavorites(prefs.favoriteTopics).toMutableSet()
+            if (enable) {
+                labels -= option.label
+                preferencesRepository.setFavoriteTopics(InterestCard.expandFavoriteLabels(labels))
+                option.categories.forEach { category ->
+                    preferencesRepository.setCategoryHidden(category, true)
+                }
+            } else {
+                option.categories.forEach { category ->
+                    preferencesRepository.setCategoryHidden(category, false)
+                }
+            }
+            newsAnalytics.recordSignalPrefChange(
+                action = if (enable) "mute" else "unmute",
+                label = option.label,
+            )
+        }
+    }
+
+    fun dismissRatePromptLater() {
+        _showRatePrompt.value = false
+        viewModelScope.launch {
+            newsAnalytics.recordRatePrompt("later")
+            preferencesRepository.snoozeRatePrompt(days = 14)
+        }
+    }
+
+    fun completeRatePrompt() {
+        _showRatePrompt.value = false
+        viewModelScope.launch {
+            newsAnalytics.recordRatePrompt("complete")
+            preferencesRepository.setRatePromptCompleted(true)
+        }
+    }
+
     fun onVisibleArticleChanged(articleId: String?, position: Int = 0) {
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val previousId = previousVisibleArticleId
         if (!previousId.isNullOrBlank() && previousId != articleId && visibleSinceMs > 0L) {
+            if (sessionSeenIds.add(previousId)) {
+                _sessionSeenRevision.value += 1
+            }
             val dwell = (now - visibleSinceMs).coerceAtLeast(0L)
             allArticles.value.firstOrNull { it.id == previousId }?.let { previous ->
                 SessionDwellBoosts.recordDwell(previous.category, dwell)
@@ -405,6 +608,19 @@ class FeedViewModel(
                     position = position,
                     dwellMs = VIEW_DWELL_MS,
                 )
+                val article = allArticles.value.firstOrNull { it.id == trackedId }
+                val onVideosHub =
+                    _selectedTopic.value == FeedHub.VIDEOS_LABEL ||
+                        _selectedTopic.value.equals("Videos", ignoreCase = true)
+                if (onVideosHub || article?.mediaType == "video") {
+                    newsAnalytics.recordVideoView(
+                        trackedId,
+                        metadata = mapOf(
+                            "hub" to _selectedTopic.value,
+                            "mediaType" to (article?.mediaType ?: "unknown"),
+                        ),
+                    )
+                }
                 val countsForRitual = _ritualReadingActive.value ||
                     _selectedTopic.value == FeedHub.DailyRitual.displayName
                 val ritualDone = if (countsForRitual) {
@@ -512,6 +728,12 @@ class FeedViewModel(
         }
     }
 
+    fun setPublisherFollowed(publisherId: String, followed: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setPublisherFollowed(publisherId, followed)
+        }
+    }
+
     fun setSaved(articleId: String, saved: Boolean) {
         viewModelScope.launch {
             saveArticle(articleId, saved)
@@ -528,6 +750,33 @@ class FeedViewModel(
         viewModelScope.launch {
             newsAnalytics.recordPostcardShare(postcardId)
         }
+    }
+
+    fun loadRelatedArticles(articleId: String) {
+        val id = articleId.trim()
+        if (id.isEmpty()) return
+        if (_relatedForArticleId.value == id && _relatedArticles.value.isNotEmpty()) return
+        viewModelScope.launch {
+            newsAnalytics.recordRelatedOpen(id)
+            _relatedForArticleId.value = id
+            _relatedLoading.value = true
+            val remote = remoteDataSource
+            val related = if (remote != null) {
+                runCatching { remote.fetchRelatedArticles(id, limit = 8) }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            if (_relatedForArticleId.value == id) {
+                _relatedArticles.value = related
+            }
+            _relatedLoading.value = false
+        }
+    }
+
+    fun clearRelatedArticles() {
+        _relatedForArticleId.value = null
+        _relatedArticles.value = emptyList()
+        _relatedLoading.value = false
     }
 
     fun recordAdImpression(placement: String) {
@@ -547,6 +796,8 @@ class FeedViewModel(
         const val STALE_FEED_MILLIS = 2 * 60 * 1_000L
         const val VIEW_DWELL_MS = 2_000L
         const val SKIP_DWELL_MS = 800L
+        const val RATE_PROMPT_AFTER_CARDS = 8
+        const val TUNE_PROMPT_AFTER_CARDS = 5
 
     }
 }

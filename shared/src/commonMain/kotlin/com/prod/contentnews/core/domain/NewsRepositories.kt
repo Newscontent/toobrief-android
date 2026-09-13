@@ -38,8 +38,10 @@ interface ArticleRepository {
 data class FeedLoadMoreResult(
     val appendedCount: Int,
     val hasMore: Boolean,
-    /** When true, UI should loop the pager to the first story (endless feed). */
+    /** @deprecated Wrap-to-start removed — always false. */
     val loopToStart: Boolean = false,
+    /** True when this hub has no further unseen pages from the API. */
+    val exhausted: Boolean = false,
 )
 
 interface UserPreferencesRepository {
@@ -49,6 +51,8 @@ interface UserPreferencesRepository {
     suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean)
     suspend fun setKeywordBlocked(keyword: String, blocked: Boolean)
     suspend fun setFavoriteTopic(topic: String, favorite: Boolean)
+    /** Follow / unfollow a publisher for Mix boost. */
+    suspend fun setPublisherFollowed(publisherId: String, followed: Boolean)
     /** Replace the full favoriteTopics set (InterestCard expand + sync). */
     suspend fun setFavoriteTopics(topics: Set<String>)
     suspend fun setLanguage(language: AppLanguage)
@@ -69,4 +73,17 @@ interface UserPreferencesRepository {
     suspend fun setMindFuelForTwoBadge(unlocked: Boolean)
     suspend fun setPromptShareAfterLearn(enabled: Boolean)
     suspend fun setLastWrappedWeekKey(weekKey: String?)
+    suspend fun setRatePromptCompleted(completed: Boolean = true)
+    suspend fun snoozeRatePrompt(days: Int = 14)
+    /** Merge Follow + rate-prompt (+ optional account) state echoed from `/v1/sync`. */
+    suspend fun mergeSyncedSignalState(
+        favoritePublisherIds: Set<String>,
+        ratePromptCompleted: Boolean,
+        ratePromptSnoozeUntilEpochMs: Long,
+        ratePromptSnoozeCount: Int,
+        favoriteTopics: Set<String> = emptySet(),
+        hiddenCategoryNames: Set<String> = emptySet(),
+        blockedPublisherIds: Set<String> = emptySet(),
+        blockedKeywords: Set<String> = emptySet(),
+    )
 }

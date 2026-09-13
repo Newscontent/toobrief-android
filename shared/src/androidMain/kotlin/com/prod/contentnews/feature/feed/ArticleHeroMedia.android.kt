@@ -24,6 +24,7 @@ actual fun ArticleHeroMedia(
     apiBaseUrl: String,
     isActive: Boolean,
     videoAutoplayEnabled: Boolean,
+    soundEnabled: Boolean,
     modifier: Modifier,
     onHeroUnavailable: (() -> Unit)?,
 ) {
@@ -83,6 +84,7 @@ actual fun ArticleHeroMedia(
             videoUrl = article.playbackVideoUrl(apiBaseUrl) ?: videoUrl,
             posterUrl = poster,
             isActive = isActive && videoAutoplayEnabled,
+            soundEnabled = soundEnabled,
             modifier = modifier,
         )
         return

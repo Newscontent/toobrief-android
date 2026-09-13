@@ -80,6 +80,20 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
         }
     }
 
+    override suspend fun setPublisherFollowed(publisherId: String, followed: Boolean) {
+        val normalized = publisherId.trim()
+        if (normalized.isEmpty()) return
+        update { current ->
+            current.copy(
+                favoritePublisherIds = if (followed) {
+                    current.favoritePublisherIds + normalized
+                } else {
+                    current.favoritePublisherIds - normalized
+                },
+            )
+        }
+    }
+
     override suspend fun setFavoriteTopics(topics: Set<String>) {
         update { current ->
             current.copy(
@@ -195,6 +209,67 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
         }
     }
 
+    override suspend fun setRatePromptCompleted(completed: Boolean) {
+        update { current ->
+            current.copy(
+                ratePromptCompleted = completed,
+                ratePromptSnoozeUntilEpochMs = if (completed) 0L else current.ratePromptSnoozeUntilEpochMs,
+            )
+        }
+    }
+
+    override suspend fun snoozeRatePrompt(days: Int) {
+        val until = Clock.System.now().toEpochMilliseconds() +
+            days.coerceIn(1, 90) * 86_400_000L
+        update { current ->
+            val count = current.ratePromptSnoozeCount + 1
+            current.copy(
+                ratePromptSnoozeUntilEpochMs = until,
+                ratePromptSnoozeCount = count,
+                ratePromptCompleted = count >= 2 || current.ratePromptCompleted,
+            )
+        }
+    }
+
+    override suspend fun mergeSyncedSignalState(
+        favoritePublisherIds: Set<String>,
+        ratePromptCompleted: Boolean,
+        ratePromptSnoozeUntilEpochMs: Long,
+        ratePromptSnoozeCount: Int,
+        favoriteTopics: Set<String>,
+        hiddenCategoryNames: Set<String>,
+        blockedPublisherIds: Set<String>,
+        blockedKeywords: Set<String>,
+    ) {
+        update { current ->
+            val completed = ratePromptCompleted || current.ratePromptCompleted
+            val hidden = current.hiddenCategories + hiddenCategoryNames.mapNotNull { name ->
+                runCatching { NewsCategory.valueOf(name.trim()) }.getOrNull()
+            }
+            current.copy(
+                favoritePublisherIds = current.favoritePublisherIds +
+                    favoritePublisherIds.map { it.trim() }.filter { it.isNotEmpty() },
+                favoriteTopics = current.favoriteTopics +
+                    favoriteTopics.map { it.trim() }.filter { it.isNotEmpty() },
+                hiddenCategories = hidden,
+                blockedPublisherIds = current.blockedPublisherIds +
+                    blockedPublisherIds.map { it.trim() }.filter { it.isNotEmpty() },
+                blockedKeywords = current.blockedKeywords +
+                    blockedKeywords.map { it.trim() }.filter { it.isNotEmpty() },
+                ratePromptCompleted = completed,
+                ratePromptSnoozeUntilEpochMs = if (completed) {
+                    0L
+                } else {
+                    maxOf(current.ratePromptSnoozeUntilEpochMs, ratePromptSnoozeUntilEpochMs.coerceAtLeast(0L))
+                },
+                ratePromptSnoozeCount = maxOf(
+                    current.ratePromptSnoozeCount,
+                    ratePromptSnoozeCount.coerceAtLeast(0),
+                ),
+            )
+        }
+    }
+
     override suspend fun markArticleLearned(articleId: String): Boolean {
         val id = articleId.trim()
         if (id.isEmpty()) return false
@@ -291,6 +366,7 @@ private data class IosPrefsSnapshot(
     val blockedPublisherIds: List<String> = emptyList(),
     val blockedKeywords: List<String> = emptyList(),
     val favoriteTopics: List<String> = emptyList(),
+    val favoritePublisherIds: List<String> = emptyList(),
     val language: String = AppLanguage.English.name,
     val themeMode: String = AppThemeMode.System.name,
     val textSize: String = TextSizePreference.Default.name,
@@ -313,6 +389,9 @@ private data class IosPrefsSnapshot(
     val hasMindFuelForTwoBadge: Boolean = false,
     val promptShareAfterLearn: Boolean = false,
     val lastWrappedWeekKey: String? = null,
+    val ratePromptCompleted: Boolean = false,
+    val ratePromptSnoozeUntilEpochMs: Long = 0L,
+    val ratePromptSnoozeCount: Int = 0,
 )
 
 private fun UserNewsPreferences.toSnapshot(): IosPrefsSnapshot = IosPrefsSnapshot(
@@ -320,6 +399,7 @@ private fun UserNewsPreferences.toSnapshot(): IosPrefsSnapshot = IosPrefsSnapsho
     blockedPublisherIds = blockedPublisherIds.toList(),
     blockedKeywords = blockedKeywords.toList(),
     favoriteTopics = favoriteTopics.toList(),
+    favoritePublisherIds = favoritePublisherIds.toList(),
     language = language.name,
     themeMode = themeMode.name,
     textSize = textSize.name,
@@ -342,6 +422,9 @@ private fun UserNewsPreferences.toSnapshot(): IosPrefsSnapshot = IosPrefsSnapsho
     hasMindFuelForTwoBadge = hasMindFuelForTwoBadge,
     promptShareAfterLearn = promptShareAfterLearn,
     lastWrappedWeekKey = lastWrappedWeekKey,
+    ratePromptCompleted = ratePromptCompleted,
+    ratePromptSnoozeUntilEpochMs = ratePromptSnoozeUntilEpochMs,
+    ratePromptSnoozeCount = ratePromptSnoozeCount,
 )
 
 private fun IosPrefsSnapshot.toPreferences(sameDay: Boolean): UserNewsPreferences = UserNewsPreferences(
@@ -349,6 +432,7 @@ private fun IosPrefsSnapshot.toPreferences(sameDay: Boolean): UserNewsPreference
     blockedPublisherIds = blockedPublisherIds.toSet(),
     blockedKeywords = blockedKeywords.toSet(),
     favoriteTopics = favoriteTopics.toSet(),
+    favoritePublisherIds = favoritePublisherIds.toSet(),
     language = runCatching { AppLanguage.valueOf(language) }.getOrDefault(AppLanguage.English)
         .let { stored -> if (stored in AppLanguage.launchLanguages) stored else AppLanguage.English },
     themeMode = runCatching { AppThemeMode.valueOf(themeMode) }.getOrDefault(AppThemeMode.System),
@@ -372,4 +456,7 @@ private fun IosPrefsSnapshot.toPreferences(sameDay: Boolean): UserNewsPreference
     hasMindFuelForTwoBadge = hasMindFuelForTwoBadge,
     promptShareAfterLearn = promptShareAfterLearn,
     lastWrappedWeekKey = lastWrappedWeekKey,
+    ratePromptCompleted = ratePromptCompleted,
+    ratePromptSnoozeUntilEpochMs = ratePromptSnoozeUntilEpochMs,
+    ratePromptSnoozeCount = ratePromptSnoozeCount,
 )

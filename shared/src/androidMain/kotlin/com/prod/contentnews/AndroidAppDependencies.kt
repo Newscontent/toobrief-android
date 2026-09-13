@@ -130,7 +130,7 @@ object AndroidDependencyGraph {
         val articleRepository = RoomArticleRepository(
             articleDao = db.articleDao(),
             readArticleIdDao = db.readArticleIdDao(),
-            remoteFeedPage = { cursor, preferences, deviceId, pageSize, categories, contentType ->
+            remoteFeedPage = { cursor, preferences, deviceId, pageSize, categories, contentType, skipRss ->
                 remoteDataSource.fetchFeedPage(
                     cursor = cursor,
                     preferences = preferences,
@@ -138,6 +138,7 @@ object AndroidDependencyGraph {
                     pageSize = pageSize,
                     categories = categories,
                     contentType = contentType,
+                    skipRssOverlay = skipRss,
                 )
             },
             remoteSearch = { query, preferences, deviceId ->
@@ -147,7 +148,24 @@ object AndroidDependencyGraph {
                 remoteDataSource.fetchArticle(articleId)
             },
             remoteSync = { deviceId, preferences ->
-                remoteDataSource.syncUserState(deviceId, preferences)
+                val token = runCatching { authRepository.getIdToken(forceRefresh = false) }.getOrNull()
+                val echoed = remoteDataSource.syncUserState(
+                    deviceId = deviceId,
+                    preferences = preferences,
+                    firebaseIdToken = token,
+                )
+                if (echoed != null && echoed.accepted) {
+                    preferencesRepository.mergeSyncedSignalState(
+                        favoritePublisherIds = echoed.favoritePublisherIds.toSet(),
+                        ratePromptCompleted = echoed.ratePromptCompleted,
+                        ratePromptSnoozeUntilEpochMs = echoed.ratePromptSnoozeUntilEpochMs,
+                        ratePromptSnoozeCount = echoed.ratePromptSnoozeCount,
+                        favoriteTopics = echoed.favoriteTopics.toSet(),
+                        hiddenCategoryNames = echoed.hiddenCategories.toSet(),
+                        blockedPublisherIds = echoed.blockedPublisherIds.toSet(),
+                        blockedKeywords = echoed.blockedKeywords.toSet(),
+                    )
+                }
             },
             deviceIdProvider = suspend { deviceIdProvider.deviceId() },
         )

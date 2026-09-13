@@ -13,6 +13,7 @@ class FakeNewsRemoteDataSource : NewsRemoteDataSource {
         pageSize: Int,
         categories: String,
         contentType: String,
+        skipRssOverlay: Boolean,
     ): FeedPageResult {
         val all = latestArticles(preferences, deviceId)
             .let { list ->
@@ -36,7 +37,26 @@ class FakeNewsRemoteDataSource : NewsRemoteDataSource {
         return FeedPageResult(articles = page, nextCursor = next)
     }
 
-    override suspend fun syncUserState(deviceId: String, preferences: UserNewsPreferences) = Unit
+    override suspend fun syncUserState(
+        deviceId: String,
+        preferences: UserNewsPreferences,
+        firebaseIdToken: String?,
+    ): UserSyncResponseDto? = UserSyncResponseDto(
+        accepted = true,
+        favoritePublisherIds = preferences.favoritePublisherIds.toList(),
+        ratePromptCompleted = preferences.ratePromptCompleted,
+        ratePromptSnoozeUntilEpochMs = preferences.ratePromptSnoozeUntilEpochMs,
+        ratePromptSnoozeCount = preferences.ratePromptSnoozeCount,
+        favoriteTopics = preferences.favoriteTopics.toList(),
+        hiddenCategories = preferences.hiddenCategories.map { it.name },
+        blockedPublisherIds = preferences.blockedPublisherIds.toList(),
+        blockedKeywords = preferences.blockedKeywords.toList(),
+    )
+
+    override suspend fun deleteAccount(
+        deviceId: String,
+        firebaseIdToken: String?,
+    ): Boolean = true
 
     override suspend fun latestArticles(
         preferences: UserNewsPreferences,

@@ -82,6 +82,7 @@ private class FakePreferencesRepository(
     override suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean) = Unit
     override suspend fun setKeywordBlocked(keyword: String, blocked: Boolean) = Unit
     override suspend fun setFavoriteTopic(topic: String, favorite: Boolean) = Unit
+    override suspend fun setPublisherFollowed(publisherId: String, followed: Boolean) = Unit
     override suspend fun setFavoriteTopics(topics: Set<String>) = Unit
     override suspend fun setLanguage(language: AppLanguage) = Unit
     override suspend fun setThemeMode(themeMode: AppThemeMode) = Unit
@@ -101,6 +102,18 @@ private class FakePreferencesRepository(
     override suspend fun setMindFuelForTwoBadge(unlocked: Boolean) = Unit
     override suspend fun setPromptShareAfterLearn(enabled: Boolean) = Unit
     override suspend fun setLastWrappedWeekKey(weekKey: String?) = Unit
+    override suspend fun setRatePromptCompleted(completed: Boolean) = Unit
+    override suspend fun snoozeRatePrompt(days: Int) = Unit
+    override suspend fun mergeSyncedSignalState(
+        favoritePublisherIds: Set<String>,
+        ratePromptCompleted: Boolean,
+        ratePromptSnoozeUntilEpochMs: Long,
+        ratePromptSnoozeCount: Int,
+        favoriteTopics: Set<String>,
+        hiddenCategoryNames: Set<String>,
+        blockedPublisherIds: Set<String>,
+        blockedKeywords: Set<String>,
+    ) = Unit
 }
 
 private fun article(

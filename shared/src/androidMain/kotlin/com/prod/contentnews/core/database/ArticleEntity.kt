@@ -47,6 +47,8 @@ data class ArticleEntity(
     val geoState: String? = null,
     val geoCity: String? = null,
     val isTrending: Boolean = false,
+    val clusterId: String? = null,
+    val clusterSourceCount: Int = 1,
 )
 
 fun ArticleEntity.asExternalModel(): Article =
@@ -88,6 +90,8 @@ fun ArticleEntity.asExternalModel(): Article =
         geoState = geoState,
         geoCity = geoCity,
         isTrending = isTrending,
+        clusterId = clusterId,
+        clusterSourceCount = clusterSourceCount.coerceAtLeast(1),
     )
 
 fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.feedRank ?: 0): ArticleEntity =
@@ -128,6 +132,8 @@ fun Article.asEntity(existing: ArticleEntity? = null, feedRank: Int = existing?.
         geoState = geoState,
         geoCity = geoCity,
         isTrending = isTrending,
+        clusterId = clusterId ?: existing?.clusterId,
+        clusterSourceCount = maxOf(clusterSourceCount, existing?.clusterSourceCount ?: 1),
     )
 
 private fun List<TrustSignal>.toStorageString(): String =

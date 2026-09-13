@@ -51,6 +51,8 @@ kotlin {
             implementation(libs.firebase.messaging)
             implementation(libs.google.signin)
             implementation(libs.kotlinx.coroutines.play.services)
+            implementation(libs.play.review)
+            implementation(libs.play.review.ktx)
             implementation("androidx.media3:media3-exoplayer:1.5.1")
             implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
             implementation("androidx.media3:media3-exoplayer-dash:1.5.1")

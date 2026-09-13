@@ -41,6 +41,10 @@ data class Article(
     val geoState: String? = null,
     val geoCity: String? = null,
     val isTrending: Boolean = false,
+    /** Backend story cluster id — one card per cluster in the feed. */
+    val clusterId: String? = null,
+    /** Distinct publishers in the same cluster (multi-source signal). */
+    val clusterSourceCount: Int = 1,
 ) {
     val isClearTake: Boolean
         get() {
@@ -57,6 +61,9 @@ data class Article(
             val reason = recommendationReason?.trim()?.lowercase().orEmpty()
             return reason == "interest" || reason == "local"
         }
+
+    /** Prefer cluster for dedupe; fall back to article id. */
+    fun dedupeKey(): String = clusterId?.trim()?.takeIf { it.isNotEmpty() } ?: id
 }
 
 @Serializable
@@ -140,6 +147,8 @@ data class UserNewsPreferences(
     val blockedPublisherIds: Set<String> = emptySet(),
     val blockedKeywords: Set<String> = emptySet(),
     val favoriteTopics: Set<String> = emptySet(),
+    /** Publisher ids the user Follows — soft-boost in Mix. */
+    val favoritePublisherIds: Set<String> = emptySet(),
     val language: AppLanguage = AppLanguage.English,
     val themeMode: AppThemeMode = AppThemeMode.System,
     val textSize: TextSizePreference = TextSizePreference.Default,
@@ -179,6 +188,12 @@ data class UserNewsPreferences(
     val promptShareAfterLearn: Boolean = false,
     /** ISO week key for which Mind Fuel Wrapped was last generated/shared. */
     val lastWrappedWeekKey: String? = null,
+    /** True after user taps Rate now (or permanently dismisses after snoozes). */
+    val ratePromptCompleted: Boolean = false,
+    /** Epoch millis until which the rate prompt stays hidden after Later. */
+    val ratePromptSnoozeUntilEpochMs: Long = 0L,
+    /** How many times the user tapped Later (complete after 2). */
+    val ratePromptSnoozeCount: Int = 0,
 )
 
 /** Daily Ritual reading goal (learned stories per calendar day). */
@@ -280,4 +295,6 @@ enum class TextSizePreference(val scale: Float) {
     Compact(0.92f),
     Default(1f),
     Large(1.12f),
+    /** Extra-large reading size for feed headlines and briefs. */
+    XL(1.25f),
 }

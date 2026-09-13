@@ -98,6 +98,7 @@ private enum class ProfileSubScreen {
     Language,
     Reading,
     Feed,
+    FocusPacks,
     Legal,
     Options,
 }
@@ -171,6 +172,17 @@ fun SettingsRoute(
         SettingsViewModel(
             preferencesRepository = dependencies.preferencesRepository,
             authRepository = dependencies.authRepository,
+            newsAnalytics = dependencies.newsAnalytics,
+            linkAccountSync = {
+                // Feed refresh posts /v1/sync with the real deviceId + Firebase ID token.
+                dependencies.refreshNews()
+            },
+            deleteAccountRemote = {
+                val remote = dependencies.remoteDataSource ?: return@SettingsViewModel false
+                val token = dependencies.authRepository.getIdToken(forceRefresh = true)
+                // Server accepts firebaseIdToken alone; deviceId helps wipe the local device row.
+                remote.deleteAccount(deviceId = "current", firebaseIdToken = token)
+            },
         )
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
@@ -228,6 +240,15 @@ fun SettingsRoute(
             )
             return
         }
+        ProfileSubScreen.FocusPacks -> {
+            com.prod.contentnews.feature.focus.FocusPacksScreen(
+                dependencies = dependencies,
+                onBack = popSubScreen,
+                onOpenArticle = onOpenArticle,
+                modifier = modifier,
+            )
+            return
+        }
         ProfileSubScreen.Legal -> {
             LegalSettingsRoute(
                 onBack = popSubScreen,
@@ -272,6 +293,10 @@ fun SettingsRoute(
                             returnToOptions = true
                             subScreen = ProfileSubScreen.Feed
                         }
+                        ProfileDestination.FocusPacks -> {
+                            returnToOptions = true
+                            subScreen = ProfileSubScreen.FocusPacks
+                        }
                         ProfileDestination.Legal -> {
                             returnToOptions = true
                             subScreen = ProfileSubScreen.Legal
@@ -309,6 +334,7 @@ fun SettingsRoute(
                 unreadNotifications = unread,
                 onAuthResult = { result ->
                     authError = if (result.isSuccess) null else result.errorMessage
+                    viewModel.onAuthResult(result)
                 },
                 onSignOut = viewModel::signOut,
                 onNavigate = { destination ->
@@ -318,6 +344,7 @@ fun SettingsRoute(
                         ProfileDestination.Appearance -> subScreen = ProfileSubScreen.Appearance
                         ProfileDestination.Reading -> subScreen = ProfileSubScreen.Reading
                         ProfileDestination.Feed -> subScreen = ProfileSubScreen.Feed
+                        ProfileDestination.FocusPacks -> subScreen = ProfileSubScreen.FocusPacks
                         ProfileDestination.Legal -> subScreen = ProfileSubScreen.Legal
                     }
                 },
@@ -327,11 +354,14 @@ fun SettingsRoute(
                         text = "TooBrief — AI, careers & current affairs in minutes.\nhttps://toobrief.com",
                     )
                 },
-                onRateApp = { openAppStoreListing() },
+                onRateApp = { com.prod.contentnews.platform.requestAppReview() },
                 onFeedback = { showFeedback = true },
                 onOpenSettingsOverview = { subScreen = ProfileSubScreen.Options },
                 onVideoWifiOnly = viewModel::setVideoWifiOnly,
                 onOpenMindFuel = onOpenMindFuel,
+                onDeleteAccount = {
+                    viewModel.deleteAccount { /* dialog closes after request */ }
+                },
             )
         }
     }
@@ -399,7 +429,7 @@ private fun OptionsOverviewRoute(
                 )
                 ProfileNavRow(
                     icon = Icons.Filled.Tune,
-                    title = "Briefing interests",
+                    title = strings.signalPreferences,
                     onClick = { onOpen(ProfileDestination.Feed) },
                     showDivider = false,
                 )
@@ -688,8 +718,8 @@ private fun FeedPreferencesRoute(
         mutableStateOf(InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics))
     }
     var filtersExpanded by remember { mutableStateOf(false) }
-    val canSave = InterestCard.selectionSatisfiesMinimum(selectedInterests) &&
-        selectedInterests.size <= InterestCard.MAX_SELECTION
+    var signalFilter by remember { mutableStateOf(SignalPrefFilter.All) }
+    val canSave = true
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
 
     Scaffold(
@@ -697,7 +727,7 @@ private fun FeedPreferencesRoute(
         containerColor = canvas,
         topBar = {
             TopAppBar(
-                title = { Text("Interests & filters") },
+                title = { Text(strings.signalPreferences) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -728,37 +758,73 @@ private fun FeedPreferencesRoute(
         ) {
             item {
                 Text(
-                    text = "Feed interests",
+                    text = strings.signalPreferences,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                 )
                 Text(
-                    text = "Pick Trending alone, or add 2 more topics (up to ${InterestCard.MAX_SELECTION}).",
+                    text = "Boost topics you want more of. Mute topics you want less of. Mix learns from this.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
                 )
-                InterestCardGrid(
+                SignalPrefFilterRow(
+                    selected = signalFilter,
+                    onSelected = { signalFilter = it },
+                    accent = accent,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val visibleCards = filteredSignalCards(
+                    filter = signalFilter,
                     selectedLabels = selectedInterests,
-                    language = preferences.language,
-                    cards = InterestCard.onboardingCards,
-                    onToggle = { label ->
-                        selectedInterests = if (label in selectedInterests) {
-                            selectedInterests - label
-                        } else if (selectedInterests.size < InterestCard.MAX_SELECTION) {
-                            selectedInterests + label
-                        } else {
-                            selectedInterests
-                        }
-                    },
+                    hiddenCategories = preferences.hiddenCategories,
                 )
+                if (visibleCards.isEmpty()) {
+                    Text(
+                        text = "Nothing in this filter yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    visibleCards.forEach { card ->
+                        val boosted = card.isBoosted(selectedInterests)
+                        val muted = card.isMuted(preferences.hiddenCategories)
+                        SignalInterestRow(
+                            card = card,
+                            boosted = boosted,
+                            muted = muted,
+                            accent = accent,
+                            onBoost = {
+                                card.categories.forEach { category ->
+                                    viewModel.setCategoryHidden(category, false)
+                                }
+                                selectedInterests = if (boosted) {
+                                    selectedInterests - card.label
+                                } else {
+                                    selectedInterests + card.label
+                                }
+                            },
+                            onMute = {
+                                if (muted) {
+                                    card.categories.forEach { category ->
+                                        viewModel.setCategoryHidden(category, false)
+                                    }
+                                } else {
+                                    selectedInterests = selectedInterests - card.label
+                                    card.categories.forEach { category ->
+                                        viewModel.setCategoryHidden(category, true)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
                 Text(
-                    text = when {
-                        InterestCard.Trending.label in selectedInterests && selectedInterests.size == 1 ->
-                            "Trending selected · ready"
-                        else -> "${selectedInterests.size} selected"
-                    },
+                    text = "${selectedInterests.size} boosted · ${
+                        InterestCard.onboardingCards.count { it.isMuted(preferences.hiddenCategories) }
+                    } muted",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),

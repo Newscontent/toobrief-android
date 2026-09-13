@@ -50,13 +50,14 @@ enum class FeedHub(
         ),
     ),
     JobsAndCareers(
-        displayName = "Jobs & Careers",
-        subtitle = "Hiring, skills, layoffs, remote",
+        displayName = "Jobs",
+        subtitle = "Vacancies, hiring, skills, layoffs",
         categories = setOf(
             NewsCategory.Jobs,
             NewsCategory.Hiring,
             NewsCategory.Layoffs,
             NewsCategory.RemoteWork,
+            NewsCategory.LocalJobs,
         ),
     ),
     BuildersTech(
@@ -110,11 +111,9 @@ enum class FeedHub(
         displayName = "Exam & Current Affairs",
         subtitle = "UPSC / SSC / boards — facts that stick",
         categories = setOf(
-            NewsCategory.DistrictNews,
+            NewsCategory.Education,
             NewsCategory.GovernmentSchemes,
             NewsCategory.GovernmentPolicies,
-            NewsCategory.WorldNews,
-            NewsCategory.Education,
         ),
     ),
     DailyRitual(
@@ -306,22 +305,24 @@ enum class FeedHub(
         const val TECHNOLOGY_LABEL = "Technology"
         const val POLITICS_LABEL = "Politics"
 
-        /** Fixed home category strip (after Trending + Mind Fuel). */
+        /** Fixed home category strip (TooBrief youth hubs + core news). */
         val feedStripHubs: List<FeedHub> = listOf(
-            General,
+            ExamAndCurrentAffairs,
+            JobsAndCareers,
+            PoliticsNews,
+            Technology,
             EntertainmentNews,
             Sports,
-            Technology,
-            PoliticsNews,
         )
 
         /** Home-strip category chips (subset of Mediastack-aligned labels). */
         val mediastackStripLabels: List<String> = feedStripHubs.map { it.displayName }
 
-        /** Fixed primary strip: Trending + Mind Fuel + home strip hubs. */
+        /** Fixed primary strip: Trending + Mind Fuel + Videos + hubs. */
         val primaryStripLabels: List<String> = listOf(
             TRENDING_LABEL,
             DailyRitual.displayName,
+            VIDEOS_LABEL,
         ) + mediastackStripLabels
 
         val techAndAiCategories: Set<NewsCategory> =
@@ -341,6 +342,7 @@ enum class FeedHub(
             if (name.equals("Policy", ignoreCase = true)) return PoliticsNews
             if (name.equals("Cinema", ignoreCase = true)) return EntertainmentNews
             if (name.equals("Money", ignoreCase = true)) return BusinessNews
+            if (name.equals("Jobs & Careers", ignoreCase = true)) return JobsAndCareers
             if (name.equals(TECH_AND_AI_LABEL, ignoreCase = true) ||
                 name.equals("Technology and AI", ignoreCase = true)
             ) {
@@ -394,11 +396,7 @@ enum class FeedHub(
             val ignoredLanguage = language
             @Suppress("UNUSED_PARAMETER")
             val ignoredRegion = region
-            return buildList {
-                add(TRENDING_LABEL)
-                add(DailyRitual.displayName)
-                addAll(feedStripHubs.map { it.displayName })
-            }
+            return primaryStripLabels
         }
     }
 }

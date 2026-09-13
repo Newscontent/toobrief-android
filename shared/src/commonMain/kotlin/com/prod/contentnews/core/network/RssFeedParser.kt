@@ -25,6 +25,7 @@ internal data class RssItem(
     val description: String,
     val imageUrl: String?,
     val publishedAtEpochMillis: Long?,
+    val youtubeVideoId: String? = null,
 )
 
 private val itemBlockRegex = Regex("(?is)<item\\b[\\s\\S]*?</item>|<entry\\b[\\s\\S]*?</entry>")
@@ -64,7 +65,10 @@ internal fun parseRssItems(xml: String): List<RssItem> {
         val encodedRaw = innerText(block, "content:encoded")
             ?: innerText(block, "content")
             ?: ""
-        val image = enclosureRegex.find(block)?.groupValues?.getOrNull(1)
+        val image = when {
+            ytVideoId != null -> "https://i.ytimg.com/vi/$ytVideoId/hqdefault.jpg"
+            else -> null
+        } ?: enclosureRegex.find(block)?.groupValues?.getOrNull(1)
             ?: mediaContentRegex.find(block)?.groupValues?.getOrNull(1)
             ?: mediaThumbnailRegex.find(block)?.groupValues?.getOrNull(1)
             ?: imgSrcRegex.find(block)?.groupValues?.getOrNull(1)
@@ -84,6 +88,7 @@ internal fun parseRssItems(xml: String): List<RssItem> {
             description = pickRssTeaserText(descriptionRaw, encodedRaw),
             imageUrl = normalizeImageUrl(image),
             publishedAtEpochMillis = publishedAt,
+            youtubeVideoId = ytVideoId,
         )
     }.filter { item -> item.link.startsWith("http") }.toList()
 }

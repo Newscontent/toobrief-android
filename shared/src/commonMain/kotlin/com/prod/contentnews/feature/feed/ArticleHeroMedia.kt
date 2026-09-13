@@ -12,6 +12,7 @@ expect fun ArticleHeroMedia(
     apiBaseUrl: String,
     isActive: Boolean,
     videoAutoplayEnabled: Boolean = true,
+    soundEnabled: Boolean = false,
     modifier: Modifier = Modifier,
     onHeroUnavailable: (() -> Unit)? = null,
 )

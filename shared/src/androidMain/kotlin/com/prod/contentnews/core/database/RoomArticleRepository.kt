@@ -26,17 +26,36 @@ class RoomArticleRepository(
         Int,
         String,
         String,
+        Boolean,
     ) -> FeedPageResult,
     private val remoteSearch: suspend (String, UserNewsPreferences, String) -> List<Article>,
     private val remoteArticle: suspend (String) -> Article?,
     private val remoteSync: suspend (String, UserNewsPreferences) -> Unit,
     private val deviceIdProvider: suspend () -> String,
 ) : ArticleRepository {
+    private data class HubKey(val categories: String, val contentType: String)
+
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
-    private var lastWrapEpochMs: Long = 0L
+    private var activeHubKey: HubKey? = null
+    private val hubCursors = mutableMapOf<HubKey, String?>()
+    private val hubHasMore = mutableMapOf<HubKey, Boolean>()
     private val protectedArticleIds =
         java.util.Collections.synchronizedSet(linkedSetOf<String>())
+
+    private fun hubKey(query: FeedQuery): HubKey =
+        HubKey(
+            categories = query.categories.trim(),
+            contentType = query.contentType.trim().ifBlank { "image" },
+        )
+
+    private fun rememberHubCursor(key: HubKey, cursor: String?, more: Boolean) {
+        hubCursors[key] = cursor
+        hubHasMore[key] = more
+        activeHubKey = key
+        nextCursor = cursor
+        hasMore = more
+    }
 
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> =
         articleDao.feedArticles().map { entities ->
@@ -119,41 +138,53 @@ class RoomArticleRepository(
         protectedArticleIds.remove(articleId.trim())
     }
 
-    override fun hasMoreFeed(): Boolean = hasMore
+    override fun hasMoreFeed(): Boolean {
+        val key = activeHubKey
+        return if (key != null) hubHasMore[key] ?: false else hasMore
+    }
 
     override suspend fun refresh(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedRefreshResult {
+        val key = hubKey(query)
+        activeHubKey = key
         val existingIds = articleDao.getAllArticleIds().toSet()
         val readIds = durableReadIds()
         val deviceId = deviceIdProvider()
-        remoteSync(deviceId, preferences)
+        if (!query.skipRemoteSync) {
+            remoteSync(deviceId, preferences)
+        }
         val categoryNames = query.categories
             .split(",")
             .map { it.trim() }
             .filter { it.isNotEmpty() }
 
+        val isVideoHub = query.contentType == "video"
+        val softPages = query.maxUnseenPages.coerceIn(1, UNSEEN_REFRESH_MAX_PAGES)
         val unseen = collectUnseenArticles(
             preferences = preferences,
             deviceId = deviceId,
             query = query,
             readIds = readIds,
-            targetCount = FEED_PAGE_SIZE,
-            maxPages = UNSEEN_REFRESH_MAX_PAGES,
+            targetCount = if (softPages <= 2) FEED_PAGE_SIZE else FEED_PAGE_SIZE * 2,
+            maxPages = softPages,
             startCursor = null,
+            hubKey = key,
         ).ifEmpty {
             // Cold cache + everything already in durable reads → still show stories
             // rather than leaving Trending blank after a Room wipe / failed unread pass.
-            if (existingIds.isEmpty()) {
+            // Videos inventory is thin: re-queue already-read clips so the hub is not empty.
+            if (existingIds.isEmpty() || isVideoHub) {
                 collectUnseenArticles(
                     preferences = preferences,
                     deviceId = deviceId,
                     query = query,
                     readIds = emptySet(),
                     targetCount = FEED_PAGE_SIZE,
-                    maxPages = UNSEEN_REFRESH_MAX_PAGES,
+                    maxPages = softPages,
                     startCursor = null,
+                    hubKey = key,
                 )
             } else {
                 emptyList()
@@ -173,20 +204,28 @@ class RoomArticleRepository(
         }
 
         val keepIds = protectedArticleIds.toList()
-        val isVideoHub = query.contentType == "video"
         // Never replace the local feed with an empty remote result — that is the
         // main path to a permanent blank Trending after API/RSS failure or all-read.
-        val shouldReplace = !isVideoHub && remoteEntities.isNotEmpty()
-        if (isVideoHub) {
-            if (remoteEntities.isNotEmpty()) {
-                articleDao.mergeRemoteArticles(remoteEntities, preserveFeedRank = false)
+        if (remoteEntities.isNotEmpty()) {
+            when {
+                isVideoHub && query.replaceLocalFeed -> {
+                    articleDao.replaceVideosFromRemote(
+                        remoteArticles = remoteEntities,
+                        keepArticleIds = keepIds,
+                    )
+                }
+                query.replaceLocalFeed -> {
+                    articleDao.replaceFeedFromRemote(
+                        remoteArticles = remoteEntities,
+                        categoryNames = categoryNames,
+                        keepArticleIds = keepIds,
+                    )
+                }
+                else -> {
+                    // Soft hub switch / warm: upsert only — keep sibling hub inventory.
+                    articleDao.mergeRemoteArticles(remoteEntities, preserveFeedRank = false)
+                }
             }
-        } else if (shouldReplace) {
-            articleDao.replaceFeedFromRemote(
-                remoteArticles = remoteEntities,
-                categoryNames = categoryNames,
-                keepArticleIds = keepIds,
-            )
         }
         reapplyDurableReadFlags(remoteEntities.map { it.id } + keepIds)
 
@@ -200,23 +239,25 @@ class RoomArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedLoadMoreResult {
-        val cursor = nextCursor
-        if (!hasMore || cursor.isNullOrBlank()) {
-            return wrapFromStart(preferences, query)
+        val key = hubKey(query)
+        activeHubKey = key
+        var cursor = hubCursors[key] ?: nextCursor
+        var more = hubHasMore[key] ?: hasMore
+        if (!more || cursor.isNullOrBlank()) {
+            rememberHubCursor(key, null, false)
+            return FeedLoadMoreResult(appendedCount = 0, hasMore = false, exhausted = true)
         }
+
         val readIds = durableReadIds()
         val deviceId = deviceIdProvider()
+        val knownIds = articleDao.getAllArticleIds().toMutableSet()
         var appendedCount = 0
-        // Try current page; if almost all seen, request the next cursor once.
-        repeat(2) {
-            val pageCursor = nextCursor
-            if (!hasMore || pageCursor.isNullOrBlank()) {
-                return if (appendedCount > 0) {
-                    FeedLoadMoreResult(appendedCount = appendedCount, hasMore = true, loopToStart = false)
-                } else {
-                    wrapFromStart(preferences, query)
-                }
-            }
+        var pagesFetched = 0
+
+        while (pagesFetched < LOAD_MORE_MAX_PAGES && appendedCount == 0) {
+            val pageCursor = cursor
+            if (pageCursor.isNullOrBlank()) break
+            pagesFetched++
             val page = remoteFeedPage(
                 pageCursor,
                 preferences,
@@ -224,97 +265,42 @@ class RoomArticleRepository(
                 FEED_PAGE_SIZE,
                 query.categories,
                 query.contentType,
+                false,
             )
-            nextCursor = page.nextCursor
-            hasMore = !page.nextCursor.isNullOrBlank()
-            val unread = page.articles
+            cursor = page.nextCursor
+            more = !page.nextCursor.isNullOrBlank()
+            rememberHubCursor(key, cursor, more)
+
+            val fresh = page.articles
                 .asSequence()
                 .filter { article -> article.passesCacheVisualFilter(query.contentType) }
                 .filter { article -> article.id !in readIds }
+                .filter { article -> article.id !in knownIds }
                 .distinctBy { article -> article.id }
                 .toList()
-            if (unread.isNotEmpty()) {
+            if (fresh.isNotEmpty()) {
                 val startRank = articleDao.maxFeedRank() + 1
                 articleDao.appendFeedArticles(
-                    unread.mapIndexed { index, article ->
+                    fresh.mapIndexed { index, article ->
                         article.asEntity(feedRank = startRank + index)
                     },
                 )
-                appendedCount = unread.size
-                // Exhausted server pages → keep hasMore so the next call wraps.
-                if (!hasMore) {
-                    hasMore = true
-                }
-                return FeedLoadMoreResult(appendedCount = appendedCount, hasMore = true)
+                knownIds.addAll(fresh.map { it.id })
+                appendedCount = fresh.size
+                return FeedLoadMoreResult(
+                    appendedCount = appendedCount,
+                    hasMore = more,
+                    exhausted = !more,
+                )
             }
-            if (!hasMore) {
-                return wrapFromStart(preferences, query)
-            }
+            if (!more) break
         }
-        return if (hasMore) {
-            FeedLoadMoreResult(appendedCount = 0, hasMore = true)
-        } else {
-            wrapFromStart(preferences, query)
-        }
-    }
 
-    /**
-     * Restart pagination from the first ranked page so the feed never ends.
-     * If nothing new can be appended, signal the UI to loop to the first story.
-     */
-    private suspend fun wrapFromStart(
-        preferences: UserNewsPreferences,
-        query: FeedQuery,
-    ): FeedLoadMoreResult {
-        val now = Clock.System.now().toEpochMilliseconds()
-        if (now - lastWrapEpochMs < WRAP_COOLDOWN_MS) {
-            hasMore = true
-            nextCursor = null
-            return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
-        }
-        lastWrapEpochMs = now
-        val deviceId = deviceIdProvider()
-        val readIds = durableReadIds()
-        val page = remoteFeedPage(
-            null,
-            preferences,
-            deviceId,
-            FEED_PAGE_SIZE,
-            query.categories,
-            query.contentType,
-        )
-        nextCursor = page.nextCursor
-        hasMore = true
-        val existingIds = articleDao.articlesById(page.articles.map { it.id }).map { it.id }.toSet()
-        // Prefer unseen; if all seen, re-queue the page at the end so scrolling continues.
-        val candidates = page.articles
-            .asSequence()
-            .filter { article -> article.passesCacheVisualFilter(query.contentType) }
-            .distinctBy { article -> article.id }
-            .toList()
-        val preferred = candidates.filter { article -> article.id !in readIds }
-        val toAppend = when {
-            preferred.isNotEmpty() -> preferred
-            candidates.isNotEmpty() -> candidates
-            else -> emptyList()
-        }
-        if (toAppend.isEmpty()) {
-            nextCursor = null
-            return FeedLoadMoreResult(appendedCount = 0, hasMore = true, loopToStart = true)
-        }
-        val startRank = articleDao.maxFeedRank() + 1
-        val onlyRequeueExisting = toAppend.all { it.id in existingIds } && preferred.isEmpty()
-        articleDao.mergeRemoteArticles(
-            toAppend.mapIndexed { index, article ->
-                article.asEntity(feedRank = startRank + index)
-            },
-            preserveFeedRank = false,
-        )
-        // After a full re-queue of already-cached stories, loop UI to the start of that block.
+        rememberHubCursor(key, cursor, more)
         return FeedLoadMoreResult(
-            appendedCount = toAppend.size,
-            hasMore = true,
-            loopToStart = onlyRequeueExisting,
+            appendedCount = appendedCount,
+            hasMore = more,
+            exhausted = !more,
         )
     }
 
@@ -330,6 +316,7 @@ class RoomArticleRepository(
         targetCount: Int,
         maxPages: Int,
         startCursor: String?,
+        hubKey: HubKey,
     ): List<Article> {
         val collected = ArrayList<Article>(targetCount)
         val collectedIds = HashSet<String>()
@@ -343,10 +330,12 @@ class RoomArticleRepository(
                 FEED_PAGE_SIZE,
                 query.categories,
                 query.contentType,
+                query.skipRssOverlay,
             )
             pagesFetched++
-            nextCursor = page.nextCursor
-            hasMore = !page.nextCursor.isNullOrBlank()
+            cursor = page.nextCursor
+            val more = !page.nextCursor.isNullOrBlank()
+            rememberHubCursor(hubKey, cursor, more)
             for (article in page.articles) {
                 if (!article.passesCacheVisualFilter(query.contentType)) continue
                 if (article.id in readIds) continue
@@ -354,7 +343,6 @@ class RoomArticleRepository(
                 collected.add(article)
                 if (collected.size >= targetCount) break
             }
-            cursor = page.nextCursor
             if (cursor.isNullOrBlank()) break
         }
         return collected
@@ -411,9 +399,9 @@ class RoomArticleRepository(
     }
 
     private companion object {
-        const val UNSEEN_REFRESH_MAX_PAGES = 5
+        const val UNSEEN_REFRESH_MAX_PAGES = 20
+        const val LOAD_MORE_MAX_PAGES = 16
         const val MAX_DURABLE_READ_IDS = 5_000
-        const val WRAP_COOLDOWN_MS = 3_000L
 
         fun Article.passesCacheVisualFilter(contentType: String): Boolean =
             hasFeedReadyBrief() &&

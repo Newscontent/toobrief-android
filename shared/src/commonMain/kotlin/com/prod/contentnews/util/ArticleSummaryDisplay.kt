@@ -53,6 +53,12 @@ fun Article.feedBodyText(wordLimit: Int = FEED_SUMMARY_WORD_LIMIT): String {
 }
 
 fun Article.hasFeedReadyBrief(minWords: Int = MIN_FEED_BRIEF_WORDS): Boolean {
+    // YouTube / video RSS often ships short captions; still show playable clips.
+    if (mediaType == "video" && !videoUrl.isNullOrBlank()) {
+        val body = feedBodyText()
+        if (body != BRIEF_UPDATING_COPY && countWords(body) >= 6) return true
+        return countWords("$headline $summary") >= 6
+    }
     val text = feedBodyText()
     return text != BRIEF_UPDATING_COPY && countWords(text) >= minWords
 }

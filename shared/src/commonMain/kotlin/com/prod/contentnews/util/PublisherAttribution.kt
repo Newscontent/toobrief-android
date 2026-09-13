@@ -9,7 +9,7 @@ fun Article.publisherCopyrightLine(): String = publisherCopyrightLine(publisher.
 
 /**
  * Card footer: `few hours ago | Technology | Livemint`
- * Shown as the card's meta line (time | desk | publisher).
+ * Multi-source clusters append `· 5 sources`.
  */
 fun Article.feedAttributionLine(): String {
     val time = relativePublishedTime()
@@ -18,7 +18,12 @@ fun Article.feedAttributionLine(): String {
         else -> category.displayName
     }
     val source = feedSourceLabel()
-    return "$time | $desk | $source"
+    val base = "$time | $desk | $source"
+    return if (clusterSourceCount > 1) {
+        "$base · $clusterSourceCount sources"
+    } else {
+        base
+    }
 }
 
 /** Short publisher label for the feed source row and attribution footer. */
