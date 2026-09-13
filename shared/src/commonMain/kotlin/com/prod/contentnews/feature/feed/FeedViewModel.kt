@@ -231,21 +231,33 @@ class FeedViewModel(
                     // Never full-screen block on hub switch — paint cache or empty, fetch in background.
                     _isLoading.value = false
                     _isRefreshing.value = false
-                    // Let Compose paint Room cache for one frame before soft network work.
-                    // Priority hubs with no cache fetch immediately (no delay).
                     if (hasLocalForTopic) {
+                        // Instant path: paint Room now; quiet background refresh without hub spinner.
                         delay(32)
-                    }
-                    refresh(
-                        scrollToTop = false,
-                        showUserRefreshIndicator = false,
-                        announceMessage = false,
-                        allowInitialSkeleton = false,
-                        softHubRefresh = true,
-                    )
-                    // Top-up only when the hub inventory is thin.
-                    if (localForTopic.size in 1..11) {
-                        loadMoreIfNeeded(currentIndex = 0, storyCount = localForTopic.size)
+                        viewModelScope.launch {
+                            runCatching {
+                                refreshNews(
+                                    feedQueryForTopic(topic).copy(
+                                        replaceLocalFeed = false,
+                                        maxUnseenPages = 1,
+                                        skipRemoteSync = true,
+                                        skipRssOverlay = true,
+                                    ),
+                                )
+                            }
+                            warmAdjacentHubs(topic)
+                        }
+                        if (localForTopic.size in 1..11) {
+                            loadMoreIfNeeded(currentIndex = 0, storyCount = localForTopic.size)
+                        }
+                    } else {
+                        refresh(
+                            scrollToTop = false,
+                            showUserRefreshIndicator = false,
+                            announceMessage = false,
+                            allowInitialSkeleton = false,
+                            softHubRefresh = true,
+                        )
                     }
                 }
             }

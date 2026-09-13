@@ -30,10 +30,17 @@ class ObserveTrustedFeedUseCase(
                         articles.filter { article ->
                             article.matchesUserControls(preferences) && article.hasFeedVisual()
                         }.let { filtered ->
-                            // Trust API language tags via matchesPreferredLanguage so Hindi/Tamil/…
-                            // hubs keep tagged inventory; English still drops non-Latin leak-ins.
-                            filtered.filter { article ->
-                                article.matchesPreferredLanguage(preferences.language)
+                            if (preferences.language.usesLatinTypography) {
+                                // Double-check Latin/English sessions never keep cached Indic rows.
+                                filtered.filter { article ->
+                                    looksLikeEnglishContent(article.headline, article.summary)
+                                }
+                            } else {
+                                val preferred = filtered.filter { article ->
+                                    article.matchesPreferredLanguage(preferences.language)
+                                }
+                                // Never blank a vernacular feed — keep API fill when native is thin.
+                                preferred.ifEmpty { filtered }
                             }
                         }
                     }

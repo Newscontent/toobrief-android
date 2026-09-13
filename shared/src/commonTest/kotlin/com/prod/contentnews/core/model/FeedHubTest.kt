@@ -66,7 +66,7 @@ class FeedHubTest {
             region = NewsRegion.India,
         )
         assertFalse("More" in labels)
-        assertEquals(8, labels.size)
+        assertEquals(FeedHub.primaryStripLabels.size, labels.size)
         assertTrue(FeedHub.VIDEOS_LABEL in labels)
     }
 }
