@@ -85,7 +85,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -267,7 +266,8 @@ fun FeedRoute(
     }
 
     LaunchedEffect(Unit) {
-        // Notification deep-link: soft refresh without yanking to a new unread top.
+        // Fresh session + hard refresh so rebuild / cold open always shows newest stories.
+        viewModel.resetSessionForFreshFeed()
         if (deferColdStartRefresh) {
             viewModel.refresh(
                 scrollToTop = false,
@@ -287,7 +287,12 @@ fun FeedRoute(
     }
 
     LifecycleResumeEffect(Unit) {
-        viewModel.refreshIfStale()
+        // Returning to the app: pull fresh news without yanking mid-read.
+        viewModel.refresh(
+            scrollToTop = false,
+            showUserRefreshIndicator = false,
+            announceMessage = false,
+        )
         onPauseOrDispose { }
     }
 
@@ -1204,13 +1209,26 @@ fun LumenBriefCard(
             val relatedHeight = if (showRelated) 56.dp else 0.dp
             val footerHeight = 36.dp
             val heroHeight = minOf(
-                maxHeight * 0.38f,
-                360.dp,
-                (maxHeight - chromeHeight - footerHeight - relatedHeight - textHeight).coerceAtLeast(0.dp),
+                maxHeight * 0.48f,
+                420.dp,
+                (maxHeight - chromeHeight - footerHeight - relatedHeight - textHeight)
+                    .coerceAtLeast(0.dp),
             )
 
             Column(modifier = Modifier.fillMaxSize()) {
-                // TooBrief chrome: source + Follow on the left; listen / save / share on the right.
+                LumenHeroMedia(
+                    article = article,
+                    imageModel = imageModel,
+                    apiBaseUrl = apiBaseUrl,
+                    isActive = isActive,
+                    videoAutoplayEnabled = videoAutoplayEnabled,
+                    onHeroUnavailable = onHeroUnavailable,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight),
+                )
+
+                // Publisher + Follow + actions sit below the image.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1289,18 +1307,6 @@ fun LumenBriefCard(
                     }
                 }
 
-                LumenHeroMedia(
-                    article = article,
-                    imageModel = imageModel,
-                    apiBaseUrl = apiBaseUrl,
-                    isActive = isActive,
-                    videoAutoplayEnabled = videoAutoplayEnabled,
-                    onHeroUnavailable = onHeroUnavailable,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(heroHeight),
-                )
-
                 key(article.id) {
                     Column(
                         modifier = Modifier
@@ -1332,7 +1338,7 @@ fun LumenBriefCard(
                         onOpen = onRelatedOpen,
                         ink = feedCardInk,
                         accent = accent,
-                        surface = muted.copy(alpha = 0.12f),
+                        surface = Color.Black.copy(alpha = 0.28f),
                         title = relatedBriefsLabel,
                         fallbackSubtitle = relatedBriefsSubtitle,
                         modifier = Modifier.padding(horizontal = Dimens.CardPadding),
@@ -1423,30 +1429,7 @@ private fun LumenHeroMedia(
             modifier = Modifier.fillMaxSize(),
             onHeroUnavailable = onHeroUnavailable,
         )
-        TooBriefWatermark(
-            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-        )
     }
-}
-
-@Composable
-private fun TooBriefWatermark(modifier: Modifier = Modifier) {
-    Text(
-        text = "TooBrief",
-        modifier = modifier.clearAndSetSemantics { },
-        color = Color.White.copy(alpha = 0.65f),
-        style = MaterialTheme.typography.labelMedium.copy(
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.sp,
-            shadow = androidx.compose.ui.graphics.Shadow(
-                color = Color.Black.copy(alpha = 0.45f),
-                offset = androidx.compose.ui.geometry.Offset(0f, 1f),
-                blurRadius = 3f,
-            ),
-        ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 @Composable

@@ -299,6 +299,17 @@ class FeedViewModel(
         _refreshMessage.value = null
     }
 
+    /** Clear in-session hides so a cold open / rebuild can resurface unread stories. */
+    fun resetSessionForFreshFeed() {
+        if (sessionSeenIds.isNotEmpty()) {
+            sessionSeenIds.clear()
+            _sessionSeenRevision.value += 1
+        }
+        previousVisibleArticleId = null
+        lastTrackedArticleId = null
+        lastTrackedPostcardId = null
+    }
+
     private var refreshGeneration = 0
     private val refreshGenMutex = Mutex()
     private var refreshJob: Job? = null
