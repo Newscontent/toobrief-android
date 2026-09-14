@@ -7,38 +7,39 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 internal val DarkColorScheme = darkColorScheme(
-    primary = SignalTealDark,
-    onPrimary = Color(0xFF0B0D10),
+    primary = ChargeRedDark,
+    onPrimary = Color(0xFF0C0E12),
     primaryContainer = AccentSoftDark,
-    onPrimaryContainer = SignalTealDark,
-    inversePrimary = SignalTeal,
+    onPrimaryContainer = ChargeRedDark,
+    inversePrimary = ChargeRed,
     secondary = FeedCardMutedDark,
     onSecondary = FeedCanvasDark,
-    secondaryContainer = Color(0xFF303332),
+    secondaryContainer = Color(0xFF2A2E38),
     onSecondaryContainer = FeedCardInkDark,
-    tertiary = SignalTealDark,
+    tertiary = SparkCitronDark,
     onTertiary = FeedCanvasDark,
-    tertiaryContainer = AccentSoftDark,
-    onTertiaryContainer = SignalTealDark,
+    tertiaryContainer = Color(0xFF2A3218),
+    onTertiaryContainer = SparkCitronDark,
     background = FeedCanvasDark,
     onBackground = FeedCardInkDark,
     surface = FeedCardSurfaceDark,
     onSurface = FeedCardInkDark,
-    surfaceVariant = Color(0xFF252827),
+    surfaceVariant = Color(0xFF22262F),
     onSurfaceVariant = FeedCardMutedDark,
     outline = FeedCardMutedDark,
-    outlineVariant = Color(0xFF343836),
+    outlineVariant = Color(0xFF343A46),
     surfaceDim = FeedCanvasDark,
-    surfaceBright = Color(0xFF383C3A),
-    surfaceContainerLowest = Color(0xFF0D0F0E),
+    surfaceBright = Color(0xFF343A46),
+    surfaceContainerLowest = Color(0xFF080A0D),
     surfaceContainerLow = FeedCardSurfaceDark,
-    surfaceContainer = Color(0xFF202321),
-    surfaceContainerHigh = Color(0xFF292C2A),
-    surfaceContainerHighest = Color(0xFF343836),
+    surfaceContainer = Color(0xFF1C2028),
+    surfaceContainerHigh = Color(0xFF262B35),
+    surfaceContainerHighest = Color(0xFF343A46),
     surfaceTint = Color.Transparent,
     inverseSurface = FeedCardInkDark,
     inverseOnSurface = FeedCanvasDark,
@@ -49,34 +50,34 @@ internal val DarkColorScheme = darkColorScheme(
 )
 
 internal val LightColorScheme = lightColorScheme(
-    primary = SignalTeal,
+    primary = ChargeRed,
     onPrimary = Color.White,
     primaryContainer = AccentSoft,
-    onPrimaryContainer = SignalTeal,
-    inversePrimary = SignalTealDark,
+    onPrimaryContainer = ChargeRed,
+    inversePrimary = ChargeRedDark,
     secondary = FeedCardMuted,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE9ECEA),
+    secondaryContainer = Color(0xFFE6EAF0),
     onSecondaryContainer = FeedCardInk,
-    tertiary = SignalTeal,
-    onTertiary = Color.White,
-    tertiaryContainer = AccentSoft,
-    onTertiaryContainer = SignalTeal,
+    tertiary = SparkCitron,
+    onTertiary = FeedCardInk,
+    tertiaryContainer = Color(0xFFEFF8C8),
+    onTertiaryContainer = Color(0xFF3A4A0C),
     background = FeedCanvasLight,
     onBackground = FeedCardInk,
     surface = FeedCardSurface,
     onSurface = FeedCardInk,
-    surfaceVariant = Color(0xFFEDF0EE),
+    surfaceVariant = Color(0xFFE6EAF0),
     onSurfaceVariant = FeedCardMuted,
     outline = FeedCardMuted,
-    outlineVariant = Color(0xFFDDE2DE),
-    surfaceDim = Color(0xFFE1E5E2),
+    outlineVariant = Color(0xFFD5DBE4),
+    surfaceDim = Color(0xFFDDE2EA),
     surfaceBright = FeedCardSurface,
     surfaceContainerLowest = FeedCardSurface,
-    surfaceContainerLow = Color(0xFFF8FAF8),
+    surfaceContainerLow = Color(0xFFF7F8FB),
     surfaceContainer = FeedCanvasLight,
-    surfaceContainerHigh = Color(0xFFEBEEEB),
-    surfaceContainerHighest = Color(0xFFE4E8E4),
+    surfaceContainerHigh = Color(0xFFE6EAF0),
+    surfaceContainerHighest = Color(0xFFDDE2EA),
     surfaceTint = Color.Transparent,
     inverseSurface = FeedCardInk,
     inverseOnSurface = FeedCardSurface,
@@ -91,22 +92,25 @@ fun ContentTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     textScale: Float = 1f,
     useLatinFonts: Boolean = true,
+    reduceMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = if (useLatinFonts) lumenTypography(textScale) else scaledTypography(textScale),
-        shapes = Shapes(
-            extraSmall = RoundedCornerShape(4.dp),
-            small = RoundedCornerShape(6.dp),
-            medium = RoundedCornerShape(8.dp),
-            large = RoundedCornerShape(8.dp),
-            extraLarge = RoundedCornerShape(16.dp),
-        ),
-        content = content,
-    )
+    CompositionLocalProvider(LocalSparkReduceMotion provides reduceMotion) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = if (useLatinFonts) sparkTypography(textScale) else scaledTypography(textScale),
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(6.dp),
+                small = RoundedCornerShape(8.dp),
+                medium = RoundedCornerShape(10.dp),
+                large = RoundedCornerShape(12.dp),
+                extraLarge = RoundedCornerShape(20.dp),
+            ),
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -127,11 +131,16 @@ fun feedCardMutedColor(): Color =
 
 @Composable
 fun feedAccentColor(): Color =
-    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) SignalTealDark else SignalTeal
+    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) ChargeRedDark else ChargeRed
 
 @Composable
 fun accentSoftColor(): Color =
     if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) AccentSoftDark else AccentSoft
+
+/** Citron reward accent — streaks, learned sparks, ritual complete only. */
+@Composable
+fun sparkRewardColor(): Color =
+    if (MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f) SparkCitronDark else SparkCitron
 
 @Composable
 fun Color.relativeLuminance(): Float {

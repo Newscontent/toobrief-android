@@ -163,11 +163,13 @@ class IosArticleRepository(
             deviceId = deviceId,
             query = query,
             readIds = readIds,
-            targetCount = if (softPages <= 2) FEED_PAGE_SIZE else FEED_PAGE_SIZE * 2,
+            targetCount = if (softPages <= 2) FEED_PAGE_SIZE else FEED_PAGE_SIZE * 3,
             maxPages = softPages,
             hubKey = key,
         ).ifEmpty {
-            if (existingIds.isEmpty() || query.contentType == "video") {
+            // Videos inventory is thin: allow already-read clips so the hub is not empty.
+            // Never clear read filters for text/image hubs — that resurrects watched news.
+            if (query.contentType == "video") {
                 collectUnseenArticles(
                     preferences = preferences,
                     deviceId = deviceId,
@@ -236,6 +238,7 @@ class IosArticleRepository(
         val readIds = mutex.withLock { durableReadIdsLocked() }
         val deviceId = deviceIdProvider()
         val knownIds = articles.value.map { it.id }.toMutableSet()
+        val knownKeys = articles.value.map { it.dedupeKey() }.toMutableSet()
         var appendedCount = 0
         var pagesFetched = 0
         while (pagesFetched < LOAD_MORE_MAX_PAGES && appendedCount == 0) {
@@ -259,13 +262,15 @@ class IosArticleRepository(
                 .filter { article -> article.passesCacheVisualFilter(query.contentType) }
                 .filter { article -> article.id !in readIds }
                 .filter { article -> article.id !in knownIds }
-                .distinctBy { article -> article.id }
+                .filter { article -> article.dedupeKey() !in knownKeys }
+                .distinctBy { article -> article.dedupeKey() }
                 .toList()
             if (fresh.isNotEmpty()) {
                 mutex.withLock {
                     persistLocked(articles.value + fresh)
                 }
                 knownIds.addAll(fresh.map { it.id })
+                knownKeys.addAll(fresh.map { it.dedupeKey() })
                 appendedCount = fresh.size
                 return FeedLoadMoreResult(
                     appendedCount = appendedCount,
@@ -356,7 +361,7 @@ class IosArticleRepository(
         hubKey: HubKey,
     ): List<Article> {
         val collected = ArrayList<Article>(targetCount)
-        val collectedIds = HashSet<String>()
+        val collectedKeys = HashSet<String>()
         var cursor: String? = null
         var pagesFetched = 0
         while (collected.size < targetCount && pagesFetched < maxPages) {
@@ -376,7 +381,8 @@ class IosArticleRepository(
             for (article in page.articles) {
                 if (!article.passesCacheVisualFilter(query.contentType)) continue
                 if (article.id in readIds) continue
-                if (!collectedIds.add(article.id)) continue
+                val key = article.dedupeKey()
+                if (!collectedKeys.add(key)) continue
                 collected.add(article)
                 if (collected.size >= targetCount) break
             }
@@ -412,8 +418,8 @@ class IosArticleRepository(
     }
 
     private companion object {
-        const val UNSEEN_REFRESH_MAX_PAGES = 20
-        const val LOAD_MORE_MAX_PAGES = 16
+        const val UNSEEN_REFRESH_MAX_PAGES = 48
+        const val LOAD_MORE_MAX_PAGES = 40
         const val MAX_DURABLE_READ_IDS = 5_000
         const val CACHE_FILE = "ios_articles_cache.json"
         const val READ_IDS_FILE = "ios_read_article_ids.json"

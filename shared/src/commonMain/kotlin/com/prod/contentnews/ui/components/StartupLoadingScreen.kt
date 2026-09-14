@@ -25,26 +25,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prod.contentnews.ui.theme.TobMarkRed
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
+import com.prod.contentnews.ui.theme.sparkRewardColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Launcher / splash mark red — matches mipmap ic_launcher background. */
-private val TooBriefLogoRed = Color(0xFFE30613)
+private val TooBriefLogoRed = TobMarkRed
 
 /**
- * Brand entrance: TooBrief TOB mark + wordmark fade+rise + thin progress.
- * Caps around 800–1200ms so cold start never feels stuck.
- * Canvas follows the active light/dark theme.
+ * Spark Startup Ignition: TOB tile charges (scale), wordmark rises, Charge→Citron progress.
  */
 @Composable
 fun StartupLoadingScreen(
@@ -55,11 +57,13 @@ fun StartupLoadingScreen(
     val progress = remember { Animatable(0f) }
     val logoRise = remember { Animatable(18f) }
     val logoAlpha = remember { Animatable(0f) }
+    val markScale = remember { Animatable(0.82f) }
     val cappedDuration = durationMillis.coerceIn(800L, 1_200L)
     val canvas = feedCanvasColor()
     val ink = feedCardInkColor()
     val muted = feedCardMutedColor()
     val accent = feedAccentColor()
+    val citron = sparkRewardColor()
 
     LaunchedEffect(Unit) {
         launch {
@@ -67,6 +71,10 @@ fun StartupLoadingScreen(
         }
         launch {
             logoRise.animateTo(0f, tween(520, easing = FastOutSlowInEasing))
+        }
+        launch {
+            markScale.animateTo(1.06f, tween(380, easing = FastOutSlowInEasing))
+            markScale.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
         }
         progress.animateTo(
             targetValue = 1f,
@@ -96,7 +104,14 @@ fun StartupLoadingScreen(
                     translationY = logoRise.value
                 },
         ) {
-            TooBriefMark()
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    scaleX = markScale.value
+                    scaleY = markScale.value
+                },
+            ) {
+                TooBriefMark()
+            }
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = "TooBrief",
@@ -113,9 +128,10 @@ fun StartupLoadingScreen(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(modifier = Modifier.height(28.dp))
-            ThinTealProgress(
+            IgnitionProgress(
                 progress = progress.value,
                 accent = accent,
+                tip = citron,
                 track = muted.copy(alpha = 0.22f),
                 modifier = Modifier
                     .width(160.dp)
@@ -131,7 +147,7 @@ private fun TooBriefMark() {
     Box(
         modifier = Modifier
             .size(64.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(TooBriefLogoRed),
         contentAlignment = Alignment.Center,
     ) {
@@ -146,9 +162,10 @@ private fun TooBriefMark() {
 }
 
 @Composable
-private fun ThinTealProgress(
+private fun IgnitionProgress(
     progress: Float,
     accent: Color,
+    tip: Color,
     track: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -162,10 +179,22 @@ private fun ThinTealProgress(
             val fillWidth = size.width * clamped
             if (fillWidth > 0f) {
                 drawRoundRect(
-                    color = accent,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(accent, tip),
+                        startX = 0f,
+                        endX = size.width,
+                    ),
                     size = Size(fillWidth, size.height),
                     cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
                 )
+                // Citron tip spark at the leading edge near completion
+                if (clamped > 0.85f) {
+                    drawCircle(
+                        color = tip.copy(alpha = ((clamped - 0.85f) / 0.15f).coerceIn(0f, 1f)),
+                        radius = size.height * 1.8f,
+                        center = Offset(fillWidth.coerceAtMost(size.width), size.height / 2f),
+                    )
+                }
             }
         }
     }

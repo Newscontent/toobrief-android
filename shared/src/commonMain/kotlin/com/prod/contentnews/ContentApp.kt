@@ -400,6 +400,8 @@ private fun AppNavigationRail(
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = feedAccentColor(),
                     selectedTextColor = feedAccentColor(),
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                 ),
             )

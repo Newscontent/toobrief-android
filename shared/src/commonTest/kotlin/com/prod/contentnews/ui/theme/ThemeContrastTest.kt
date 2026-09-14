@@ -29,6 +29,8 @@ class ThemeContrastTest {
             Triple("secondary button", colors.onSecondary, colors.secondary),
             Triple("error", colors.error, colors.surface),
             Triple("error container", colors.onErrorContainer, colors.errorContainer),
+            Triple("reward container", colors.onTertiaryContainer, colors.tertiaryContainer),
+            Triple("on reward", colors.onTertiary, colors.tertiary),
         )
         pairs.forEach { (name, foreground, background) ->
             val foregroundLuminance = luminance(foreground)

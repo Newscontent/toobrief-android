@@ -38,6 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
+import com.prod.contentnews.ui.theme.Dimens
+import com.prod.contentnews.ui.theme.feedAccentColor
+import com.prod.contentnews.ui.theme.feedCanvasColor
+import com.prod.contentnews.ui.theme.feedCardInkColor
+import com.prod.contentnews.ui.theme.feedCardMutedColor
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
@@ -57,22 +62,27 @@ fun SavedRoute(
         )
     }
     val articles by viewModel.savedArticles.collectAsState(initial = emptyList())
+    val canvas = feedCanvasColor()
+    val ink = feedCardInkColor()
+    val muted = feedCardMutedColor()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .background(canvas)
+            .padding(horizontal = Dimens.ScreenHorizontal),
     ) {
         Text(
             text = "Saved",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
+            color = ink,
             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
         )
         Text(
-            text = "${articles.size} saved",
+            text = if (articles.isEmpty()) "Build your learning shelf" else "${articles.size} briefs ready to revisit",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = muted,
             modifier = Modifier.padding(bottom = 12.dp),
         )
         if (articles.isEmpty()) {
@@ -113,8 +123,10 @@ private fun SavedArticleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
+        shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = Dimens.CardElevation),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -124,7 +136,7 @@ private fun SavedArticleRow(
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(6.dp)),
+                    .clip(RoundedCornerShape(Dimens.ChipRadius)),
             ) {
                 if (imageRequest != null) {
                     AsyncImage(
@@ -171,6 +183,9 @@ private fun SavedArticleRow(
 
 @Composable
 private fun EmptySavedState(modifier: Modifier = Modifier) {
+    val accent = feedAccentColor()
+    val muted = feedCardMutedColor()
+    val ink = feedCardInkColor()
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
@@ -183,18 +198,19 @@ private fun EmptySavedState(modifier: Modifier = Modifier) {
             Icon(
                 Icons.Outlined.BookmarkBorder,
                 contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(44.dp),
+                tint = accent,
             )
             Text(
-                text = "No bookmarks",
+                text = "Nothing saved yet",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                color = ink,
             )
             Text(
-                text = "Your reading list is empty.",
+                text = "Bookmark a brief while reading — build a shelf of Mind Fuel you can reopen anytime.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = muted,
                 textAlign = TextAlign.Center,
             )
         }

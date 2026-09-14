@@ -74,6 +74,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setPublisherFollowed(publisherId: String, followed: Boolean, displayName: String? = null) {
+        viewModelScope.launch {
+            preferencesRepository.setPublisherFollowed(publisherId, followed, displayName)
+        }
+    }
+
     fun blockKeyword(keyword: String) {
         viewModelScope.launch {
             preferencesRepository.setKeywordBlocked(keyword, true)

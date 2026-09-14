@@ -167,15 +167,14 @@ class RoomArticleRepository(
             deviceId = deviceId,
             query = query,
             readIds = readIds,
-            targetCount = if (softPages <= 2) FEED_PAGE_SIZE else FEED_PAGE_SIZE * 2,
+            targetCount = if (softPages <= 2) FEED_PAGE_SIZE else FEED_PAGE_SIZE * 3,
             maxPages = softPages,
             startCursor = null,
             hubKey = key,
         ).ifEmpty {
-            // Cold cache + everything already in durable reads → still show stories
-            // rather than leaving Trending blank after a Room wipe / failed unread pass.
-            // Videos inventory is thin: re-queue already-read clips so the hub is not empty.
-            if (existingIds.isEmpty() || isVideoHub) {
+            // Videos inventory is thin: allow already-read clips so the hub is not empty.
+            // Never clear read filters for text/image hubs — that resurrects watched news.
+            if (isVideoHub) {
                 collectUnseenArticles(
                     preferences = preferences,
                     deviceId = deviceId,
@@ -252,6 +251,7 @@ class RoomArticleRepository(
         val readIds = durableReadIds()
         val deviceId = deviceIdProvider()
         val knownIds = articleDao.getAllArticleIds().toMutableSet()
+        val knownKeys = knownIds.toMutableSet()
         var appendedCount = 0
         var pagesFetched = 0
 
@@ -277,7 +277,8 @@ class RoomArticleRepository(
                 .filter { article -> article.passesCacheVisualFilter(query.contentType) }
                 .filter { article -> article.id !in readIds }
                 .filter { article -> article.id !in knownIds }
-                .distinctBy { article -> article.id }
+                .filter { article -> article.dedupeKey() !in knownKeys }
+                .distinctBy { article -> article.dedupeKey() }
                 .toList()
             if (fresh.isNotEmpty()) {
                 val startRank = articleDao.maxFeedRank() + 1
@@ -287,6 +288,7 @@ class RoomArticleRepository(
                     },
                 )
                 knownIds.addAll(fresh.map { it.id })
+                knownKeys.addAll(fresh.map { it.dedupeKey() })
                 appendedCount = fresh.size
                 return FeedLoadMoreResult(
                     appendedCount = appendedCount,
@@ -298,6 +300,8 @@ class RoomArticleRepository(
         }
 
         rememberHubCursor(key, cursor, more)
+        // Walked max pages of already-seen inventory with cursor still open — keep
+        // hasMore so the next near-end trigger continues paging for unlimited fresh news.
         return FeedLoadMoreResult(
             appendedCount = appendedCount,
             hasMore = more,
@@ -320,7 +324,7 @@ class RoomArticleRepository(
         hubKey: HubKey,
     ): List<Article> {
         val collected = ArrayList<Article>(targetCount)
-        val collectedIds = HashSet<String>()
+        val collectedKeys = HashSet<String>()
         var cursor = startCursor
         var pagesFetched = 0
         while (collected.size < targetCount && pagesFetched < maxPages) {
@@ -340,7 +344,8 @@ class RoomArticleRepository(
             for (article in page.articles) {
                 if (!article.passesCacheVisualFilter(query.contentType)) continue
                 if (article.id in readIds) continue
-                if (!collectedIds.add(article.id)) continue
+                val key = article.dedupeKey()
+                if (!collectedKeys.add(key)) continue
                 collected.add(article)
                 if (collected.size >= targetCount) break
             }
@@ -400,8 +405,8 @@ class RoomArticleRepository(
     }
 
     private companion object {
-        const val UNSEEN_REFRESH_MAX_PAGES = 20
-        const val LOAD_MORE_MAX_PAGES = 16
+        const val UNSEEN_REFRESH_MAX_PAGES = 48
+        const val LOAD_MORE_MAX_PAGES = 40
         const val MAX_DURABLE_READ_IDS = 5_000
 
         fun Article.passesCacheVisualFilter(contentType: String): Boolean =

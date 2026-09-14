@@ -34,6 +34,11 @@ fun lumenSansFamily(): FontFamily = FontFamily(
     Font(Res.font.manrope_bold, weight = FontWeight.Bold),
 )
 
+/** Spark System typography — Manrope UI/feed; Newsreader long-form only. */
+@Composable
+fun sparkTypography(scale: Float = 1f): Typography = lumenTypography(scale)
+
+/** @deprecated Prefer [sparkTypography]. */
 @Composable
 fun lumenTypography(scale: Float = 1f): Typography {
     val serif = lumenSerifFamily()

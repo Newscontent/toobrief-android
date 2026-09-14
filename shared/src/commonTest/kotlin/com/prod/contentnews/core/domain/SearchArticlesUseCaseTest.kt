@@ -82,7 +82,11 @@ private class FakePreferencesRepository(
     override suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean) = Unit
     override suspend fun setKeywordBlocked(keyword: String, blocked: Boolean) = Unit
     override suspend fun setFavoriteTopic(topic: String, favorite: Boolean) = Unit
-    override suspend fun setPublisherFollowed(publisherId: String, followed: Boolean) = Unit
+    override suspend fun setPublisherFollowed(
+        publisherId: String,
+        followed: Boolean,
+        displayName: String?,
+    ) = Unit
     override suspend fun setFavoriteTopics(topics: Set<String>) = Unit
     override suspend fun setLanguage(language: AppLanguage) = Unit
     override suspend fun setThemeMode(themeMode: AppThemeMode) = Unit

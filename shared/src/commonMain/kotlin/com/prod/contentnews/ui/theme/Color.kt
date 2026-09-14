@@ -14,36 +14,53 @@ val NewsBlue40 = Color(0xFF1267B3)
 val CivicGreen40 = Color(0xFF1E7D3F)
 val WarmGold40 = Color(0xFF9B6200)
 
-/** Danger / breaking only — never for selected hubs or nav. */
+/** Danger / breaking only — never for selected hubs, nav, or primary CTAs. */
 val DangerRed = Color(0xFFB42318)
 val DangerRedDark = Color(0xFFF97066)
 val AlertRed40 = DangerRed
 
-/** Lumen Brief — Signal Teal brand spine. */
-val SignalTeal = Color(0xFF216B58)
-val SignalTealDark = Color(0xFF8ACDB6)
-val AccentSoft = Color(0xFFE6F1EB)
-val AccentSoftDark = Color(0xFF203B31)
+/**
+ * Spark System — Ocean Ink brand spine (calm, premium chrome).
+ * TOB launcher mark stays [TobMarkRed]; citron stays for learn / streak wins only.
+ */
+val SparkOcean = Color(0xFF0B6E99)
+val SparkOceanDark = Color(0xFF5EC4E8)
+val AccentSoft = Color(0xFFE0F2FA)
+val AccentSoftDark = Color(0xFF0F3040)
 
-/** @deprecated Use SignalTeal / FeedAccent. Kept for gradual migration. */
-val BrandRed = SignalTeal
-/** Soft accent fill for chips / selected surfaces. Prefer accent.copy(alpha) in UI. */
+/** Launcher / splash TOB tile only — not product chrome. */
+val TobMarkRed = Color(0xFFE30613)
+
+/** @deprecated Prefer [SparkOcean]. Name kept so call sites compile. */
+val ChargeRed = SparkOcean
+/** @deprecated Prefer [SparkOceanDark]. */
+val ChargeRedDark = SparkOceanDark
+
+val SparkCitron = Color(0xFFC6F135)
+val SparkCitronDark = Color(0xFFA8C92E)
+
+/** @deprecated Use SparkOcean / FeedAccent. Kept for gradual migration. */
+val SignalTeal = SparkOcean
+/** @deprecated Use SparkOceanDark. */
+val SignalTealDark = SparkOceanDark
+/** @deprecated Use SparkOcean / FeedAccent. */
+val BrandRed = SparkOcean
 val BrandRedSoft = AccentSoft
 val BrandPinkChip = AccentSoft
 
-/** Feed outer canvas — quiet cool paper / near-black. */
-val FeedCanvasLight = Color(0xFFF2F4F2)
-val FeedCanvasDark = Color(0xFF111412)
+/** Feed outer canvas — cool mist / deep night (calm baseline for Spark accents). */
+val FeedCanvasLight = Color(0xFFEEF1F6)
+val FeedCanvasDark = Color(0xFF0C0E12)
 val FeedCardSurface = Color(0xFFFFFFFF)
-val FeedCardSurfaceDark = Color(0xFF1A1E1B)
-val FeedCardInk = Color(0xFF1B211D)
-val FeedCardInkDark = Color(0xFFF1F4F1)
-val FeedCardMuted = Color(0xFF626C65)
-val FeedCardMutedDark = Color(0xFFA5B0A8)
+val FeedCardSurfaceDark = Color(0xFF171A21)
+val FeedCardInk = Color(0xFF12151C)
+val FeedCardInkDark = Color(0xFFF2F4F7)
+val FeedCardMuted = Color(0xFF5C6570)
+val FeedCardMutedDark = Color(0xFFA0A8B4)
 val FeedTopicMuted = FeedCardMuted
-val FeedAccent = SignalTeal
-val FeedTapBar = Color(0xFF1C4559)
-val FeedTapBarDark = Color(0xFF263238)
+val FeedAccent = SparkOcean
+val FeedTapBar = Color(0xFF1C2330)
+val FeedTapBarDark = Color(0xFF22262F)
 
 /** @deprecated Use feedCanvasColor() composable for theme-aware canvas. */
 val FeedCanvas = FeedCanvasDark

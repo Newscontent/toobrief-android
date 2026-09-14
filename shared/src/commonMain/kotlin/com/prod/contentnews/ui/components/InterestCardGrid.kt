@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import com.prod.contentnews.core.localization.localizedLabel
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.InterestCard
+import com.prod.contentnews.ui.theme.Dimens
+import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCardInkColor
 
@@ -38,8 +40,9 @@ fun InterestCardCell(
 ) {
     val accent = feedAccentColor()
     val ink = feedCardInkColor()
-    val shape = RoundedCornerShape(8.dp)
-    val fill = if (selected) accent.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface
+    val soft = accentSoftColor()
+    val shape = RoundedCornerShape(Dimens.ChipRadius)
+    val fill = if (selected) soft else MaterialTheme.colorScheme.surface
     val borderColor = if (selected) {
         accent.copy(alpha = 0.55f)
     } else {
