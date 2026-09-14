@@ -20,7 +20,9 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.model.encodeFavoritePublisherLabel
 import com.prod.contentnews.core.model.forIndiaEdition
+import com.prod.contentnews.core.model.parseFavoritePublisherNames
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import java.io.IOException
 import java.time.LocalDate
@@ -74,6 +76,9 @@ class DataStoreUserPreferencesRepository(
                     blockedKeywords = preferences[PreferenceKeys.blockedKeywords].orEmpty(),
                     favoriteTopics = preferences[PreferenceKeys.favoriteTopics].orEmpty(),
                     favoritePublisherIds = preferences[PreferenceKeys.favoritePublisherIds].orEmpty(),
+                    favoritePublisherNames = parseFavoritePublisherNames(
+                        preferences[PreferenceKeys.favoritePublisherLabels].orEmpty(),
+                    ),
                     language = preferences[PreferenceKeys.language]
                         .toEnumOrDefault(AppLanguage.English)
                         .let { stored ->
@@ -149,10 +154,28 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
-    override suspend fun setPublisherFollowed(publisherId: String, followed: Boolean) {
+    override suspend fun setPublisherFollowed(
+        publisherId: String,
+        followed: Boolean,
+        displayName: String?,
+    ) {
         val normalized = publisherId.trim()
-        if (normalized.isNotEmpty()) {
-            updateSet(PreferenceKeys.favoritePublisherIds, normalized, followed)
+        if (normalized.isEmpty()) return
+        dataStore.edit { preferences ->
+            val ids = preferences[PreferenceKeys.favoritePublisherIds].orEmpty()
+            preferences[PreferenceKeys.favoritePublisherIds] =
+                if (followed) ids + normalized else ids - normalized
+
+            val labels = preferences[PreferenceKeys.favoritePublisherLabels].orEmpty()
+                .filterNot { it.startsWith("$normalized||") }
+                .toMutableSet()
+            if (followed) {
+                val name = displayName?.trim().orEmpty()
+                if (name.isNotEmpty()) {
+                    labels += encodeFavoritePublisherLabel(normalized, name)
+                }
+            }
+            preferences[PreferenceKeys.favoritePublisherLabels] = labels
         }
     }
 
@@ -433,6 +456,7 @@ private object PreferenceKeys {
     val blockedKeywords = stringSetPreferencesKey("blocked_keywords")
     val favoriteTopics = stringSetPreferencesKey("favorite_topics")
     val favoritePublisherIds = stringSetPreferencesKey("favorite_publisher_ids")
+    val favoritePublisherLabels = stringSetPreferencesKey("favorite_publisher_labels")
     val language = stringPreferencesKey("language")
     val themeMode = stringPreferencesKey("theme_mode")
     val textSize = stringPreferencesKey("text_size")

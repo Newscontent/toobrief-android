@@ -1,7 +1,9 @@
 package com.prod.contentnews.feature.feed
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -123,8 +125,13 @@ import com.prod.contentnews.ui.components.FeedCardSkeleton
 import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
+import com.prod.contentnews.ui.theme.BriefSparkBurst
+import com.prod.contentnews.ui.theme.SavePulseRing
 import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
+import com.prod.contentnews.ui.theme.LocalSparkReduceMotion
+import com.prod.contentnews.ui.theme.emberProgressVisual
+import com.prod.contentnews.ui.theme.sparkRewardColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.ui.theme.relativeLuminance
 import com.prod.contentnews.util.buildCategoryImagePool
@@ -312,6 +319,7 @@ fun FeedRoute(
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = {
+                viewModel.resetSessionForFreshFeed()
                 viewModel.refresh(scrollToTop = true, announceMessage = true)
             },
             modifier = Modifier.fillMaxSize(),
@@ -393,6 +401,24 @@ fun FeedRoute(
                         FeedCardSkeleton(modifier = Modifier.fillMaxSize())
                     }
                     articles.isEmpty() -> {
+                        LaunchedEffect(
+                            selectedTopic,
+                            hubExhausted,
+                            isHubFetching,
+                            loadError,
+                            isLoadingMore,
+                            articles.size,
+                        ) {
+                            if (
+                                articles.isEmpty() &&
+                                !hubExhausted &&
+                                !isHubFetching &&
+                                !loadError &&
+                                !isLoadingMore
+                            ) {
+                                viewModel.loadMoreIfNeeded(currentIndex = 0, storyCount = 0)
+                            }
+                        }
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -412,7 +438,7 @@ fun FeedRoute(
                                     isExamTopic(selectedTopic) -> {
                                         "No exam briefs yet. Pull to refresh."
                                     }
-                                    isHubFetching -> {
+                                    isHubFetching || isLoadingMore -> {
                                         "Loading…"
                                     }
                                     else -> {
@@ -722,6 +748,7 @@ fun FeedRoute(
                                                                 viewModel.setPublisherFollowed(
                                                                     article.publisher.id,
                                                                     followed,
+                                                                    article.publisher.name,
                                                                 )
                                                             },
                                                             onTuneTopics = { viewModel.openTuneTopics(article) },
@@ -739,41 +766,72 @@ fun FeedRoute(
                                 }
                             }
                             if (showRitualProgress) {
-                                Row(
+                                val learnedN = preferences.learnedCountToday.coerceIn(0, DAILY_RITUAL_GOAL)
+                                val ritualDone = learnedN >= DAILY_RITUAL_GOAL
+                                val emberRaw = learnedN.toFloat() / DAILY_RITUAL_GOAL
+                                val emberVisual = emberProgressVisual(emberRaw)
+                                Column(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(
-                                        text = "Mind Fuel",
+                                    // Ember Progress — goal-gradient fill under Mind Fuel chrome
+                                    Box(
                                         modifier = Modifier
-                                            .clickable(onClick = viewModel::exitRitualReading)
-                                            .background(
-                                                color = feedCardSurface.copy(alpha = 0.92f),
-                                                shape = RoundedCornerShape(20.dp),
-                                            )
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            color = feedAccent,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                    )
-                                    Text(
-                                        text = ritualProgressLabel,
-                                        modifier = Modifier
-                                            .background(
+                                            .fillMaxWidth()
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(feedCardSurface.copy(alpha = 0.55f)),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(emberVisual.coerceIn(0.02f, 1f))
+                                                .height(3.dp)
+                                                .background(
+                                                    if (ritualDone) sparkRewardColor() else feedAccent,
+                                                    RoundedCornerShape(2.dp),
+                                                ),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "Mind Fuel",
+                                            modifier = Modifier
+                                                .clickable(onClick = viewModel::exitRitualReading)
+                                                .background(
+                                                    color = feedCardSurface.copy(alpha = 0.92f),
+                                                    shape = RoundedCornerShape(Dimens.ChipRadius),
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            style = MaterialTheme.typography.labelLarge.copy(
                                                 color = feedAccent,
-                                                shape = RoundedCornerShape(20.dp),
-                                            )
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                    )
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                        )
+                                        Text(
+                                            text = if (ritualDone) "Charged" else ritualProgressLabel,
+                                            modifier = Modifier
+                                                .background(
+                                                    color = if (ritualDone) sparkRewardColor() else feedAccent,
+                                                    shape = RoundedCornerShape(Dimens.ChipRadius),
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                color = if (ritualDone) {
+                                                    feedCardInk
+                                                } else {
+                                                    MaterialTheme.colorScheme.onPrimary
+                                                },
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -981,6 +1039,16 @@ private fun FeedTopicStrip(
                     }
                 }
                 val isMindFuel = topic == FeedHub.DailyRitual.displayName
+                val underlineWidth by animateDpAsState(
+                    targetValue = if (selected) 24.dp else 0.dp,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                    label = "hubUnderline",
+                )
+                val labelWeight by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = tween(180),
+                    label = "hubLabelWeight",
+                )
                 Column(
                     modifier = Modifier
                         .bringIntoViewRequester(bringIntoViewRequester)
@@ -994,8 +1062,13 @@ private fun FeedTopicStrip(
                         text = if (isMindFuel) "Mind Fuel" else stripLabelLocalized(topic, language),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) ink else muted,
+                            color = if (selected) {
+                                if (isMindFuel) accent else ink
+                            } else {
+                                muted
+                            },
                             fontSize = if (expandedLayout) 14.sp else 13.sp,
+                            letterSpacing = (0.1f + labelWeight * 0.15f).sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
@@ -1004,9 +1077,9 @@ private fun FeedTopicStrip(
                     Spacer(modifier = Modifier.height(2.dp))
                     Box(
                         modifier = Modifier
-                            .height(2.dp)
-                            .width(if (selected) 22.dp else 0.dp)
-                            .background(if (selected) accent else Color.Transparent, RoundedCornerShape(1.dp)),
+                            .height(2.5.dp)
+                            .width(underlineWidth)
+                            .background(if (selected) accent else Color.Transparent, RoundedCornerShape(2.dp)),
                     )
                 }
             }
@@ -1161,11 +1234,13 @@ fun LumenBriefCard(
 ) {
     val accent = feedAccentColor()
     val muted = feedCardMutedColor()
+    val reward = sparkRewardColor()
+    val reduceMotion = LocalSparkReduceMotion.current
     val metaSize = if (expandedLayout) 12.sp else 11.sp
     val pageAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.92f,
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
-        label = "lumenPageSettle",
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+        label = "sparkPageSettle",
     )
     val showRelated = onRelatedOpen != null && (relatedPreview != null || relatedThumbUrls.isNotEmpty())
 
@@ -1176,7 +1251,7 @@ fun LumenBriefCard(
             .alpha(pageAlpha),
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = Dimens.CardElevation),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val density = LocalDensity.current
@@ -1184,14 +1259,22 @@ fun LumenBriefCard(
             val headline = article.headline.toFeedHeadlineDisplay()
             val brief = article.feedBodyText(wordLimit = FEED_SUMMARY_WORD_LIMIT)
             val attribution = article.feedAttributionLine()
+            // Editorial hierarchy: bold punchy head, softer readable body (same sans family).
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = MaterialTheme.typography.titleLarge.fontSize * if (expandedLayout) 1.18f else 0.91f,
-                lineHeight = MaterialTheme.typography.titleLarge.lineHeight * if (expandedLayout) 1.21f else 0.96f,
-                letterSpacing = 0.sp,
+                fontSize = if (expandedLayout) 24.sp else 20.sp,
+                lineHeight = if (expandedLayout) 30.sp else 26.sp,
+                letterSpacing = (-0.2).sp,
             )
-            val briefStyle = MaterialTheme.typography.bodyMedium
+            val briefStyle = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
+                fontWeight = FontWeight.Normal,
+                fontSize = if (expandedLayout) 16.sp else 15.sp,
+                lineHeight = if (expandedLayout) 24.sp else 22.5.sp,
+                letterSpacing = 0.15.sp,
+            )
+            val briefColor = feedCardInk.copy(alpha = 0.78f)
             val attributionStyle = MaterialTheme.typography.bodySmall.copy(
                 fontSize = metaSize,
                 fontWeight = FontWeight.Medium,
@@ -1269,12 +1352,18 @@ fun LumenBriefCard(
                         )
                     }
                     if (isLearned) {
-                        Icon(
-                            Icons.Outlined.Check,
-                            contentDescription = "Read",
-                            tint = muted,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        BriefSparkBurst(
+                            active = isLearned,
+                            color = reward,
+                            reduceMotion = reduceMotion,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Check,
+                                contentDescription = "Read",
+                                tint = reward,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onToggleSpeak,
@@ -1287,16 +1376,22 @@ fun LumenBriefCard(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    IconButton(
-                        onClick = { onSavedChange(!article.isSaved) },
-                        modifier = Modifier.size(36.dp),
+                    SavePulseRing(
+                        saved = article.isSaved,
+                        ringColor = accent,
+                        reduceMotion = reduceMotion,
                     ) {
-                        Icon(
-                            imageVector = if (article.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = if (article.isSaved) "Saved" else "Save",
-                            tint = feedCardInk,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        IconButton(
+                            onClick = { onSavedChange(!article.isSaved) },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (article.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = if (article.isSaved) "Saved" else "Save",
+                                tint = if (article.isSaved) accent else feedCardInk,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onShare,
@@ -1330,7 +1425,7 @@ fun LumenBriefCard(
                         Text(
                             text = brief,
                             style = briefStyle,
-                            color = muted,
+                            color = briefColor,
                         )
                     }
                 }

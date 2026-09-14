@@ -1,7 +1,9 @@
 package com.prod.contentnews.feature.ritual
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -21,9 +24,9 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -36,10 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.core.auth.AuthRepository
@@ -47,6 +52,10 @@ import com.prod.contentnews.core.model.DAILY_RITUAL_BADGE_DAYS
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.feature.settings.GoogleSignInButton
+import com.prod.contentnews.ui.theme.Dimens
+import com.prod.contentnews.ui.theme.emberProgressVisual
+import com.prod.contentnews.ui.theme.feedAccentColor
+import com.prod.contentnews.ui.theme.sparkRewardColor
 
 private val MindFuelGoals = listOf(
     "Stay sharp every morning",
@@ -148,28 +157,56 @@ fun RitualDashboardScreen(
     val streak = preferences.learnedStreakDays
     val wrapped = remember(preferences) { buildMindFuelWrapped(preferences) }
     val colors = MaterialTheme.colorScheme
+    val accent = feedAccentColor()
+    val citron = sparkRewardColor()
+    val emberVisual = emberProgressVisual(learned.toFloat() / DAILY_RITUAL_GOAL)
     Column(
         modifier = modifier.fillMaxSize().background(feedCardSurface)
             .verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         RitualHeading(title = "Mind Fuel", subtitle = "Your daily reading", ink = feedCardInk)
+        if (goalDone) {
+            ChargeCompleteCard(
+                streakDays = streak,
+                onShare = onShareWrapped,
+                ink = feedCardInk,
+                citron = citron,
+            )
+        }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             ReadingStat(value = "$learned / $DAILY_RITUAL_GOAL", label = "Briefs today", modifier = Modifier.weight(1f))
             ReadingStat(value = "$streak", label = "Day streak", modifier = Modifier.weight(1f))
         }
-        LinearProgressIndicator(
-            progress = { learned.toFloat() / DAILY_RITUAL_GOAL },
-            modifier = Modifier.fillMaxWidth().height(6.dp),
-            color = colors.primary,
-            trackColor = colors.surfaceVariant,
-        )
+        // Ember Progress — accelerates visually near goal (goal-gradient)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(colors.surfaceVariant),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(emberVisual.coerceIn(0.02f, 1f))
+                    .height(6.dp)
+                    .background(if (goalDone) citron else accent, RoundedCornerShape(3.dp)),
+            )
+        }
         Text(
-            text = if (goalDone) "Today's reading complete" else "${DAILY_RITUAL_GOAL - learned} briefs remaining today",
+            text = if (goalDone) "Mind charged for today" else "${DAILY_RITUAL_GOAL - learned} briefs remaining today",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
         )
-        Button(onClick = onStartReading, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        Button(
+            onClick = onStartReading,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (goalDone) citron else accent,
+                contentColor = if (goalDone) feedCardInk else colors.onPrimary,
+            ),
+            shape = RoundedCornerShape(Dimens.FieldRadius),
+        ) {
             Text(
                 text = when {
                     goalDone -> "Keep exploring"
@@ -196,7 +233,7 @@ fun RitualDashboardScreen(
                     Icon(
                         Icons.Outlined.CheckCircle,
                         contentDescription = null,
-                        tint = if (completed) colors.primary else colors.outlineVariant,
+                        tint = if (completed) citron else colors.outlineVariant,
                         modifier = Modifier.size(24.dp),
                     )
                     Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -215,11 +252,16 @@ fun RitualDashboardScreen(
                 Icon(
                     if (unlocked) Icons.Outlined.CheckCircle else Icons.Outlined.Lock,
                     contentDescription = null,
-                    tint = if (unlocked) colors.primary else colors.onSurfaceVariant,
+                    tint = if (unlocked) citron else colors.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
                 Text("$days-day streak", style = MaterialTheme.typography.bodyLarge, color = feedCardInk, modifier = Modifier.weight(1f))
-                Text(if (unlocked) "Unlocked" else "${days - streak} to go", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text(
+                    if (unlocked) "Unlocked" else "${days - streak} to go",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (unlocked) citron else colors.onSurfaceVariant,
+                    fontWeight = if (unlocked) FontWeight.SemiBold else FontWeight.Medium,
+                )
             }
         }
         HorizontalDivider(color = colors.outlineVariant)
@@ -233,7 +275,48 @@ fun RitualDashboardScreen(
             Text("Invite friends", modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
         }
         if (preferences.hasMindFuelForTwoBadge) {
-            Text("Mind Fuel for 2 unlocked", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            Text("Mind Fuel for 2 unlocked", style = MaterialTheme.typography.labelLarge, color = citron)
+        }
+    }
+}
+
+@Composable
+private fun ChargeCompleteCard(
+    streakDays: Int,
+    onShare: () -> Unit,
+    ink: Color,
+    citron: Color,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(2.dp, citron, RoundedCornerShape(Dimens.CardRadius))
+            .background(citron.copy(alpha = 0.12f), RoundedCornerShape(Dimens.CardRadius))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "Mind charged",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = ink,
+        )
+        Text(
+            text = if (streakDays > 0) {
+                "Today's ritual is done. Streak $streakDays — share the spark."
+            } else {
+                "Today's ritual is done. Come back tomorrow to light the streak."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = ink.copy(alpha = 0.78f),
+        )
+        OutlinedButton(
+            onClick = onShare,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            shape = RoundedCornerShape(Dimens.FieldRadius),
+        ) {
+            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("Share the charge", modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
         }
     }
 }

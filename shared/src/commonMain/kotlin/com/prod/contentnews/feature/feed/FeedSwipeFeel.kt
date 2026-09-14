@@ -1,6 +1,5 @@
 package com.prod.contentnews.feature.feed
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.Modifier
@@ -15,23 +14,24 @@ import kotlin.math.absoluteValue
  * while the leaving/entering card scales and fades for punch.
  */
 
-/** Firm, almost-bounce-free settle — TikTok/Reels snap, not a soft settle. */
+/** Spark snappy settle — firm lock-in for peak–end card settle dopamine. */
 val FeedSwipeSnapSpec = spring<Float>(
-    dampingRatio = 0.9f,
-    stiffness = Spring.StiffnessMedium,
+    dampingRatio = 0.86f,
+    // Between Medium (1500) and High (10000); StiffnessMediumHigh isn't in this Compose set.
+    stiffness = 2800f,
 )
 
 /**
  * Commit to the next page once drag passes this fraction of page size.
  * Lower than the default 0.5 so a decisive fling locks in sooner.
  */
-const val FeedSwipeSnapPositionalThreshold = 0.28f
+const val FeedSwipeSnapPositionalThreshold = 0.26f
 
-/** Scale at full page offset (leaving / approaching). */
-const val ReelSnapMinScale = 0.88f
+/** Scale at full page offset (leaving / approaching) — next-brief tease. */
+const val ReelSnapMinScale = 0.90f
 
 /** Alpha at full page offset. */
-const val ReelSnapMinAlpha = 0.55f
+const val ReelSnapMinAlpha = 0.62f
 
 data class ReelSnapValues(
     val progress: Float,

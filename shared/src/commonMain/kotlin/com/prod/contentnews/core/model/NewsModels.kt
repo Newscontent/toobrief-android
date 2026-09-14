@@ -149,6 +149,11 @@ data class UserNewsPreferences(
     val favoriteTopics: Set<String> = emptySet(),
     /** Publisher ids the user Follows — soft-boost in Mix. */
     val favoritePublisherIds: Set<String> = emptySet(),
+    /**
+     * Display names for Followed publishers (id → name).
+     * Populated when the user taps Follow on a feed card.
+     */
+    val favoritePublisherNames: Map<String, String> = emptyMap(),
     val language: AppLanguage = AppLanguage.English,
     val themeMode: AppThemeMode = AppThemeMode.System,
     val textSize: TextSizePreference = TextSizePreference.Default,
@@ -198,6 +203,36 @@ data class UserNewsPreferences(
 
 /** Daily Ritual reading goal (learned stories per calendar day). */
 const val DAILY_RITUAL_GOAL = 10
+
+private const val PUBLISHER_LABEL_SEP = "||"
+
+/** Encode Followed publisher id + display name for DataStore string-set storage. */
+fun encodeFavoritePublisherLabel(id: String, name: String): String =
+    "${id.trim()}$PUBLISHER_LABEL_SEP${name.trim()}"
+
+/** Parse encoded Follow labels into id → name. Drops blank entries. */
+fun parseFavoritePublisherNames(encoded: Set<String>): Map<String, String> {
+    if (encoded.isEmpty()) return emptyMap()
+    return encoded.mapNotNull { raw ->
+        val sep = raw.indexOf(PUBLISHER_LABEL_SEP)
+        if (sep <= 0) return@mapNotNull null
+        val id = raw.substring(0, sep).trim()
+        val name = raw.substring(sep + PUBLISHER_LABEL_SEP.length).trim()
+        if (id.isEmpty() || name.isEmpty()) null else id to name
+    }.toMap()
+}
+
+/** Humanize a publisher id when no display name was stored. */
+fun displayNameForFollowedPublisher(id: String, names: Map<String, String>): String {
+    names[id]?.takeIf { it.isNotBlank() }?.let { return it }
+    return id.replace('_', ' ').replace('-', ' ').trim()
+        .split(' ')
+        .filter { it.isNotEmpty() }
+        .joinToString(" ") { part ->
+            part.replaceFirstChar { ch -> ch.uppercaseChar() }
+        }
+        .ifBlank { id }
+}
 
 /** Daily Spark Drop size (Reels-style 2-minute habit). */
 const val DAILY_SPARK_DROP_SIZE = 5

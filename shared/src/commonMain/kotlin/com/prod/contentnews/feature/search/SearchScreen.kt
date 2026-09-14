@@ -2,6 +2,7 @@ package com.prod.contentnews.feature.search
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -50,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
@@ -63,6 +66,8 @@ import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
+import com.prod.contentnews.ui.theme.feedCardInkColor
+import com.prod.contentnews.ui.theme.feedCardMutedColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.util.feedSummaryText
 import com.prod.contentnews.util.heroImageModel
@@ -88,6 +93,8 @@ private val MindFuelMosaic = listOf(
 )
 
 private const val SEARCH_PAGE_SIZE = 13
+private val DiscoverPanelRadius = RoundedCornerShape(18.dp)
+private val DiscoverChipRadius = RoundedCornerShape(12.dp)
 
 @Composable
 fun SearchRoute(
@@ -111,6 +118,9 @@ fun SearchRoute(
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     val canvas = feedCanvasColor()
     val cardSurface = feedCardSurfaceColor()
+    val ink = feedCardInkColor()
+    val muted = feedCardMutedColor()
+    val accent = feedAccentColor()
     var visibleCount by remember(query, selectedDiscover) { mutableStateOf(SEARCH_PAGE_SIZE) }
     val featured = results.firstOrNull()
     val listArticles = if (featured == null) {
@@ -121,6 +131,8 @@ fun SearchRoute(
     val canShowMore = results.size > visibleCount
     val nowMillis = remember { kotlin.time.Clock.System.now().toEpochMilliseconds() }
     val breakingStories = remember(results) { results.take(5) }
+    val magazineHero = breakingStories.firstOrNull()
+    val latestStories = remember(breakingStories) { breakingStories.drop(1) }
     val todayStories = remember(results, nowMillis, breakingStories) {
         val used = breakingStories.map { it.id }.toHashSet()
         results
@@ -160,204 +172,300 @@ fun SearchRoute(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(canvas)
-            .padding(horizontal = Dimens.ScreenHorizontal),
-        verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
+            .background(canvas),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Text(
-                text = "Discover",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
-            )
-            OutlinedTextField(
-                value = query,
-                onValueChange = viewModel::setQuery,
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = feedAccentColor())
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.setQuery("") }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                placeholder = { Text("Search news…") },
-                singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                ),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                    onSearch = { viewModel.commitRecentSearch() },
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                shape = RoundedCornerShape(Dimens.FieldRadius),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = cardSurface,
-                    unfocusedContainerColor = cardSurface,
-                    focusedBorderColor = feedAccentColor(),
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                ),
+            DiscoverHeroHeader(
+                accent = accent,
+                ink = ink,
+                muted = muted,
+                canvas = canvas,
             )
         }
 
         item {
-            TopicChipRow(
-                topics = DiscoverCategory.entries.map { it.label },
-                selected = selectedDiscover?.label.orEmpty(),
-                onTopic = { topic ->
-                    val category = DiscoverCategory.fromLabel(topic)
-                    viewModel.selectDiscover(category)
-                },
-            )
+            Column(
+                modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DiscoverSearchField(
+                    query = query,
+                    onQueryChange = viewModel::setQuery,
+                    onClear = { viewModel.setQuery("") },
+                    onSearch = viewModel::commitRecentSearch,
+                    cardSurface = cardSurface,
+                    accent = accent,
+                    muted = muted,
+                )
+                TopicChipRow(
+                    topics = DiscoverCategory.entries.map { it.label },
+                    selected = selectedDiscover?.label.orEmpty(),
+                    onTopic = { topic ->
+                        val category = DiscoverCategory.fromLabel(topic)
+                        viewModel.selectDiscover(category)
+                    },
+                    accent = accent,
+                    ink = ink,
+                    cardSurface = cardSurface,
+                )
+            }
         }
 
         if (query.isBlank() && selectedDiscover == null) {
-            if (breakingStories.isNotEmpty()) {
+            if (magazineHero != null) {
                 item {
-                    DiscoverSectionHeader(
-                        title = "Latest stories",
-                        subtitle = "",
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        DiscoverSectionHeader(
+                            title = "Spotlight",
+                            subtitle = "Start here",
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                        )
+                        FeaturedStoryCard(
+                            article = magazineHero,
+                            apiBaseUrl = dependencies.apiBaseUrl,
+                            cardSurface = cardSurface,
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                            onOpen = { openFromSection("breaking", magazineHero.id) },
+                            onSavedChange = {
+                                viewModel.setSaved(magazineHero.id, !magazineHero.isSaved)
+                            },
+                        )
+                    }
                 }
-                items(breakingStories, key = { "breaking-${it.id}" }) { article ->
-                    DiscoverStoryRow(
-                        article = article,
-                        apiBaseUrl = dependencies.apiBaseUrl,
-                        cardSurface = cardSurface,
-                        onOpen = { openFromSection("breaking", article.id) },
-                        onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
-                    )
+            }
+
+            if (latestStories.isNotEmpty()) {
+                item {
+                    Column(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        DiscoverSectionHeader(
+                            title = "Latest stories",
+                            subtitle = "Fresh briefs worth your attention",
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                        )
+                    }
+                }
+                items(latestStories, key = { "breaking-${it.id}" }) { article ->
+                    Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        DiscoverStoryRow(
+                            article = article,
+                            apiBaseUrl = dependencies.apiBaseUrl,
+                            cardSurface = cardSurface,
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                            onOpen = { openFromSection("breaking", article.id) },
+                            onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
+                        )
+                    }
                 }
             }
 
             if (todayStories.isNotEmpty()) {
                 item {
-                    DiscoverSectionHeader(
-                        title = "Today",
-                        subtitle = "Stories from the last 24 hours",
-                    )
+                    Column(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        DiscoverSectionHeader(
+                            title = "Today",
+                            subtitle = "Stories from the last 24 hours",
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                        )
+                    }
                 }
                 items(todayStories, key = { "today-${it.id}" }) { article ->
-                    DiscoverStoryRow(
-                        article = article,
-                        apiBaseUrl = dependencies.apiBaseUrl,
-                        cardSurface = cardSurface,
-                        onOpen = { openFromSection("today", article.id) },
-                        onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
-                    )
+                    Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        DiscoverStoryRow(
+                            article = article,
+                            apiBaseUrl = dependencies.apiBaseUrl,
+                            cardSurface = cardSurface,
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                            onOpen = { openFromSection("today", article.id) },
+                            onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
+                        )
+                    }
                 }
             }
 
             if (localStories.isNotEmpty()) {
                 item {
-                    DiscoverSectionHeader(
-                        title = "Local · ${preferences.region.displayName}",
-                        subtitle = "Closer to your region",
-                    )
+                    Column(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        DiscoverSectionHeader(
+                            title = "Local · ${preferences.region.displayName}",
+                            subtitle = "Closer to where you are",
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                        )
+                    }
                 }
                 items(localStories, key = { "local-${it.id}" }) { article ->
-                    DiscoverStoryRow(
-                        article = article,
-                        apiBaseUrl = dependencies.apiBaseUrl,
-                        cardSurface = cardSurface,
-                        onOpen = { openFromSection("local", article.id) },
-                        onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
-                    )
+                    Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        DiscoverStoryRow(
+                            article = article,
+                            apiBaseUrl = dependencies.apiBaseUrl,
+                            cardSurface = cardSurface,
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                            onOpen = { openFromSection("local", article.id) },
+                            onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
+                        )
+                    }
                 }
             }
 
             if (sources.isNotEmpty()) {
                 item {
-                    DiscoverSectionHeader(
-                        title = "Sources",
-                        subtitle = "Browse publishers and authors",
-                    )
-                    SourceChipRow(
-                        publishers = sources,
-                        onPublisher = { publisher ->
-                            scope.launch {
-                                dependencies.newsAnalytics.recordDiscoverSectionTap("sources")
-                            }
-                            viewModel.setQuery(publisher.name)
-                        },
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        DiscoverSectionHeader(
+                            title = "Sources",
+                            subtitle = "Browse publishers",
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                        )
+                        SourceChipRow(
+                            publishers = sources,
+                            onPublisher = { publisher ->
+                                scope.launch {
+                                    dependencies.newsAnalytics.recordDiscoverSectionTap("sources")
+                                }
+                                viewModel.setQuery(publisher.name)
+                            },
+                            accent = accent,
+                            ink = ink,
+                            cardSurface = cardSurface,
+                        )
+                    }
                 }
             }
 
             if (breakingStories.isEmpty() && todayStories.isEmpty() && localStories.isEmpty()) {
                 item {
-                    EmptyDiscoverState(query = "", cardSurface = cardSurface)
+                    Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        EmptyDiscoverState(
+                            query = "",
+                            cardSurface = cardSurface,
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                        )
+                    }
                 }
             }
 
             item {
-                Text(
-                    text = "Explore more",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                MindFuelMosaicGrid(
-                    lanes = MindFuelMosaic,
-                    cardSurface = cardSurface,
-                    onLane = viewModel::setQuery,
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DiscoverSectionHeader(
+                        title = "Explore more",
+                        subtitle = "Mind Fuel lanes to dive into",
+                        ink = ink,
+                        muted = muted,
+                        accent = accent,
+                    )
+                    MindFuelMosaicGrid(
+                        lanes = MindFuelMosaic,
+                        cardSurface = cardSurface,
+                        accent = accent,
+                        ink = ink,
+                        muted = muted,
+                        onLane = viewModel::setQuery,
+                    )
+                }
             }
         }
 
         if (query.isBlank() && preferences.recentSearches.isNotEmpty()) {
             item {
-                RecentSearchesRow(
-                    recentSearches = preferences.recentSearches.take(6),
-                    onSearch = viewModel::setQuery,
-                    onClearAll = viewModel::clearRecentSearches,
-                )
+                Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                    RecentSearchesRow(
+                        recentSearches = preferences.recentSearches.take(6),
+                        onSearch = viewModel::setQuery,
+                        onClearAll = viewModel::clearRecentSearches,
+                        cardSurface = cardSurface,
+                        ink = ink,
+                        muted = muted,
+                        accent = accent,
+                    )
+                }
             }
         }
 
         if (query.isNotBlank() || selectedDiscover != null) {
             item {
-                Text(
-                    text = "Results",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            if (featured != null) {
-                item {
-                    FeaturedStoryCard(
-                        article = featured,
-                        apiBaseUrl = dependencies.apiBaseUrl,
-                        cardSurface = cardSurface,
-                        onOpen = { onOpenArticle(featured.id) },
-                        onSavedChange = { viewModel.setSaved(featured.id, !featured.isSaved) },
+                Column(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                    DiscoverSectionHeader(
+                        title = "Results",
+                        subtitle = when {
+                            selectedDiscover != null -> selectedDiscover!!.label
+                            else -> "Matching \"$query\""
+                        },
+                        ink = ink,
+                        muted = muted,
+                        accent = accent,
                     )
                 }
             }
 
+            if (featured != null) {
+                item {
+                    Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        FeaturedStoryCard(
+                            article = featured,
+                            apiBaseUrl = dependencies.apiBaseUrl,
+                            cardSurface = cardSurface,
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                            onOpen = { onOpenArticle(featured.id) },
+                            onSavedChange = { viewModel.setSaved(featured.id, !featured.isSaved) },
+                        )
+                    }
+                }
+            }
+
             items(listArticles, key = { it.id }) { article ->
-                DiscoverStoryRow(
-                    article = article,
-                    apiBaseUrl = dependencies.apiBaseUrl,
-                    cardSurface = cardSurface,
-                    onOpen = { onOpenArticle(article.id) },
-                    onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
-                )
+                Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                    DiscoverStoryRow(
+                        article = article,
+                        apiBaseUrl = dependencies.apiBaseUrl,
+                        cardSurface = cardSurface,
+                        ink = ink,
+                        muted = muted,
+                        accent = accent,
+                        onOpen = { onOpenArticle(article.id) },
+                        onSavedChange = { viewModel.setSaved(article.id, !article.isSaved) },
+                    )
+                }
             }
 
             if (canShowMore) {
                 item {
                     TextButton(
                         onClick = { visibleCount += SEARCH_PAGE_SIZE },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimens.ScreenHorizontal),
                     ) {
-                        Text(strings.showMore)
+                        Text(strings.showMore, color = accent, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -370,40 +478,163 @@ fun SearchRoute(
                             .padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(color = feedAccentColor())
+                        CircularProgressIndicator(color = accent)
                     }
                 }
             } else if (results.isEmpty()) {
                 item {
-                    EmptyDiscoverState(query = query, cardSurface = cardSurface)
+                    Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
+                        EmptyDiscoverState(
+                            query = query,
+                            cardSurface = cardSurface,
+                            ink = ink,
+                            muted = muted,
+                            accent = accent,
+                        )
+                    }
                 }
             }
         }
 
         item {
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(28.dp))
         }
     }
+}
+
+@Composable
+private fun DiscoverHeroHeader(
+    accent: Color,
+    ink: Color,
+    muted: Color,
+    canvas: Color,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        accent.copy(alpha = 0.14f),
+                        accent.copy(alpha = 0.04f),
+                        canvas,
+                    ),
+                ),
+            )
+            .padding(horizontal = Dimens.ScreenHorizontal)
+            .padding(top = 14.dp, bottom = 8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Discover",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = ink,
+                )
+                Text(
+                    text = "Search, explore lanes, and find your next brief",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSearch: () -> Unit,
+    cardSurface: Color,
+    accent: Color,
+    muted: Color,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        leadingIcon = {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = accent)
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = onClear) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = muted)
+                }
+            }
+        },
+        placeholder = {
+            Text("Search news, topics, sources…", color = muted)
+        },
+        singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+        ),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+            onSearch = { onSearch() },
+        ),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = cardSurface,
+            unfocusedContainerColor = cardSurface,
+            focusedBorderColor = accent,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+            cursorColor = accent,
+        ),
+    )
 }
 
 @Composable
 private fun DiscoverSectionHeader(
     title: String,
     subtitle: String,
+    ink: Color,
+    muted: Color,
+    accent: Color,
 ) {
-    Column(modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) {
+    Column(modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = ink,
         )
         if (subtitle.isNotBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = muted,
             )
         }
+        Box(
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .height(3.dp)
+                .fillMaxWidth(0.16f)
+                .clip(RoundedCornerShape(2.dp))
+                .background(accent),
+        )
     }
 }
 
@@ -411,27 +642,51 @@ private fun DiscoverSectionHeader(
 private fun SourceChipRow(
     publishers: List<Publisher>,
     onPublisher: (Publisher) -> Unit,
+    accent: Color,
+    ink: Color,
+    cardSurface: Color,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         publishers.forEach { publisher ->
-            Surface(
+            Row(
                 modifier = Modifier
                     .heightIn(min = Dimens.MinTouch)
-                    .clickable { onPublisher(publisher) },
-                shape = RoundedCornerShape(Dimens.ChipRadius),
-                color = feedCardSurfaceColor(),
+                    .clip(DiscoverChipRadius)
+                    .background(cardSurface)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        DiscoverChipRadius,
+                    )
+                    .clickable { onPublisher(publisher) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = publisher.name.firstOrNull()?.uppercaseChar()?.toString() ?: "·",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                    )
+                }
                 Text(
                     text = publisher.name,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -474,34 +729,47 @@ private fun Article.matchesLocalRegion(region: NewsRegion): Boolean {
 private fun MindFuelMosaicGrid(
     lanes: List<MosaicLane>,
     cardSurface: Color,
+    accent: Color,
+    ink: Color,
+    muted: Color,
     onLane: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         lanes.chunked(2).forEach { rowLanes ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 rowLanes.forEach { lane ->
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onLane(lane.query) },
-                        shape = RoundedCornerShape(Dimens.CardRadius),
-                        color = cardSurface,
+                            .clip(DiscoverPanelRadius)
+                            .background(cardSurface)
+                            .border(1.dp, accent.copy(alpha = 0.16f), DiscoverPanelRadius)
+                            .clickable { onLane(lane.query) }
+                            .padding(14.dp),
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(accent),
+                            )
                             Text(
                                 text = lane.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
+                                color = ink,
                             )
                             Text(
                                 text = lane.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                color = muted,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                                lineHeight = 16.sp,
                             )
                         }
                     }
@@ -519,6 +787,9 @@ private fun TopicChipRow(
     topics: List<String>,
     selected: String,
     onTopic: (String) -> Unit,
+    accent: Color,
+    ink: Color,
+    cardSurface: Color,
 ) {
     Row(
         modifier = Modifier
@@ -529,19 +800,23 @@ private fun TopicChipRow(
         topics.forEach { topic ->
             val isSelected = selected.equals(topic, ignoreCase = true)
             Surface(
-                modifier = Modifier.heightIn(min = Dimens.MinTouch).clickable {
-                    onTopic(if (isSelected) "" else topic)
-                },
-                shape = RoundedCornerShape(Dimens.ChipRadius),
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else feedCardSurfaceColor(),
-                border = BorderStroke(1.dp, if (isSelected) feedAccentColor() else MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .heightIn(min = Dimens.MinTouch)
+                    .clickable { onTopic(if (isSelected) "" else topic) },
+                shape = DiscoverChipRadius,
+                color = if (isSelected) accent else cardSurface,
+                border = BorderStroke(
+                    1.dp,
+                    if (isSelected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                ),
+                shadowElevation = if (isSelected) 1.dp else 0.dp,
             ) {
                 Text(
                     text = topic,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else ink,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 )
             }
         }
@@ -553,20 +828,37 @@ private fun RecentSearchesRow(
     recentSearches: List<String>,
     onSearch: (String) -> Unit,
     onClearAll: () -> Unit,
+    cardSurface: Color,
+    ink: Color,
+    muted: Color,
+    accent: Color,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(DiscoverPanelRadius)
+            .background(cardSurface)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                DiscoverPanelRadius,
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Recent",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "Recent searches",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = ink,
             )
             TextButton(onClick = onClearAll) {
-                Text("Clear")
+                Text("Clear", color = accent, fontWeight = FontWeight.SemiBold)
             }
         }
         Row(
@@ -574,17 +866,17 @@ private fun RecentSearchesRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             recentSearches.forEach { term ->
-                Surface(
-                    modifier = Modifier.clickable { onSearch(term) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    Text(
-                        text = term,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
+                Text(
+                    text = term,
+                    modifier = Modifier
+                        .clip(DiscoverChipRadius)
+                        .background(accent.copy(alpha = 0.08f))
+                        .clickable { onSearch(term) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = ink,
+                )
             }
         }
     }
@@ -595,97 +887,128 @@ private fun FeaturedStoryCard(
     article: Article,
     apiBaseUrl: String,
     cardSurface: Color,
+    ink: Color,
+    muted: Color,
+    accent: Color,
     onOpen: () -> Unit,
     onSavedChange: () -> Unit,
 ) {
-    val imageModel = article.heroImageModel(apiBaseUrl, widthPx = 360)
+    val imageModel = article.heroImageModel(apiBaseUrl, widthPx = 720)
     val imageRequest = rememberHeroImageRequest(
         imageModel,
-        widthPx = 360,
-        heightPx = 210,
+        widthPx = 720,
+        heightPx = 420,
         placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )
 
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(DiscoverPanelRadius)
+            .background(cardSurface)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                DiscoverPanelRadius,
+            )
             .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(Dimens.CardRadius),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        color = cardSurface,
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp),
-            ) {
-                if (imageRequest != null) {
-                    AsyncImage(
-                        model = imageRequest,
-                        contentDescription = article.headline,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    )
-                }
-                Text(
-                    text = article.category.displayName,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp),
+        ) {
+            if (imageRequest != null) {
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = article.headline,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp)
-                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
             }
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)),
+                        ),
+                    ),
+            )
+            Text(
+                text = "SPARK",
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+                    .clip(DiscoverChipRadius)
+                    .background(accent)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimary,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            )
+            Text(
+                text = article.category.displayName,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .clip(DiscoverChipRadius)
+                    .background(Color.White.copy(alpha = 0.92f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = ink,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = article.headline.sanitizeNewsText(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = ink,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${article.publisher.name} · ${article.relativePublishedTime()}",
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = article.headline.sanitizeNewsText(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "${article.publisher.name} · ${article.relativePublishedTime()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = article.feedSummaryText().orEmpty(),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    lineHeight = 20.sp,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = article.feedSummaryText().orEmpty(),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                IconButton(onClick = onSavedChange) {
+                    Icon(
+                        imageVector = if (article.isSaved) {
+                            Icons.Outlined.Bookmark
+                        } else {
+                            Icons.Outlined.BookmarkBorder
+                        },
+                        contentDescription = if (article.isSaved) "Remove bookmark" else "Save",
+                        tint = if (article.isSaved) accent else muted,
                     )
-                    IconButton(onClick = onSavedChange) {
-                        Icon(
-                            imageVector = if (article.isSaved) {
-                                Icons.Outlined.Bookmark
-                            } else {
-                                Icons.Outlined.BookmarkBorder
-                            },
-                            contentDescription = if (article.isSaved) "Remove bookmark" else "Save",
-                            tint = if (article.isSaved) feedAccentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }
@@ -697,75 +1020,87 @@ private fun DiscoverStoryRow(
     article: Article,
     apiBaseUrl: String,
     cardSurface: Color,
+    ink: Color,
+    muted: Color,
+    accent: Color,
     onOpen: () -> Unit,
     onSavedChange: () -> Unit,
 ) {
     val imageModel = article.heroImageModel(apiBaseUrl, widthPx = 240)
     val imageRequest = rememberHeroImageRequest(imageModel, widthPx = 240, heightPx = 240)
 
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(Dimens.CardRadius),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        color = cardSurface,
+            .clip(DiscoverPanelRadius)
+            .background(cardSurface)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                DiscoverPanelRadius,
+            )
+            .clickable(onClick = onOpen)
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier
+                .size(78.dp)
+                .clip(RoundedCornerShape(12.dp)),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(6.dp)),
-            ) {
-                if (imageRequest != null) {
-                    AsyncImage(
-                        model = imageRequest,
-                        contentDescription = article.headline,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
+            if (imageRequest != null) {
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = article.headline,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                text = article.category.displayName.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                letterSpacing = 0.5.sp,
+            )
+            Text(
+                text = article.headline.sanitizeNewsText(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = ink,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${article.publisher.name} · ${article.relativePublishedTime()}",
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onSavedChange) {
+            Icon(
+                imageVector = if (article.isSaved) {
+                    Icons.Outlined.Bookmark
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = article.headline.sanitizeNewsText(),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${article.publisher.name} · ${article.relativePublishedTime()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = onSavedChange) {
-                Icon(
-                    imageVector = if (article.isSaved) {
-                        Icons.Outlined.Bookmark
-                    } else {
-                        Icons.Outlined.BookmarkBorder
-                    },
-                    contentDescription = if (article.isSaved) "Remove bookmark" else "Save",
-                    tint = if (article.isSaved) feedAccentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+                    Icons.Outlined.BookmarkBorder
+                },
+                contentDescription = if (article.isSaved) "Remove bookmark" else "Save",
+                tint = if (article.isSaved) accent else muted,
+            )
         }
     }
 }
@@ -774,20 +1109,47 @@ private fun DiscoverStoryRow(
 private fun EmptyDiscoverState(
     query: String,
     cardSurface: Color,
+    ink: Color,
+    muted: Color,
+    accent: Color,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = Color.Transparent,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(DiscoverPanelRadius)
+            .background(cardSurface)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                DiscoverPanelRadius,
+            )
+            .padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = accent)
+        }
+        Text(
+            text = if (query.isBlank()) "Nothing here yet" else "No matches",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = ink,
+        )
         Text(
             text = if (query.isBlank()) {
-                "No stories available yet."
+                "Fresh stories will appear as the feed fills. Try Explore lanes below."
             } else {
-                "No stories for \"$query\". Try another topic."
+                "No stories for \"$query\". Try another topic or source."
             },
-            modifier = Modifier.padding(18.dp),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = muted,
         )
     }
 }

@@ -158,7 +158,10 @@ class FeedViewModel(
         filterArticlesByTopic(articles, topic, prefs)
             .distinctBy { article -> article.dedupeKey() }
             .filter { article ->
-                article.id == pinned || article.id !in sessionSeenIds
+                // Always keep the card under the user's thumb; hide everything else
+                // already watched this session or marked read (no repeats after refresh).
+                article.id == pinned ||
+                    (article.id !in sessionSeenIds && !article.isRead)
             }
     }.stateIn(
         scope = viewModelScope,
@@ -318,15 +321,28 @@ class FeedViewModel(
         _refreshMessage.value = null
     }
 
-    /** Clear in-session hides so a cold open / rebuild can resurface unread stories. */
+    /**
+     * Clear pager pin so cold open / PTR can land on a fresh head card.
+     * Queue the card currently on screen as seen so hard refresh does not repeat it.
+     * Session-seen ids stay until [flushSessionSeenAsRead] so refresh never races
+     * ahead of durable write and resurrects the same stories.
+     */
     fun resetSessionForFreshFeed() {
-        if (sessionSeenIds.isNotEmpty()) {
-            sessionSeenIds.clear()
-            _sessionSeenRevision.value += 1
-        }
+        previousVisibleArticleId?.takeIf { it.isNotBlank() }?.let { sessionSeenIds.add(it) }
         previousVisibleArticleId = null
         lastTrackedArticleId = null
         lastTrackedPostcardId = null
+    }
+
+    /** Await durable marks for every swiped card before rebuilding unread inventory. */
+    private suspend fun flushSessionSeenAsRead() {
+        val watched = sessionSeenIds.toList()
+        if (watched.isEmpty()) return
+        watched.forEach { id ->
+            runCatching { markArticleRead(id, 0L) }
+        }
+        sessionSeenIds.clear()
+        _sessionSeenRevision.value += 1
     }
 
     private var refreshGeneration = 0
@@ -438,11 +454,16 @@ class FeedViewModel(
                     maxUnseenPages = when {
                         softHubRefresh && isPriorityWarmHub(topicAtStart) -> 2
                         softHubRefresh -> 1
-                        else -> 20
+                        // Hard refresh / rebuild: walk deep so users always get fresh inventory.
+                        else -> 40
                     },
                     skipRemoteSync = softHubRefresh,
                     skipRssOverlay = softHubRefresh,
                 )
+                if (!softHubRefresh) {
+                    // Await durable marks so collectUnseen cannot re-serve swiped cards.
+                    flushSessionSeenAsRead()
+                }
                 val refreshResult = runCatching { refreshNews(feedQuery) }
                 val hasCachedArticles = allArticles.value.isNotEmpty()
                 val failureDetail = refreshResult.exceptionOrNull()?.message.orEmpty()
@@ -463,6 +484,9 @@ class FeedViewModel(
                         // Soft hub refresh must not mark hub exhausted — unlimited scroll continues.
                         if (!softHubRefresh) {
                             _hubExhausted.value = !loadMoreFeed.hasMore()
+                            // If durable filters hid the whole page, keep paging until unread
+                            // stories appear or the hub cursor ends.
+                            fillUnreadInventoryIfNeeded(topicAtStart)
                         }
                         if (scrollToTop) {
                             _scrollToTopSignal.value += 1
@@ -487,8 +511,9 @@ class FeedViewModel(
     fun loadMoreIfNeeded(currentIndex: Int, storyCount: Int) {
         if (_isLoadingMore.value) return
         if (_hubExhausted.value) return
-        if (storyCount <= 0) return
-        if (currentIndex < storyCount - 3) return
+        // Empty visible feed still pages — unlimited unread inventory after filters.
+        val nearEnd = storyCount <= 0 || currentIndex >= storyCount - 3
+        if (!nearEnd) return
         viewModelScope.launch {
             _isLoadingMore.value = true
             val result = runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
@@ -499,6 +524,33 @@ class FeedViewModel(
                 // loopToStart is deprecated — do not recycle the pager.
             }
             _isLoadingMore.value = false
+        }
+    }
+
+    /**
+     * After a hard refresh, Room may only hold already-read rows. Page forward until
+     * at least one unread card is visible or the remote hub is exhausted.
+     */
+    private suspend fun fillUnreadInventoryIfNeeded(topic: String) {
+        if (_hubExhausted.value) return
+        if (!loadMoreFeed.hasMore()) {
+            _hubExhausted.value = true
+            return
+        }
+        val prefs = preferencesRepository.preferences.first()
+        repeat(8) {
+            val unreadVisible = filterArticlesByTopic(allArticles.value, topic, prefs)
+                .any { article -> !article.isRead && article.id !in sessionSeenIds }
+            if (unreadVisible) return
+            if (!loadMoreFeed.hasMore()) {
+                _hubExhausted.value = true
+                return
+            }
+            val more = runCatching { loadMoreFeed(feedQueryForTopic(topic)) }.getOrNull() ?: return
+            if (more.exhausted || !more.hasMore) {
+                _hubExhausted.value = true
+                return
+            }
         }
     }
 
@@ -636,6 +688,11 @@ class FeedViewModel(
         if (!previousId.isNullOrBlank() && previousId != articleId && visibleSinceMs > 0L) {
             if (sessionSeenIds.add(previousId)) {
                 _sessionSeenRevision.value += 1
+            }
+            // Mark watched as soon as the user leaves the card — rebuild/refresh must not
+            // resurface the same story (even if dwell was under VIEW_DWELL_MS).
+            viewModelScope.launch {
+                runCatching { markArticleRead(previousId, (now - visibleSinceMs).coerceAtLeast(0L)) }
             }
             val dwell = (now - visibleSinceMs).coerceAtLeast(0L)
             allArticles.value.firstOrNull { it.id == previousId }?.let { previous ->
@@ -806,9 +863,13 @@ class FeedViewModel(
         }
     }
 
-    fun setPublisherFollowed(publisherId: String, followed: Boolean) {
+    fun setPublisherFollowed(
+        publisherId: String,
+        followed: Boolean,
+        displayName: String? = null,
+    ) {
         viewModelScope.launch {
-            preferencesRepository.setPublisherFollowed(publisherId, followed)
+            preferencesRepository.setPublisherFollowed(publisherId, followed, displayName)
         }
     }
 

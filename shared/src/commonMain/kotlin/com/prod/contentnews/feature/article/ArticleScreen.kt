@@ -48,6 +48,7 @@ import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.ui.components.ArticleTrustPanel
+import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.util.SafeExternalUrl
 import com.prod.contentnews.util.absolutePublishedDate
@@ -194,7 +195,7 @@ fun ArticleRoute(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .height(240.dp)
-                    .clip(RoundedCornerShape(8.dp)),
+                    .clip(RoundedCornerShape(Dimens.CardRadius)),
                 contentScale = ContentScale.Crop,
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -204,7 +205,8 @@ fun ArticleRoute(
             Text(
                 text = currentArticle.category.displayName,
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.primary,
+                color = feedAccentColor(),
+                fontWeight = FontWeight.SemiBold,
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
@@ -216,8 +218,8 @@ fun ArticleRoute(
             currentArticle.feedSummaryText()?.let { summaryText ->
                 Text(
                     text = summaryText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.onSurface,
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
+                    color = colors.onSurface.copy(alpha = 0.88f),
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -244,10 +246,10 @@ fun ArticleRoute(
                 enabled = currentArticle.originalUrl.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
+                    containerColor = feedAccentColor(),
                     contentColor = colors.onPrimary,
                 ),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(Dimens.FieldRadius),
             ) {
                 Text(
                     text = strings.openOriginalSource,
@@ -260,9 +262,11 @@ fun ArticleRoute(
                     viewModel.setSaved(currentArticle.id, !currentArticle.isSaved)
                 },
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
-                border = BorderStroke(1.dp, colors.outline),
-                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = if (currentArticle.isSaved) feedAccentColor() else colors.onSurface,
+                ),
+                border = BorderStroke(1.dp, if (currentArticle.isSaved) feedAccentColor() else colors.outline),
+                shape = RoundedCornerShape(Dimens.FieldRadius),
             ) {
                 Text(
                     text = if (currentArticle.isSaved) strings.removeSaved else strings.saveArticle,

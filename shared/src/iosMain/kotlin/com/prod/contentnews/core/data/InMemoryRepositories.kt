@@ -207,15 +207,26 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
         )
     }
 
-    override suspend fun setPublisherFollowed(publisherId: String, followed: Boolean) {
+    override suspend fun setPublisherFollowed(
+        publisherId: String,
+        followed: Boolean,
+        displayName: String?,
+    ) {
         val normalized = publisherId.trim()
         if (normalized.isEmpty()) return
+        val names = mutablePreferences.value.favoritePublisherNames.toMutableMap()
+        if (followed) {
+            displayName?.trim()?.takeIf { it.isNotEmpty() }?.let { names[normalized] = it }
+        } else {
+            names.remove(normalized)
+        }
         mutablePreferences.value = mutablePreferences.value.copy(
             favoritePublisherIds = if (followed) {
                 mutablePreferences.value.favoritePublisherIds + normalized
             } else {
                 mutablePreferences.value.favoritePublisherIds - normalized
             },
+            favoritePublisherNames = names,
         )
     }
 

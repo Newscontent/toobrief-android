@@ -18,7 +18,7 @@ data class FeedQuery(
      * Max remote feed pages to walk while collecting unseen stories on refresh.
      * Soft hub switch: 1–2. Pull-to-refresh / cold: higher.
      */
-    val maxUnseenPages: Int = 20,
+    val maxUnseenPages: Int = 40,
     /** Skip POST /v1/sync on soft hub switches (prefs already synced). */
     val skipRemoteSync: Boolean = false,
     /**

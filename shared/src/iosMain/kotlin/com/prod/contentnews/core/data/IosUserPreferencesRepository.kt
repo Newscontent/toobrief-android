@@ -9,7 +9,9 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.core.model.encodeFavoritePublisherLabel
 import com.prod.contentnews.core.model.forIndiaEdition
+import com.prod.contentnews.core.model.parseFavoritePublisherNames
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.DateTimeUnit
@@ -80,16 +82,27 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
         }
     }
 
-    override suspend fun setPublisherFollowed(publisherId: String, followed: Boolean) {
+    override suspend fun setPublisherFollowed(
+        publisherId: String,
+        followed: Boolean,
+        displayName: String?,
+    ) {
         val normalized = publisherId.trim()
         if (normalized.isEmpty()) return
         update { current ->
+            val names = current.favoritePublisherNames.toMutableMap()
+            if (followed) {
+                displayName?.trim()?.takeIf { it.isNotEmpty() }?.let { names[normalized] = it }
+            } else {
+                names.remove(normalized)
+            }
             current.copy(
                 favoritePublisherIds = if (followed) {
                     current.favoritePublisherIds + normalized
                 } else {
                     current.favoritePublisherIds - normalized
                 },
+                favoritePublisherNames = names,
             )
         }
     }
@@ -367,6 +380,7 @@ private data class IosPrefsSnapshot(
     val blockedKeywords: List<String> = emptyList(),
     val favoriteTopics: List<String> = emptyList(),
     val favoritePublisherIds: List<String> = emptyList(),
+    val favoritePublisherLabels: List<String> = emptyList(),
     val language: String = AppLanguage.English.name,
     val themeMode: String = AppThemeMode.System.name,
     val textSize: String = TextSizePreference.Default.name,
@@ -400,6 +414,9 @@ private fun UserNewsPreferences.toSnapshot(): IosPrefsSnapshot = IosPrefsSnapsho
     blockedKeywords = blockedKeywords.toList(),
     favoriteTopics = favoriteTopics.toList(),
     favoritePublisherIds = favoritePublisherIds.toList(),
+    favoritePublisherLabels = favoritePublisherNames.map { (id, name) ->
+        encodeFavoritePublisherLabel(id, name)
+    },
     language = language.name,
     themeMode = themeMode.name,
     textSize = textSize.name,
@@ -433,6 +450,7 @@ private fun IosPrefsSnapshot.toPreferences(sameDay: Boolean): UserNewsPreference
     blockedKeywords = blockedKeywords.toSet(),
     favoriteTopics = favoriteTopics.toSet(),
     favoritePublisherIds = favoritePublisherIds.toSet(),
+    favoritePublisherNames = parseFavoritePublisherNames(favoritePublisherLabels.toSet()),
     language = runCatching { AppLanguage.valueOf(language) }.getOrDefault(AppLanguage.English)
         .let { stored -> if (stored in AppLanguage.launchLanguages) stored else AppLanguage.English },
     themeMode = runCatching { AppThemeMode.valueOf(themeMode) }.getOrDefault(AppThemeMode.System),

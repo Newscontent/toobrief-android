@@ -51,8 +51,12 @@ interface UserPreferencesRepository {
     suspend fun setPublisherBlocked(publisherId: String, blocked: Boolean)
     suspend fun setKeywordBlocked(keyword: String, blocked: Boolean)
     suspend fun setFavoriteTopic(topic: String, favorite: Boolean)
-    /** Follow / unfollow a publisher for Mix boost. */
-    suspend fun setPublisherFollowed(publisherId: String, followed: Boolean)
+    /** Follow / unfollow a publisher for Mix boost. [displayName] is stored for Profile. */
+    suspend fun setPublisherFollowed(
+        publisherId: String,
+        followed: Boolean,
+        displayName: String? = null,
+    )
     /** Replace the full favoriteTopics set (InterestCard expand + sync). */
     suspend fun setFavoriteTopics(topics: Set<String>)
     suspend fun setLanguage(language: AppLanguage)

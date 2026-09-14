@@ -359,6 +359,8 @@ fun SettingsRoute(
                 onOpenSettingsOverview = { subScreen = ProfileSubScreen.Options },
                 onVideoWifiOnly = viewModel::setVideoWifiOnly,
                 onOpenMindFuel = onOpenMindFuel,
+                onUnfollowPublisher = { id -> viewModel.setPublisherFollowed(id, false) },
+                onManageInterests = { subScreen = ProfileSubScreen.Feed },
                 onDeleteAccount = {
                     viewModel.deleteAccount { /* dialog closes after request */ }
                 },

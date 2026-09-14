@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -103,16 +104,16 @@ fun OnboardingRoute(
     ) {
         Text(
             text = "TooBrief",
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = ink,
             modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal, vertical = 12.dp),
         )
-        StepLabel(
+        StepTheatre(
             current = step.ordinal + 1,
             total = OnboardingStep.entries.size,
             labelTemplate = strings.onboardingStepOf,
             muted = muted,
-            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
         )
         Box(modifier = Modifier.weight(1f)) {
             when (step) {
@@ -160,6 +161,46 @@ fun OnboardingRoute(
 }
 
 @Composable
+private fun StepTheatre(
+    current: Int,
+    total: Int,
+    labelTemplate: String,
+    muted: Color,
+    modifier: Modifier = Modifier,
+) {
+    val accent = feedAccentColor()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.ScreenHorizontal),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            repeat(total) { index ->
+                val filled = index < current
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (filled) accent else muted.copy(alpha = 0.22f)),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = labelTemplate
+                .replace("%1\$d", current.toString())
+                .replace("%2\$d", total.toString()),
+            style = MaterialTheme.typography.labelMedium,
+            color = muted,
+        )
+    }
+}
+
+@Composable
 private fun StepLabel(
     current: Int,
     total: Int,
@@ -167,15 +208,12 @@ private fun StepLabel(
     muted: Color,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = labelTemplate
-            .replace("%1\$d", current.toString())
-            .replace("%2\$d", total.toString()),
-        style = MaterialTheme.typography.labelMedium,
-        color = muted,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Dimens.ScreenHorizontal),
+    StepTheatre(
+        current = current,
+        total = total,
+        labelTemplate = labelTemplate,
+        muted = muted,
+        modifier = modifier,
     )
 }
 
