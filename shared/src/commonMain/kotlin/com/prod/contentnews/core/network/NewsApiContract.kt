@@ -159,7 +159,7 @@ data class SharePostcardDto(
     val imageUrl: String,
     val shareText: String = "",
     val ctaLabel: String = "Share App",
-    val insertEveryN: Int = 8,
+    val insertEveryN: Int = 35,
     val shareUrl: String = "",
     val postcardType: String = "share",
     val slides: List<UnfoldSlideDto> = emptyList(),
@@ -211,7 +211,7 @@ fun SharePostcardDto.asExternalModel(apiBaseUrl: String = ""): SharePostcard {
                 "Open TooBrief for today's briefs."
         },
         ctaLabel = ctaLabel.ifBlank { "Share on WhatsApp" },
-        insertEveryN = insertEveryN.coerceIn(1, 50),
+        insertEveryN = insertEveryN.coerceIn(1, 60),
         shareUrl = resolvedShare,
         postcardType = kind,
         slides = mappedSlides,

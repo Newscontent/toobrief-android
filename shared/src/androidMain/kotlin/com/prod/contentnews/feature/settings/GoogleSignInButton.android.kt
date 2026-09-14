@@ -52,9 +52,9 @@ private fun googleSignInErrorMessage(error: Exception): String {
     Log.w(TAG, "Google Sign-In failed status=$code", error)
     return when (code) {
         CommonStatusCodes.DEVELOPER_ERROR, 10 ->
-            "Google Sign-In setup incomplete. Add this build’s SHA-1 in Firebase " +
-                "Console → Project settings → Your apps (debug + Play App Signing), " +
-                "enable Authentication → Google, then reinstall."
+            "Google Sign-In needs one more Firebase step: add this app’s SHA-1 " +
+                "(debug + Play App Signing) under Firebase Console → Project settings → Your apps, " +
+                "enable Authentication → Google, download a fresh google-services.json, then reinstall."
         CommonStatusCodes.NETWORK_ERROR, 7 ->
             "Network error during Google Sign-In. Check your connection and try again."
         CommonStatusCodes.SIGN_IN_REQUIRED, 4 ->
@@ -155,20 +155,20 @@ actual fun GoogleSignInButton(
     val coroutineScope = rememberCoroutineScope()
 
     val webClientId = resolveWebClientId(context)
-    val isDebuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    val setupHint = if (isDebuggable) {
-        "Set up Google Sign-In: add androidApp/google-services.json from Firebase Console " +
-            "(enable Authentication → Google), or add GOOGLE_WEB_CLIENT_ID and FIREBASE_* keys to local.properties."
-    } else {
-        "Google Sign-In needs Firebase SHA-1 (Play App Signing) registered in the Firebase Console. " +
-            "You can keep reading without an account."
-    }
+    val setupHint =
+        "Add androidApp/google-services.json from Firebase (with Web client ID), set " +
+            "GOOGLE_WEB_CLIENT_ID if needed, add SHA-1 fingerprints, enable Authentication → Google."
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         fun reportFailure(error: Exception) {
-            onResult(AuthResult(isSuccess = false, errorMessage = googleSignInErrorMessage(error)))
+            onResult(
+                AuthResult(
+                    isSuccess = false,
+                    errorMessage = googleSignInErrorMessage(error),
+                ),
+            )
         }
 
         val data = result.data

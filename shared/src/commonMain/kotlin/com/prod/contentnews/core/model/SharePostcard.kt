@@ -16,7 +16,7 @@ data class SharePostcard(
     val imageUrl: String,
     val shareText: String,
     val ctaLabel: String = "Share App",
-    val insertEveryN: Int = 8,
+    val insertEveryN: Int = 35,
     val shareUrl: String,
     /** share | unfold */
     val postcardType: String = "share",
@@ -39,7 +39,7 @@ fun buildFeedPages(
     if (postcard == null) {
         return articles.map { FeedPage.Story(it) }
     }
-    val every = postcard.insertEveryN.coerceIn(1, 50)
+    val every = postcard.insertEveryN.coerceIn(1, 60)
     // Cap Unfold density: at most one interstitial per 20 feed pages.
     val maxInserts = if (postcard.isUnfold) {
         (articles.size / 20).coerceAtLeast(1)

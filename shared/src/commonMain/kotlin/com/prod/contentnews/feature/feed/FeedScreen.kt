@@ -147,6 +147,10 @@ import com.prod.contentnews.util.sanitizeNewsText
 import com.prod.contentnews.util.toFeedHeadlineDisplay
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+
+/** Show the Related briefs strip on every Nth story (not every card). */
+private const val RELATED_BRIEFS_EVERY_N = 35
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedRoute(
@@ -474,7 +478,18 @@ fun FeedRoute(
                             viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
                             val story = (page as? FeedPage.Story)?.article
                             if (story != null) {
-                                viewModel.loadRelatedArticles(story.id)
+                                // Prefetch related briefs only every N stories — keeps the
+                                // feed fast and avoids the strip on every card.
+                                val storyOrdinal = feedPages
+                                    .take(pagerState.settledPage + 1)
+                                    .count { it is FeedPage.Story }
+                                if (storyOrdinal > 0 &&
+                                    storyOrdinal % RELATED_BRIEFS_EVERY_N == 0
+                                ) {
+                                    viewModel.loadRelatedArticles(story.id)
+                                } else {
+                                    viewModel.clearRelatedArticles()
+                                }
                             }
                         }
 
@@ -739,9 +754,16 @@ fun FeedRoute(
                                                                 }
                                                                 .orEmpty()
                                                                 .take(3),
-                                                            onRelatedOpen = {
-                                                                viewModel.loadRelatedArticles(article.id)
-                                                                showRelatedDeck = true
+                                                            onRelatedOpen = if (
+                                                                relatedForArticleId == article.id &&
+                                                                relatedArticles.isNotEmpty()
+                                                            ) {
+                                                                {
+                                                                    viewModel.openRelatedDeck(article.id)
+                                                                    showRelatedDeck = true
+                                                                }
+                                                            } else {
+                                                                null
                                                             },
                                                             isFollowingPublisher = article.publisher.id in preferences.favoritePublisherIds,
                                                             onFollowPublisherChange = { followed ->
@@ -1259,22 +1281,22 @@ fun LumenBriefCard(
             val headline = article.headline.toFeedHeadlineDisplay()
             val brief = article.feedBodyText(wordLimit = FEED_SUMMARY_WORD_LIMIT)
             val attribution = article.feedAttributionLine()
-            // Editorial hierarchy: bold punchy head, softer readable body (same sans family).
+            // Inshorts-like hierarchy: bold larger black head, readable medium-gray body.
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (expandedLayout) 24.sp else 20.sp,
-                lineHeight = if (expandedLayout) 30.sp else 26.sp,
-                letterSpacing = (-0.2).sp,
+                fontSize = if (expandedLayout) 26.sp else 22.sp,
+                lineHeight = if (expandedLayout) 32.sp else 28.sp,
+                letterSpacing = (-0.25).sp,
             )
             val briefStyle = MaterialTheme.typography.bodyMedium.copy(
                 fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
                 fontWeight = FontWeight.Normal,
                 fontSize = if (expandedLayout) 16.sp else 15.sp,
-                lineHeight = if (expandedLayout) 24.sp else 22.5.sp,
-                letterSpacing = 0.15.sp,
+                lineHeight = if (expandedLayout) 26.sp else 24.sp,
+                letterSpacing = 0.1.sp,
             )
-            val briefColor = feedCardInk.copy(alpha = 0.78f)
+            val briefColor = muted
             val attributionStyle = MaterialTheme.typography.bodySmall.copy(
                 fontSize = metaSize,
                 fontWeight = FontWeight.Medium,

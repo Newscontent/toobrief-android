@@ -896,7 +896,6 @@ class FeedViewModel(
         if (id.isEmpty()) return
         if (_relatedForArticleId.value == id && _relatedArticles.value.isNotEmpty()) return
         viewModelScope.launch {
-            newsAnalytics.recordRelatedOpen(id)
             _relatedForArticleId.value = id
             _relatedLoading.value = true
             val remote = remoteDataSource
@@ -910,6 +909,15 @@ class FeedViewModel(
             }
             _relatedLoading.value = false
         }
+    }
+
+    fun openRelatedDeck(articleId: String) {
+        val id = articleId.trim()
+        if (id.isEmpty()) return
+        viewModelScope.launch {
+            newsAnalytics.recordRelatedOpen(id)
+        }
+        loadRelatedArticles(id)
     }
 
     fun clearRelatedArticles() {
