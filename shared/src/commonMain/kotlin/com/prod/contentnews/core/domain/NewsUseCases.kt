@@ -36,11 +36,9 @@ class ObserveTrustedFeedUseCase(
                                     looksLikeEnglishContent(article.headline, article.summary)
                                 }
                             } else {
-                                val preferred = filtered.filter { article ->
+                                filtered.filter { article ->
                                     article.matchesPreferredLanguage(preferences.language)
                                 }
-                                // Never blank a vernacular feed — keep API fill when native is thin.
-                                preferred.ifEmpty { filtered }
                             }
                         }
                     }

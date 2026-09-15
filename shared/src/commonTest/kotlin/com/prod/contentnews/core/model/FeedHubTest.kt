@@ -15,6 +15,7 @@ class FeedHubTest {
                 FeedHub.TRENDING_LABEL,
                 FeedHub.DailyRitual.displayName,
                 FeedHub.VIDEOS_LABEL,
+                FeedHub.TRENDING_AI_LABEL,
                 FeedHub.ExamAndCurrentAffairs.displayName,
                 FeedHub.JobsAndCareers.displayName,
                 FeedHub.PoliticsNews.displayName,
@@ -25,6 +26,7 @@ class FeedHubTest {
             labels,
         )
         assertTrue("Videos" in labels)
+        assertTrue(FeedHub.TRENDING_AI_LABEL in labels)
         assertTrue("Jobs" in labels)
         assertTrue("Exam & Current Affairs" in labels)
         assertFalse("Local" in labels)

@@ -192,7 +192,7 @@ class KtorNewsRemoteDataSource(
                 .map { dto -> dto.asExternalModel() }
             remote.filter { article ->
                 article.matchesPreferredLanguage(preferences.language)
-            }.ifEmpty { remote }
+            }
         }.getOrElse { error ->
             if (allowFakeFallback) {
                 fallback.searchArticles(needle, preferences, deviceId)
@@ -226,7 +226,11 @@ class KtorNewsRemoteDataSource(
         }
     }
 
-    override suspend fun fetchRelatedArticles(articleId: String, limit: Int): List<Article> {
+    override suspend fun fetchRelatedArticles(
+        articleId: String,
+        limit: Int,
+        languageTag: String?,
+    ): List<Article> {
         val normalizedBase = baseUrl.trimEnd('/')
         val id = articleId.trim()
         if (normalizedBase.isBlank() || id.isBlank()) return emptyList()
@@ -236,11 +240,28 @@ class KtorNewsRemoteDataSource(
                     header("X-API-Key", apiKey)
                 }
                 parameter("limit", limit.coerceIn(1, 20))
+                languageTag?.trim()?.takeIf { it.isNotEmpty() }?.let { tag ->
+                    parameter("language", tag)
+                }
             }
             if (!response.status.isSuccess()) {
                 return emptyList()
             }
-            response.body<FeedResponseDto>().articles.map { it.asExternalModel() }
+            val articles = response.body<FeedResponseDto>().articles.map { it.asExternalModel() }
+            val tag = languageTag?.trim().orEmpty()
+            if (tag.isEmpty()) {
+                articles
+            } else {
+                val lang = com.prod.contentnews.core.model.AppLanguage.entries
+                    .firstOrNull { it.languageTag.equals(tag, ignoreCase = true) }
+                    ?: com.prod.contentnews.core.model.AppLanguage.entries
+                        .firstOrNull { tag.startsWith(it.languageTag, ignoreCase = true) }
+                if (lang == null) {
+                    articles
+                } else {
+                    articles.filter { article -> article.matchesPreferredLanguage(lang) }
+                }
+            }
         }.getOrDefault(emptyList())
     }
 
@@ -365,15 +386,15 @@ class KtorNewsRemoteDataSource(
         val languageMatched = apiPage.articles.filter { article ->
             article.matchesPreferredLanguage(preferences.language)
         }
-        // Never fall back to opposite-language rows for Indic — that poisons Room and
-        // leaves hubs blank after ObserveTrustedFeedUseCase filters them out.
-        val matching = if (preferences.language.usesLatinTypography) {
-            languageMatched.ifEmpty { apiPage.articles }
-        } else {
-            languageMatched
-        }
+        // Strict language: never mix other languages into the preferred feed.
+        val matching = languageMatched
         if (contentType == "video") {
-            val videos = matching.filter { article -> isNewsShortsEligible(article) }
+            // Trust server eligibility for API video pages — re-filtering with
+            // isNewsShortsEligible empties pages and forces extra round-trips.
+            // Keep ordering polish only; RSS overlay still uses isNewsShortsEligible.
+            val videos = matching.filter { article ->
+                article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+            }
             val ordered = interleaveViralAndTechVideos(videos).ifEmpty { videos }
             return FeedPageResult(
                 articles = ordered,

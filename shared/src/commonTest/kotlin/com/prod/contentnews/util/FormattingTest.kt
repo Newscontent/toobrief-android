@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 class FormattingTest {
 
     @Test
-    fun whatsAppShareCaptionIsCtaAndLinkOnly() {
+    fun whatsAppShareCaptionIsHeadlineAndShortAppLink() {
         val article = Article(
             id = "story-1",
             headline = "Unique Headline XYZ",
@@ -24,11 +24,12 @@ class FormattingTest {
         )
         val caption = buildWhatsAppShareText(article, referrerUserId = "user-42")
         assertTrue(caption.contains("TooBrief"))
-        assertTrue(caption.contains("https://toobrief.com/a/story-1"))
+        assertTrue(caption.contains("Unique Headline XYZ"))
+        assertTrue(caption.contains("https://toobrief.com/get"))
         assertTrue(caption.contains("ref=user-42"))
-        assertTrue(caption.contains(article.originalUrl))
+        assertFalse(caption.contains(article.originalUrl))
         assertFalse(caption.contains(article.summary))
-        assertFalse(caption.contains(article.headline))
+        assertFalse(caption.contains("/a/story-1"))
     }
 
     @Test
@@ -37,6 +38,14 @@ class FormattingTest {
         assertTrue(url.startsWith("https://toobrief.com/a/abc?"))
         assertTrue(url.contains("utm_campaign=story"))
         assertFalse(url.contains("ref="))
+    }
+
+    @Test
+    fun appShareUrlIsShortGetLink() {
+        val url = buildAppShareUrl("user-7")
+        assertTrue(url.startsWith("https://toobrief.com/get?"))
+        assertTrue(url.contains("utm_campaign=get_app"))
+        assertTrue(url.contains("ref=user-7"))
     }
 
     @Test

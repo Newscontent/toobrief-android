@@ -10,8 +10,9 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
 
-private const val MIN_HERO_WIDTH_PX = 480
-private const val MAX_HERO_WIDTH_PX = 1440
+private const val MIN_HERO_WIDTH_PX = 320
+private const val MAX_HERO_WIDTH_PX = 720
+private const val PREFERRED_HERO_WIDTH_DP = 360
 
 /**
  * Referer (and Origin) so hotlink-protected CDNs (NDTV Akamai, some Hindu
@@ -69,12 +70,11 @@ fun rememberHeroImageRequest(
 }
 
 /**
- * Density-aware decode width so heroes stay sharp on high-DPI phones
- * (~full card width at ~420dp).
+ * Density-aware decode width capped for weak networks (~360dp card width).
  */
 @Composable
 fun rememberHeroImageWidthPx(): Int {
     val density = LocalDensity.current
-    val widthPx = with(density) { 420.dp.roundToPx() }
+    val widthPx = with(density) { PREFERRED_HERO_WIDTH_DP.dp.roundToPx() }
     return widthPx.coerceIn(MIN_HERO_WIDTH_PX, MAX_HERO_WIDTH_PX)
 }

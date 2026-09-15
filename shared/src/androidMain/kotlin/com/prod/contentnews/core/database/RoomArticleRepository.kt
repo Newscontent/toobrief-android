@@ -214,10 +214,13 @@ class RoomArticleRepository(
                     )
                 }
                 query.replaceLocalFeed -> {
+                    // Preserve Videos-hub inventory across Trending/category hard refresh
+                    // so tapping Videos still paints instantly from Room.
+                    val keepWithVideos = (keepIds + articleDao.getVideoArticleIds()).distinct()
                     articleDao.replaceFeedFromRemote(
                         remoteArticles = remoteEntities,
                         categoryNames = categoryNames,
-                        keepArticleIds = keepIds,
+                        keepArticleIds = keepWithVideos,
                     )
                 }
                 else -> {

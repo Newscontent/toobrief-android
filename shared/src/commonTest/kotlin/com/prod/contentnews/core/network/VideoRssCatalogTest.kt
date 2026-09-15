@@ -30,17 +30,22 @@ class VideoRssCatalogTest {
     }
 
     @Test
-    fun interleaveDropsEntertainmentAndMusic() {
+    fun interleaveKeepsEligiblePoolAndOrdersTech() {
         val clips = listOf(
             video("t1", NewsCategory.Technology, "Chip launch"),
             video("e1", NewsCategory.Entertainment, "Movie night"),
             video("n1", NewsCategory.DistrictNews, "Cabinet clears bill"),
-            video("m1", NewsCategory.Sports, "Can't go to Toronto and not play Love Yourself - Ed HQ"),
+            video("m1", NewsCategory.Sports, "Match highlights"),
         )
-        val ids = interleaveViralAndTechVideos(clips).map { it.id }
-        assertTrue("e1" !in ids)
-        assertTrue("m1" !in ids)
-        assertTrue(ids.containsAll(listOf("n1", "t1")))
+        // API path trusts server pool; RSS callers pre-filter with isNewsShortsEligible.
+        val fromApi = interleaveViralAndTechVideos(clips).map { it.id }
+        assertTrue(fromApi.containsAll(listOf("n1", "t1", "e1", "m1")))
+        assertTrue(fromApi.indexOf("t1") > fromApi.indexOf("n1"))
+
+        val rssPool = clips.filter { isNewsShortsEligible(it) }
+        val fromRss = interleaveViralAndTechVideos(rssPool).map { it.id }
+        assertTrue("e1" !in fromRss)
+        assertTrue(fromRss.containsAll(listOf("n1", "t1")))
     }
 
     @Test

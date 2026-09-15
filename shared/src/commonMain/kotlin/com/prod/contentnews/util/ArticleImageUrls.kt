@@ -113,9 +113,9 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
 
     val hotlinkDirect = publisherWithBare.filter(::isHotlinkProtectedImageUrl)
 
-    // Fast path: our CloudFront/S3 heroes first.
+    // Fast path: our CloudFront/S3 heroes only — skip publisher/proxy thrash on weak nets.
     if (cdnUrls.isNotEmpty()) {
-        return (cdnUrls + listOfNotNull(proxy) + publisherWithBare).distinct()
+        return cdnUrls.distinct()
     }
 
     if (publisherWithBare.isEmpty()) {

@@ -199,7 +199,12 @@ class IosArticleRepository(
                     unseen.filter { it.id !in existingIdsKept } + existingNonVideo
                 }
                 query.replaceLocalFeed -> {
-                    unseen.filter { it.id !in keptIds } + kept
+                    // Preserve Videos-hub inventory across Trending/category hard refresh.
+                    val existingVideos = articles.value.filter { article ->
+                        article.mediaType == "video" || article.isSaved || article.id in keepIds
+                    }
+                    val preserveIds = existingVideos.map { it.id }.toSet()
+                    unseen.filter { it.id !in preserveIds } + existingVideos
                 }
                 else -> {
                     // Soft merge: keep all existing, upsert unseen by id.

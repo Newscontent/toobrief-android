@@ -17,8 +17,22 @@ fun Article.relativePublishedTime(): String {
 }
 
 /**
- * App deep link for a story. Prefer this over the publisher URL so installs
- * attribute via `ref=` and open the card in-app.
+ * Short install / promo link — opens Play Store via toobrief.com/get.
+ * Prefer this over publisher URLs so shares drive app installs.
+ */
+fun buildAppShareUrl(referrerUserId: String? = null): String {
+    val params = buildList {
+        add("utm_source=toobrief_app")
+        add("utm_medium=share")
+        add("utm_campaign=get_app")
+        val ref = referrerUserId?.trim().orEmpty()
+        if (ref.isNotEmpty()) add("ref=$ref")
+    }
+    return "https://toobrief.com/get?${params.joinToString("&")}"
+}
+
+/**
+ * App deep link for a story (inbound opens). Share captions use [buildAppShareUrl] instead.
  */
 fun buildArticleShareUrl(
     articleId: String,
@@ -37,19 +51,17 @@ fun buildArticleShareUrl(
     return "$base?${params.joinToString("&")}"
 }
 
-/** Caption: original publisher URL plus TooBrief deep link. No article body. */
+/** Caption: headline + short Play Store install link. No publisher URL. */
 fun buildWhatsAppShareText(
     article: Article,
     referrerUserId: String? = null,
 ): String {
-    val appLink = buildArticleShareUrl(article.id, referrerUserId)
-    val original = article.originalUrl.trim()
+    val headline = article.headline.trim().ifBlank { "TooBrief" }
+    val appLink = buildAppShareUrl(referrerUserId)
     return buildString {
-        append("Full story at the publisher (they own the copyright):")
-        append("\n")
-        append(original.ifBlank { appLink })
+        append(headline)
         append("\n\n")
-        append("Also on TooBrief:")
+        append("Stay updated on TooBrief")
         append("\n")
         append(appLink)
     }

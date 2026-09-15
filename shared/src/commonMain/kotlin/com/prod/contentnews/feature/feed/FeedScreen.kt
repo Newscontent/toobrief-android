@@ -139,7 +139,9 @@ import com.prod.contentnews.util.FEED_SUMMARY_WORD_LIMIT
 import com.prod.contentnews.util.feedAttributionLine
 import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.isYouTubeVideoUrl
 import com.prod.contentnews.util.LocalCategoryImagePool
+import com.prod.contentnews.util.playbackVideoUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 import com.prod.contentnews.util.rememberVideoAutoplayEnabled
@@ -464,9 +466,8 @@ fun FeedRoute(
                             val n = preferences.learnedCountToday.coerceAtMost(DAILY_RITUAL_GOAL)
                             "$n/$DAILY_RITUAL_GOAL"
                         }
-                        // Trailing page: spinner while fetching, or soft end when hub is exhausted.
+                        // Soft end only when hub is exhausted — never a load-more spinner page.
                         val extraPages = when {
-                            isLoadingMore -> 1
                             hubExhausted && feedPages.isNotEmpty() -> 1
                             else -> 0
                         }
@@ -567,10 +568,12 @@ fun FeedRoute(
                             feedPages.size,
                             dependencies.apiBaseUrl,
                             heroWidthPx,
+                            selectedTopic,
                         ) {
                             val imageLoader = SingletonImageLoader.get(platformContext)
                             val prefetchStart = pagerState.settledPage + 1
                             val prefetchEnd = (pagerState.settledPage + 3).coerceAtMost(feedPages.lastIndex)
+                            val videoUrls = mutableListOf<String>()
                             for (index in prefetchStart..prefetchEnd) {
                                 when (val feedPage = feedPages.getOrNull(index) ?: continue) {
                                     is FeedPage.Story -> {
@@ -588,6 +591,11 @@ fun FeedRoute(
                                                     .build(),
                                             )
                                         }
+                                        if (isVideosTopic(selectedTopic)) {
+                                            feedPage.article.playbackVideoUrl(dependencies.apiBaseUrl)
+                                                ?.takeIf { url -> !url.isYouTubeVideoUrl() }
+                                                ?.let { videoUrls += it }
+                                        }
                                     }
                                     is FeedPage.Postcard -> {
                                         imageLoader.enqueue(
@@ -598,6 +606,9 @@ fun FeedRoute(
                                         )
                                     }
                                 }
+                            }
+                            if (videoUrls.isNotEmpty()) {
+                                prefetchFeedVideoUrls(platformContext, videoUrls.take(2))
                             }
                         }
 
@@ -629,30 +640,26 @@ fun FeedRoute(
                                                 modifier = pageModifier,
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                if (isLoadingMore) {
-                                                    CircularProgressIndicator()
-                                                } else {
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        modifier = Modifier.padding(24.dp),
-                                                    ) {
-                                                        Text(
-                                                            text = "You're caught up",
-                                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                                color = feedCardInkColor(),
-                                                                fontWeight = FontWeight.SemiBold,
-                                                            ),
-                                                            textAlign = TextAlign.Center,
-                                                        )
-                                                        Spacer(modifier = Modifier.height(8.dp))
-                                                        Text(
-                                                            text = "Pull to refresh for newer stories",
-                                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                                color = feedCardMutedColor(),
-                                                            ),
-                                                            textAlign = TextAlign.Center,
-                                                        )
-                                                    }
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    modifier = Modifier.padding(24.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "You're caught up",
+                                                        style = MaterialTheme.typography.titleMedium.copy(
+                                                            color = feedCardInkColor(),
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        ),
+                                                        textAlign = TextAlign.Center,
+                                                    )
+                                                    Spacer(modifier = Modifier.height(8.dp))
+                                                    Text(
+                                                        text = "Pull to refresh for newer stories",
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            color = feedCardMutedColor(),
+                                                        ),
+                                                        textAlign = TextAlign.Center,
+                                                    )
                                                 }
                                             }
                                         }

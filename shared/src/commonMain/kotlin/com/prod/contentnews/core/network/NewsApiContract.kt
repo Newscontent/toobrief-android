@@ -47,7 +47,11 @@ interface NewsRemoteDataSource {
     suspend fun fetchArticle(articleId: String): Article? = null
 
     /** Related briefs for the Related Stories postcard deck. */
-    suspend fun fetchRelatedArticles(articleId: String, limit: Int = 8): List<Article> = emptyList()
+    suspend fun fetchRelatedArticles(
+        articleId: String,
+        limit: Int = 8,
+        languageTag: String? = null,
+    ): List<Article> = emptyList()
 
     suspend fun fetchActivePostcards(): List<SharePostcard> = emptyList()
 

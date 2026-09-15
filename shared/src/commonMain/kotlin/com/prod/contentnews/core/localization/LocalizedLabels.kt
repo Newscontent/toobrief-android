@@ -377,6 +377,14 @@ fun stripLabelLocalized(label: String, language: AppLanguage): String {
             AppLanguage.Bengali -> "ভিডিও"
             else -> label
         }
+        FeedHub.TRENDING_AI_LABEL, "Trending AI", "Trending Tech AI", "AI Pulse" -> when (language) {
+            AppLanguage.Hindi -> "ट्रेंडिंग AI"
+            AppLanguage.Marathi -> "ट्रेंडिंग AI"
+            AppLanguage.Telugu -> "ట్రెండింగ్ AI"
+            AppLanguage.Tamil -> "டிரெண்டிங் AI"
+            AppLanguage.Bengali -> "ট্রেন্ডিং AI"
+            else -> FeedHub.TRENDING_AI_LABEL
+        }
         "More" -> strings.more
         else -> FeedHub.fromDisplayName(label)?.localizedName(language) ?: label
     }

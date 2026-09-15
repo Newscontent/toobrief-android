@@ -292,6 +292,9 @@ enum class FeedHub(
         const val FOR_YOU_LABEL = TRENDING_LABEL
         const val VIDEOS_LABEL = "Videos"
 
+        /** Student promo lane: AI models, labs, papers-as-briefs. */
+        const val TRENDING_AI_LABEL = "Trending AI"
+
         /** Pinned combined hub: Technology + AI category sets. */
         const val TECH_AND_AI_LABEL = "Technology & AI"
 
@@ -318,12 +321,22 @@ enum class FeedHub(
         /** Home-strip category chips (subset of Mediastack-aligned labels). */
         val mediastackStripLabels: List<String> = feedStripHubs.map { it.displayName }
 
-        /** Fixed primary strip: Trending + Mind Fuel + Videos + hubs. */
+        /** Fixed primary strip: Trending + Mind Fuel + Videos + Trending AI + hubs. */
         val primaryStripLabels: List<String> = listOf(
             TRENDING_LABEL,
             DailyRitual.displayName,
             VIDEOS_LABEL,
+            TRENDING_AI_LABEL,
         ) + mediastackStripLabels
+
+        val trendingAiCategories: Set<NewsCategory> =
+            ForEveryone.categories + setOf(
+                NewsCategory.OpenAI,
+                NewsCategory.Anthropic,
+                NewsCategory.MachineLearning,
+                NewsCategory.ArtificialIntelligence,
+                NewsCategory.DeveloperTools,
+            )
 
         val techAndAiCategories: Set<NewsCategory> =
             Technology.categories + ForEveryone.categories
@@ -343,6 +356,12 @@ enum class FeedHub(
             if (name.equals("Cinema", ignoreCase = true)) return EntertainmentNews
             if (name.equals("Money", ignoreCase = true)) return BusinessNews
             if (name.equals("Jobs & Careers", ignoreCase = true)) return JobsAndCareers
+            if (name.equals(TRENDING_AI_LABEL, ignoreCase = true) ||
+                name.equals("AI Pulse", ignoreCase = true) ||
+                name.equals("Trending Tech AI", ignoreCase = true)
+            ) {
+                return ForEveryone
+            }
             if (name.equals(TECH_AND_AI_LABEL, ignoreCase = true) ||
                 name.equals("Technology and AI", ignoreCase = true)
             ) {

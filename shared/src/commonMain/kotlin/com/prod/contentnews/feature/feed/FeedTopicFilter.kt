@@ -13,7 +13,6 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.interleaveViralAndTechVideos
-import com.prod.contentnews.core.network.isNewsShortsEligible
 import com.prod.contentnews.util.hasFeedVisual
 
 internal fun isTrendingHomeTopic(topic: String): Boolean =
@@ -47,9 +46,22 @@ internal fun filterArticlesByTopic(
         }
     }
     if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
+        // Room display: trust API-sourced clips (server already filtered). Keep a light
+        // gate for RSS leftovers — mediaType + playable URL only, not headline heuristics.
         return interleaveViralAndTechVideos(
-            withHero.filter { article -> isNewsShortsEligible(article) },
+            withHero.filter { article ->
+                article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+            },
         )
+    }
+    if (topic.equals(FeedHub.TRENDING_AI_LABEL, ignoreCase = true) ||
+        topic.equals("Trending Tech AI", ignoreCase = true) ||
+        topic.equals("AI Pulse", ignoreCase = true)
+    ) {
+        return withHero.filter { article ->
+            article.mediaType != "video" &&
+                article.category in FeedHub.trendingAiCategories
+        }
     }
     if (isExamCurrentAffairsTopic(topic)) {
         return ExamCurrentAffairsPolicy.filterForExamHub(withHero)
@@ -126,6 +138,15 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
     if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
         return FeedQuery(contentType = "video")
     }
+    if (topic.equals(FeedHub.TRENDING_AI_LABEL, ignoreCase = true) ||
+        topic.equals("Trending Tech AI", ignoreCase = true) ||
+        topic.equals("AI Pulse", ignoreCase = true)
+    ) {
+        return FeedQuery(
+            categories = FeedHub.trendingAiCategories.joinToString(",") { it.name },
+            contentType = "image",
+        )
+    }
     if (isTrendingHomeTopic(topic)) {
         return FeedQuery(contentType = "image")
     }
@@ -186,6 +207,12 @@ internal fun mediastackFeedCategories(topic: String): Set<NewsCategory>? = when 
 }
 
 internal fun topicCategories(topic: String): Set<NewsCategory> {
+    if (topic.equals(FeedHub.TRENDING_AI_LABEL, ignoreCase = true) ||
+        topic.equals("Trending Tech AI", ignoreCase = true) ||
+        topic.equals("AI Pulse", ignoreCase = true)
+    ) {
+        return FeedHub.trendingAiCategories
+    }
     if (topic.equals(FeedHub.TECH_AND_AI_LABEL, ignoreCase = true) ||
         topic.equals("Technology and AI", ignoreCase = true)
     ) {

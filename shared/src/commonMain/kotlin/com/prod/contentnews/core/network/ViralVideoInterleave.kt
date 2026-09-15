@@ -15,7 +15,10 @@ internal val TECH_VIDEO_CATEGORIES: Set<NewsCategory> = setOf(
 )
 
 fun interleaveViralAndTechVideos(articles: List<Article>): List<Article> {
-    val pool = articles.filter { isNewsShortsEligible(it) }
+    // Caller supplies the eligible pool (API trusts server; RSS should pre-filter).
+    val pool = articles.filter { article ->
+        article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+    }
     val tech = pool.filter { it.category in TECH_VIDEO_CATEGORIES }
     val news = pool.filter { it.category !in TECH_VIDEO_CATEGORIES }
     val out = ArrayList<Article>(pool.size)

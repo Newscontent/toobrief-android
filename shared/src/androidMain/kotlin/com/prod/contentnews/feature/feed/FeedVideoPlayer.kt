@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -20,10 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.SubcomposeAsyncImage
@@ -46,37 +45,36 @@ fun FeedVideoPlayer(
         if (isActive) {
             shouldPrepare = true
         } else {
-            delay(120)
+            delay(80)
             shouldPrepare = true
         }
     }
 
-    val player = remember(videoUrl, shouldPrepare) {
+    val player: ExoPlayer? = remember(videoUrl, shouldPrepare) {
         if (!shouldPrepare) return@remember null
-        runCatching {
-            val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    /* minBufferMs */ 1_500,
-                    /* maxBufferMs */ 5_000,
-                    /* bufferForPlaybackMs */ 250,
-                    /* bufferForPlaybackAfterRebufferMs */ 500,
-                )
-                .build()
-            ExoPlayer.Builder(context)
-                .setLoadControl(loadControl)
-                .build()
-                .apply {
-                    volume = 0f
-                    repeatMode = Player.REPEAT_MODE_ONE
-                    playWhenReady = false
-                    setMediaItem(MediaItem.fromUri(videoUrl))
-                    prepare()
-                }
-        }.getOrNull()
+        runCatching { FeedVideoPlayback.acquire(context, videoUrl) }.getOrNull()
     }
 
+    DisposableEffect(videoUrl, player) {
+        onDispose {
+            if (player != null) {
+                FeedVideoPlayback.release(videoUrl)
+            }
+        }
+    }
+
+    // Force recomposition when buffering → ready so poster can dismiss.
+    var playbackState by remember(player) { mutableIntStateOf(player?.playbackState ?: Player.STATE_IDLE) }
     DisposableEffect(player) {
-        onDispose { player?.release() }
+        if (player == null) return@DisposableEffect onDispose { }
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                playbackState = state
+            }
+        }
+        player.addListener(listener)
+        playbackState = player.playbackState
+        onDispose { player.removeListener(listener) }
     }
 
     DisposableEffect(isActive, player) {
@@ -94,14 +92,17 @@ fun FeedVideoPlayer(
     }
 
     DisposableEffect(soundEnabled, player) {
-        player?.volume = if (soundEnabled) 1f else 0f
+        val exo = player
+        if (exo != null) {
+            FeedVideoPlayback.setSound(exo, soundEnabled)
+        }
         onDispose { }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
         val showPoster = !isActive || player == null ||
-            player.playbackState == Player.STATE_BUFFERING ||
-            player.playbackState == Player.STATE_IDLE
+            playbackState == Player.STATE_BUFFERING ||
+            playbackState == Player.STATE_IDLE
         if (showPoster && !posterUrl.isNullOrBlank()) {
             SubcomposeAsyncImage(
                 model = posterUrl,
@@ -129,7 +130,7 @@ fun FeedVideoPlayer(
                     view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 },
             )
-            if (player.playbackState == Player.STATE_BUFFERING) {
+            if (playbackState == Player.STATE_BUFFERING) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

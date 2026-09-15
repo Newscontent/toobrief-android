@@ -28,6 +28,7 @@ class FeedTopicFilterTest {
         assertTrue(FeedHub.TRENDING_LABEL in labels)
         assertTrue(FeedHub.DailyRitual.displayName in labels)
         assertTrue(FeedHub.VIDEOS_LABEL in labels)
+        assertTrue(FeedHub.TRENDING_AI_LABEL in labels)
         assertTrue(FeedHub.ExamAndCurrentAffairs.displayName in labels)
         assertTrue(FeedHub.JobsAndCareers.displayName in labels)
         assertTrue(FeedHub.PoliticsNews.displayName in labels)
@@ -43,6 +44,14 @@ class FeedTopicFilterTest {
         val query = feedQueryForTopic(FeedHub.TECH_AND_AI_LABEL)
         assertTrue(query.categories.contains(NewsCategory.Technology.name))
         assertTrue(query.categories.contains(NewsCategory.ArtificialIntelligence.name))
+    }
+
+    @Test
+    fun trendingAiQueriesAiCategoriesOnly() {
+        val query = feedQueryForTopic(FeedHub.TRENDING_AI_LABEL)
+        assertTrue(query.categories.contains(NewsCategory.ArtificialIntelligence.name))
+        assertTrue(query.categories.contains(NewsCategory.OpenAI.name))
+        assertTrue(!query.categories.contains(NewsCategory.Gadgets.name))
     }
 
     @Test
