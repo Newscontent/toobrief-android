@@ -9,7 +9,7 @@ private val hnMetadataPattern = Regex(
 
 const val BRIEF_UPDATING_COPY = "Brief updating…"
 
-const val MIN_FEED_BRIEF_WORDS = 45
+const val MIN_FEED_BRIEF_WORDS = 20
 
 fun Article.isWeakSummary(): Boolean {
     if (isMetadataOnly()) return true

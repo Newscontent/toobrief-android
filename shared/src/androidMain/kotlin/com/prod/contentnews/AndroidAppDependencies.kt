@@ -101,14 +101,12 @@ object AndroidDependencyGraph {
         val remoteDataSource: NewsRemoteDataSource = if (useFakeRemote) {
             FakeNewsRemoteDataSource()
         } else {
-            val debuggable =
-                (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
             KtorNewsRemoteDataSource(
                 baseUrl = apiBaseUrl,
                 apiKey = apiKey,
-                // Debug builds: if API/RSS are empty, still show sample civic/entertainment
-                // stories so Trending is never a blank screen while iterating.
-                allowFakeFallback = debuggable,
+                // Never silently swap in the tiny sample deck — that looks like
+                // "only 2 news" with no load-more. Use USE_FAKE_NEWS=true for samples.
+                allowFakeFallback = false,
             )
         }
         val db = getDatabase(appContext)

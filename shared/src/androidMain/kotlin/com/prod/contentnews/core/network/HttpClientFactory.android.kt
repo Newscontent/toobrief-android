@@ -25,8 +25,10 @@ actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Android) {
         installNewsJson()
         engine {
-            connectTimeout = 12_000
-            socketTimeout = 12_000
+            // Production /v1/feed cold builds can exceed 30–60s; 12s caused silent
+            // fake-fallback and a 2–5 card "stuck" feed on emulator/debug.
+            connectTimeout = 20_000
+            socketTimeout = 90_000
         }
         defaultRequest {
             if (apiKey.isNotBlank()) {
