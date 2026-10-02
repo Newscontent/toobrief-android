@@ -35,9 +35,27 @@ class SharePostcardFeedPagesTest {
             when (it) {
                 is FeedPage.Story -> "S"
                 is FeedPage.Postcard -> "P"
+                is FeedPage.CaughtUp -> "C"
             }
         }
         assertEquals(listOf("S", "S", "S", "P", "S", "S", "S", "P", "S"), kinds)
+    }
+
+    @Test
+    fun caughtUpInsertsBetweenUnreadAndContinue() {
+        val pages = buildFeedPages(
+            listOf(article("a1"), article("a2"), article("a3")),
+            postcard = null,
+            caughtUpBeforeIndex = 2,
+        )
+        val kinds = pages.map {
+            when (it) {
+                is FeedPage.Story -> "S"
+                is FeedPage.Postcard -> "P"
+                is FeedPage.CaughtUp -> "C"
+            }
+        }
+        assertEquals(listOf("S", "S", "C", "S"), kinds)
     }
 
     @Test

@@ -412,6 +412,29 @@ class InMemoryUserPreferencesRepository : UserPreferencesRepository {
             ),
         )
     }
+
+    override suspend fun bumpInterestPromptStoryCount(): Int {
+        val next = mutablePreferences.value.interestPromptStoriesSince + 1
+        mutablePreferences.value = mutablePreferences.value.copy(interestPromptStoriesSince = next)
+        return next
+    }
+
+    override suspend fun resetInterestPromptAfterShown(nextThreshold: Int) {
+        val threshold = nextThreshold.coerceIn(12, 18)
+        mutablePreferences.value = mutablePreferences.value.copy(
+            interestPromptStoriesSince = 0,
+            interestPromptNextAt = threshold,
+            lastInterestPromptEpochMs = kotlin.time.Clock.System.now().toEpochMilliseconds(),
+        )
+    }
+
+    override suspend fun setLocationPromptDismissed(dismissed: Boolean) {
+        mutablePreferences.value = mutablePreferences.value.copy(locationPromptDismissed = dismissed)
+    }
+
+    override suspend fun setLocationPromptLastShown(epochMs: Long) {
+        mutablePreferences.value = mutablePreferences.value.copy(locationPromptLastShownEpochMs = epochMs)
+    }
 }
 
 class InMemoryNotificationInboxRepository : NotificationInboxRepository {

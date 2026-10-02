@@ -54,6 +54,7 @@ interface NewsAnalytics {
     suspend fun recordDiscoverSectionTap(section: String) = Unit
     suspend fun recordSessionStart(metadata: Map<String, String> = emptyMap()) = Unit
     suspend fun recordRelatedOpen(articleId: String) = Unit
+    suspend fun recordStackOpen(articleId: String) = Unit
     suspend fun recordVideoView(articleId: String, metadata: Map<String, String> = emptyMap()) = Unit
     suspend fun recordRatePrompt(action: String) = Unit
     suspend fun recordSignalPrefChange(
@@ -231,6 +232,11 @@ class KtorNewsAnalytics(
     override suspend fun recordRelatedOpen(articleId: String) {
         if (articleId.isBlank()) return
         postEvent("related_open", articleId)
+    }
+
+    override suspend fun recordStackOpen(articleId: String) {
+        if (articleId.isBlank()) return
+        postEvent("stack_open", articleId)
     }
 
     override suspend fun recordVideoView(articleId: String, metadata: Map<String, String>) {

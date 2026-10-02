@@ -265,6 +265,28 @@ class KtorNewsRemoteDataSource(
         }.getOrDefault(emptyList())
     }
 
+    override suspend fun fetchStoryStack(
+        articleId: String,
+        limit: Int,
+    ): List<Article> {
+        val normalizedBase = baseUrl.trimEnd('/')
+        val id = articleId.trim()
+        if (normalizedBase.isBlank() || id.isBlank()) return emptyList()
+        return runCatching {
+            val response = httpClient.get("$normalizedBase/v1/articles/$id/stack") {
+                if (apiKey.isNotBlank()) {
+                    header("X-API-Key", apiKey)
+                }
+                parameter("limit", limit.coerceIn(1, 20))
+            }
+            if (!response.status.isSuccess()) {
+                return emptyList()
+            }
+            response.body<StoryStackResponseDto>().articles.map { it.asExternalModel() }
+                .distinctBy { article -> article.publisher.id }
+        }.getOrDefault(emptyList())
+    }
+
     override suspend fun fetchActivePostcards(): List<com.prod.contentnews.core.model.SharePostcard> {
         val normalizedBase = baseUrl.trimEnd('/')
         if (normalizedBase.isBlank()) return emptyList()

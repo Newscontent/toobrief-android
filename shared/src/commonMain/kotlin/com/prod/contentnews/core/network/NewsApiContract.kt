@@ -53,6 +53,12 @@ interface NewsRemoteDataSource {
         languageTag: String? = null,
     ): List<Article> = emptyList()
 
+    /** Same-cluster briefs from other publishers (viral stack deck). */
+    suspend fun fetchStoryStack(
+        articleId: String,
+        limit: Int = 8,
+    ): List<Article> = emptyList()
+
     suspend fun fetchActivePostcards(): List<SharePostcard> = emptyList()
 
     /**
@@ -112,6 +118,17 @@ data class BackendArticleDto(
     val isTrending: Boolean = false,
     val clusterId: String? = null,
     val clusterSourceCount: Int = 1,
+    val isViralStack: Boolean = false,
+    val stackTitle: String? = null,
+    val stackThumbUrls: List<String> = emptyList(),
+)
+
+@Serializable
+data class StoryStackResponseDto(
+    val stackTitle: String = "",
+    val sourceCount: Int = 1,
+    val articles: List<BackendArticleDto> = emptyList(),
+    val generatedAtEpochMillis: Long = 0L,
 )
 
 @Serializable

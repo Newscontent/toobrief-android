@@ -90,4 +90,12 @@ interface UserPreferencesRepository {
         blockedPublisherIds: Set<String> = emptySet(),
         blockedKeywords: Set<String> = emptySet(),
     )
+
+    suspend fun bumpInterestPromptStoryCount(): Int
+
+    suspend fun resetInterestPromptAfterShown(nextThreshold: Int)
+
+    suspend fun setLocationPromptDismissed(dismissed: Boolean)
+
+    suspend fun setLocationPromptLastShown(epochMs: Long)
 }

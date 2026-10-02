@@ -283,6 +283,34 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
         }
     }
 
+    override suspend fun bumpInterestPromptStoryCount(): Int {
+        var next = 0
+        update { current ->
+            next = current.interestPromptStoriesSince + 1
+            current.copy(interestPromptStoriesSince = next)
+        }
+        return next
+    }
+
+    override suspend fun resetInterestPromptAfterShown(nextThreshold: Int) {
+        val threshold = nextThreshold.coerceIn(12, 18)
+        update { current ->
+            current.copy(
+                interestPromptStoriesSince = 0,
+                interestPromptNextAt = threshold,
+                lastInterestPromptEpochMs = Clock.System.now().toEpochMilliseconds(),
+            )
+        }
+    }
+
+    override suspend fun setLocationPromptDismissed(dismissed: Boolean) {
+        update { it.copy(locationPromptDismissed = dismissed) }
+    }
+
+    override suspend fun setLocationPromptLastShown(epochMs: Long) {
+        update { it.copy(locationPromptLastShownEpochMs = epochMs) }
+    }
+
     override suspend fun markArticleLearned(articleId: String): Boolean {
         val id = articleId.trim()
         if (id.isEmpty()) return false
@@ -406,6 +434,11 @@ private data class IosPrefsSnapshot(
     val ratePromptCompleted: Boolean = false,
     val ratePromptSnoozeUntilEpochMs: Long = 0L,
     val ratePromptSnoozeCount: Int = 0,
+    val interestPromptStoriesSince: Int = 0,
+    val interestPromptNextAt: Int = 15,
+    val lastInterestPromptEpochMs: Long = 0L,
+    val locationPromptDismissed: Boolean = false,
+    val locationPromptLastShownEpochMs: Long = 0L,
 )
 
 private fun UserNewsPreferences.toSnapshot(): IosPrefsSnapshot = IosPrefsSnapshot(
@@ -442,6 +475,11 @@ private fun UserNewsPreferences.toSnapshot(): IosPrefsSnapshot = IosPrefsSnapsho
     ratePromptCompleted = ratePromptCompleted,
     ratePromptSnoozeUntilEpochMs = ratePromptSnoozeUntilEpochMs,
     ratePromptSnoozeCount = ratePromptSnoozeCount,
+    interestPromptStoriesSince = interestPromptStoriesSince,
+    interestPromptNextAt = interestPromptNextAt,
+    lastInterestPromptEpochMs = lastInterestPromptEpochMs,
+    locationPromptDismissed = locationPromptDismissed,
+    locationPromptLastShownEpochMs = locationPromptLastShownEpochMs,
 )
 
 private fun IosPrefsSnapshot.toPreferences(sameDay: Boolean): UserNewsPreferences = UserNewsPreferences(
@@ -477,4 +515,9 @@ private fun IosPrefsSnapshot.toPreferences(sameDay: Boolean): UserNewsPreference
     ratePromptCompleted = ratePromptCompleted,
     ratePromptSnoozeUntilEpochMs = ratePromptSnoozeUntilEpochMs,
     ratePromptSnoozeCount = ratePromptSnoozeCount,
+    interestPromptStoriesSince = interestPromptStoriesSince,
+    interestPromptNextAt = interestPromptNextAt.coerceIn(12, 18),
+    lastInterestPromptEpochMs = lastInterestPromptEpochMs,
+    locationPromptDismissed = locationPromptDismissed,
+    locationPromptLastShownEpochMs = locationPromptLastShownEpochMs,
 )

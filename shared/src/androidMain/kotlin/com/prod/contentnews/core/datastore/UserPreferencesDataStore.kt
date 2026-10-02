@@ -129,6 +129,16 @@ class DataStoreUserPreferencesRepository(
                         preferences[PreferenceKeys.ratePromptSnoozeUntilEpochMs] ?: 0L,
                     ratePromptSnoozeCount =
                         preferences[PreferenceKeys.ratePromptSnoozeCount] ?: 0,
+                    interestPromptStoriesSince =
+                        preferences[PreferenceKeys.interestPromptStoriesSince] ?: 0,
+                    interestPromptNextAt =
+                        preferences[PreferenceKeys.interestPromptNextAt]?.coerceIn(12, 18) ?: 15,
+                    lastInterestPromptEpochMs =
+                        preferences[PreferenceKeys.lastInterestPromptEpochMs] ?: 0L,
+                    locationPromptDismissed =
+                        preferences[PreferenceKeys.locationPromptDismissed] ?: false,
+                    locationPromptLastShownEpochMs =
+                        preferences[PreferenceKeys.locationPromptLastShownEpochMs] ?: 0L,
                 ).forIndiaEdition()
             }
 
@@ -402,6 +412,40 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun bumpInterestPromptStoryCount(): Int {
+        var next = 0
+        dataStore.edit { preferences ->
+            next = (preferences[PreferenceKeys.interestPromptStoriesSince] ?: 0) + 1
+            preferences[PreferenceKeys.interestPromptStoriesSince] = next
+            if (preferences[PreferenceKeys.interestPromptNextAt] == null) {
+                preferences[PreferenceKeys.interestPromptNextAt] = 15
+            }
+        }
+        return next
+    }
+
+    override suspend fun resetInterestPromptAfterShown(nextThreshold: Int) {
+        val threshold = nextThreshold.coerceIn(12, 18)
+        val now = System.currentTimeMillis()
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.interestPromptStoriesSince] = 0
+            preferences[PreferenceKeys.interestPromptNextAt] = threshold
+            preferences[PreferenceKeys.lastInterestPromptEpochMs] = now
+        }
+    }
+
+    override suspend fun setLocationPromptDismissed(dismissed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.locationPromptDismissed] = dismissed
+        }
+    }
+
+    override suspend fun setLocationPromptLastShown(epochMs: Long) {
+        dataStore.edit { preferences ->
+            preferences[PreferenceKeys.locationPromptLastShownEpochMs] = epochMs
+        }
+    }
+
     override suspend fun markArticleLearned(articleId: String): Boolean {
         val id = articleId.trim()
         if (id.isEmpty()) return false
@@ -482,6 +526,11 @@ private object PreferenceKeys {
     val ratePromptCompleted = booleanPreferencesKey("rate_prompt_completed")
     val ratePromptSnoozeUntilEpochMs = longPreferencesKey("rate_prompt_snooze_until_ms")
     val ratePromptSnoozeCount = intPreferencesKey("rate_prompt_snooze_count")
+    val interestPromptStoriesSince = intPreferencesKey("interest_prompt_stories_since")
+    val interestPromptNextAt = intPreferencesKey("interest_prompt_next_at")
+    val lastInterestPromptEpochMs = longPreferencesKey("last_interest_prompt_epoch_ms")
+    val locationPromptDismissed = booleanPreferencesKey("location_prompt_dismissed")
+    val locationPromptLastShownEpochMs = longPreferencesKey("location_prompt_last_shown_ms")
 }
 
 private fun String.toCategoryOrNull(): NewsCategory? =

@@ -200,13 +200,22 @@ fun FeedRoute(
     val sharePromptArticleId by viewModel.sharePromptArticleId.collectAsState()
     val relatedArticles by viewModel.relatedArticles.collectAsState()
     val relatedForArticleId by viewModel.relatedForArticleId.collectAsState()
+    val stackArticles by viewModel.stackArticles.collectAsState()
+    val stackForArticleId by viewModel.stackForArticleId.collectAsState()
+    val stackDeckTitle by viewModel.stackDeckTitle.collectAsState()
+    val showPersonalizeFeed by viewModel.showPersonalizeFeed.collectAsState()
+    val showLocationPrompt by viewModel.showLocationPrompt.collectAsState()
     val showRatePrompt by viewModel.showRatePrompt.collectAsState()
     val tunePromptArticle by viewModel.tunePromptArticle.collectAsState()
     val appStrings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
     val videoAutoplayEnabled = rememberVideoAutoplayEnabled(preferences.videoWifiOnly)
     var showRegionSheet by remember { mutableStateOf(false) }
     var showRelatedDeck by remember { mutableStateOf(false) }
+    var showStackDeck by remember { mutableStateOf(false) }
     val regionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val requestCoarseLocation = com.prod.contentnews.platform.rememberCoarseLocationRequester { city, state ->
+        viewModel.applyResolvedCity(city, state)
+    }
 
     LaunchedEffect(openMindFuel) {
         if (openMindFuel) {
@@ -466,11 +475,8 @@ fun FeedRoute(
                             val n = preferences.learnedCountToday.coerceAtMost(DAILY_RITUAL_GOAL)
                             "$n/$DAILY_RITUAL_GOAL"
                         }
-                        // Soft end only when hub is exhausted — never a load-more spinner page.
-                        val extraPages = when {
-                            hubExhausted && feedPages.isNotEmpty() -> 1
-                            else -> 0
-                        }
+                        // Soft "caught up" is inlined in feedPages — keep paging stories after it.
+                        val extraPages = 0
                         val pagerState = rememberPagerState(pageCount = { feedPages.size + extraPages })
 
                         LaunchedEffect(pagerState.settledPage, feedPages.size) {
@@ -479,17 +485,22 @@ fun FeedRoute(
                             viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
                             val story = (page as? FeedPage.Story)?.article
                             if (story != null) {
-                                // Prefetch related briefs only every N stories — keeps the
-                                // feed fast and avoids the strip on every card.
-                                val storyOrdinal = feedPages
-                                    .take(pagerState.settledPage + 1)
-                                    .count { it is FeedPage.Story }
-                                if (storyOrdinal > 0 &&
-                                    storyOrdinal % RELATED_BRIEFS_EVERY_N == 0
-                                ) {
-                                    viewModel.loadRelatedArticles(story.id)
+                                if (story.isViralStack) {
+                                    viewModel.loadStoryStack(story.id)
                                 } else {
-                                    viewModel.clearRelatedArticles()
+                                    viewModel.clearStackArticles()
+                                    // Prefetch related briefs only every N stories — keeps the
+                                    // feed fast and avoids the strip on every card.
+                                    val storyOrdinal = feedPages
+                                        .take(pagerState.settledPage + 1)
+                                        .count { it is FeedPage.Story }
+                                    if (storyOrdinal > 0 &&
+                                        storyOrdinal % RELATED_BRIEFS_EVERY_N == 0
+                                    ) {
+                                        viewModel.loadRelatedArticles(story.id)
+                                    } else {
+                                        viewModel.clearRelatedArticles()
+                                    }
                                 }
                             }
                         }
@@ -532,6 +543,7 @@ fun FeedRoute(
                                     when (page) {
                                         is FeedPage.Story -> page.article.id !in learned
                                         is FeedPage.Postcard -> true
+                                        is FeedPage.CaughtUp -> true
                                     }
                                 }.let { index -> if (index >= 0) index else 0 }
                                 readingPageKey = feedPages[targetIndex].stableKey()
@@ -605,6 +617,7 @@ fun FeedRoute(
                                                 .build(),
                                         )
                                     }
+                                    is FeedPage.CaughtUp -> Unit
                                 }
                             }
                             if (videoUrls.isNotEmpty()) {
@@ -634,37 +647,35 @@ fun FeedRoute(
                                         .fillMaxSize()
                                         .background(feedCanvas)
                                         .feedSwipeTransform(pagerState, page)
-                                    when {
-                                        page >= feedPages.size -> {
-                                            Box(
-                                                modifier = pageModifier,
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    modifier = Modifier.padding(24.dp),
-                                                ) {
-                                                    Text(
-                                                        text = "You're caught up",
-                                                        style = MaterialTheme.typography.titleMedium.copy(
-                                                            color = feedCardInkColor(),
-                                                            fontWeight = FontWeight.SemiBold,
-                                                        ),
-                                                        textAlign = TextAlign.Center,
-                                                    )
-                                                    Spacer(modifier = Modifier.height(8.dp))
-                                                    Text(
-                                                        text = "Pull to refresh for newer stories",
-                                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                                            color = feedCardMutedColor(),
-                                                        ),
-                                                        textAlign = TextAlign.Center,
-                                                    )
+                                    when (val feedPage = feedPages.getOrNull(page)) {
+                                                is FeedPage.CaughtUp -> {
+                                                    Box(
+                                                        modifier = pageModifier,
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Column(
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            modifier = Modifier.padding(24.dp),
+                                                        ) {
+                                                            Text(
+                                                                text = "You're caught up",
+                                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                                    color = feedCardInkColor(),
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                ),
+                                                                textAlign = TextAlign.Center,
+                                                            )
+                                                            Spacer(modifier = Modifier.height(8.dp))
+                                                            Text(
+                                                                text = "Keep swiping for more stories — pull to refresh for the newest",
+                                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                                    color = feedCardMutedColor(),
+                                                                ),
+                                                                textAlign = TextAlign.Center,
+                                                            )
+                                                        }
+                                                    }
                                                 }
-                                            }
-                                        }
-                                        else -> {
-                                            when (val feedPage = feedPages.getOrNull(page)) {
                                                 is FeedPage.Postcard -> {
                                                     if (feedPage.postcard.isUnfold) {
                                                         UnfoldFeedCard(
@@ -697,7 +708,8 @@ fun FeedRoute(
                                                 }
                                                 is FeedPage.Story, null -> {
                                                     val article = (feedPage as? FeedPage.Story)?.article
-                                                        ?: articles.last()
+                                                        ?: articles.lastOrNull()
+                                                        ?: return@VerticalPager
                                                     val openShare: () -> Unit = {
                                                         viewModel.recordShare(article.id)
                                                         shareScope.launch {
@@ -761,7 +773,34 @@ fun FeedRoute(
                                                                 }
                                                                 .orEmpty()
                                                                 .take(3),
+                                                            viralStackTitle = article.stackTitle?.takeIf {
+                                                                article.isViralStack
+                                                            },
+                                                            viralStackThumbUrls = if (article.isViralStack) {
+                                                                article.stackThumbUrls.ifEmpty {
+                                                                    stackArticles
+                                                                        .takeIf { stackForArticleId == article.id }
+                                                                        ?.mapNotNull { related ->
+                                                                            related.thumbnailUrl
+                                                                                ?: related.imageUrl
+                                                                                ?: related.posterUrl
+                                                                        }
+                                                                        .orEmpty()
+                                                                        .take(3)
+                                                                }
+                                                            } else {
+                                                                emptyList()
+                                                            },
+                                                            onViralStackOpen = if (article.isViralStack) {
+                                                                {
+                                                                    viewModel.openStackDeck(article)
+                                                                    showStackDeck = true
+                                                                }
+                                                            } else {
+                                                                null
+                                                            },
                                                             onRelatedOpen = if (
+                                                                !article.isViralStack &&
                                                                 relatedForArticleId == article.id &&
                                                                 relatedArticles.isNotEmpty()
                                                             ) {
@@ -790,8 +829,6 @@ fun FeedRoute(
                                                     }
                                                 }
                                             }
-                                        }
-                                    }
                                 }
                             }
                             if (showRitualProgress) {
@@ -946,6 +983,58 @@ fun FeedRoute(
             )
         }
 
+        if (showStackDeck && stackArticles.isNotEmpty()) {
+            RelatedStoriesDeck(
+                articles = stackArticles,
+                apiBaseUrl = dependencies.apiBaseUrl,
+                deckTitle = stackDeckTitle.ifBlank { "Trending story" },
+                onDismiss = {
+                    showStackDeck = false
+                    viewModel.clearStackArticles()
+                },
+                onOpenBrief = { articleId ->
+                    showStackDeck = false
+                    onOpenArticle(articleId)
+                },
+                accent = feedAccent,
+            )
+        }
+
+        val selectedSignalLabels = remember(preferences.favoriteTopics) {
+            InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics)
+        }
+
+        PersonalizeFeedSheet(
+            visible = showPersonalizeFeed,
+            initialInterested = selectedSignalLabels,
+            initialNotInterested = remember(preferences.hiddenCategories) {
+                InterestCard.onboardingCards
+                    .filter { card ->
+                        card != InterestCard.Trending &&
+                            card.categories.isNotEmpty() &&
+                            card.categories.all { it in preferences.hiddenCategories }
+                    }
+                    .map { it.label }
+                    .toSet()
+            },
+            onDismiss = { viewModel.dismissPersonalizeFeed(skip = true) },
+            onSkip = { viewModel.dismissPersonalizeFeed(skip = true) },
+            onSave = { interested, notInterested ->
+                viewModel.savePersonalizeFeed(interested, notInterested)
+            },
+            showSignInHint = authUser == null,
+            onSignInHint = null,
+        )
+
+        LocationAccessSheet(
+            visible = showLocationPrompt,
+            onAllow = {
+                requestCoarseLocation()
+            },
+            onNotNow = { viewModel.dismissLocationPrompt(permanent = false) },
+            onDismiss = { viewModel.dismissLocationPrompt(permanent = false) },
+        )
+
         if (showRatePrompt) {
             RateAppPromptDialog(
                 accent = feedAccent,
@@ -961,9 +1050,6 @@ fun FeedRoute(
             )
         }
 
-        val selectedSignalLabels = remember(preferences.favoriteTopics) {
-            InterestCard.selectedLabelsFromFavorites(preferences.favoriteTopics)
-        }
         tunePromptArticle?.let { article ->
             TuneBriefTopicsSheet(
                 article = article,
@@ -1260,18 +1346,25 @@ fun LumenBriefCard(
     followingLabel: String = "Following",
     relatedBriefsLabel: String = "Related briefs",
     relatedBriefsSubtitle: String = "Same story, other angles",
+    viralStackTitle: String? = null,
+    viralStackThumbUrls: List<String> = emptyList(),
+    onViralStackOpen: (() -> Unit)? = null,
 ) {
     val accent = feedAccentColor()
     val muted = feedCardMutedColor()
     val reward = sparkRewardColor()
     val reduceMotion = LocalSparkReduceMotion.current
     val metaSize = if (expandedLayout) 12.sp else 11.sp
+    val showViralStack = onViralStackOpen != null &&
+        !viralStackTitle.isNullOrBlank()
     val pageAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.92f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
         label = "sparkPageSettle",
     )
-    val showRelated = onRelatedOpen != null && (relatedPreview != null || relatedThumbUrls.isNotEmpty())
+    val showRelated = !showViralStack &&
+        onRelatedOpen != null &&
+        (relatedPreview != null || relatedThumbUrls.isNotEmpty())
 
     Card(
         onClick = onOpen,
@@ -1318,6 +1411,7 @@ fun LumenBriefCard(
                     ).toDp()
             } + 28.dp
             val chromeHeight = 44.dp
+            val stackHeight = if (showViralStack) 56.dp else 0.dp
             val relatedHeight = if (showRelated) 56.dp else 0.dp
             val footerHeight = 36.dp
             // Match typical landscape heroes (3:2) so the image fills without
@@ -1327,7 +1421,7 @@ fun LumenBriefCard(
                 aspectHeroHeight,
                 maxHeight * 0.48f,
                 420.dp,
-                (maxHeight - chromeHeight - footerHeight - relatedHeight - textHeight)
+                (maxHeight - chromeHeight - footerHeight - relatedHeight - stackHeight - textHeight)
                     .coerceAtLeast(0.dp),
             )
 
@@ -1457,6 +1551,16 @@ fun LumenBriefCard(
                             color = briefColor,
                         )
                     }
+                }
+
+                if (showViralStack && onViralStackOpen != null) {
+                    ViralStackBanner(
+                        title = viralStackTitle.orEmpty(),
+                        thumbUrls = viralStackThumbUrls,
+                        onOpen = onViralStackOpen,
+                        modifier = Modifier.padding(horizontal = Dimens.CardPadding),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 if (showRelated && onRelatedOpen != null) {

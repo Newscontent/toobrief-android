@@ -26,17 +26,20 @@ import com.prod.contentnews.platform.NoOpArticleSpeechReader
 import com.prod.contentnews.util.buildSpeakScript
 import com.prod.contentnews.util.matchesPreferredLanguage
 import com.prod.contentnews.util.speechLanguageTag
+import com.prod.contentnews.util.toFeedHeadlineDisplay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -126,6 +129,23 @@ class FeedViewModel(
     private val _relatedForArticleId = MutableStateFlow<String?>(null)
     val relatedForArticleId = _relatedForArticleId.asStateFlow()
 
+    private val _stackArticles = MutableStateFlow<List<Article>>(emptyList())
+    val stackArticles = _stackArticles.asStateFlow()
+
+    private val _stackForArticleId = MutableStateFlow<String?>(null)
+    val stackForArticleId = _stackForArticleId.asStateFlow()
+
+    private val _stackDeckTitle = MutableStateFlow("")
+    val stackDeckTitle = _stackDeckTitle.asStateFlow()
+
+    private val _showPersonalizeFeed = MutableStateFlow(false)
+    val showPersonalizeFeed = _showPersonalizeFeed.asStateFlow()
+
+    private val _showLocationPrompt = MutableStateFlow(false)
+    val showLocationPrompt = _showLocationPrompt.asStateFlow()
+
+    private var interestPromptSkipsThisSession = 0
+
     private val _showRatePrompt = MutableStateFlow(false)
     val showRatePrompt = _showRatePrompt.asStateFlow()
 
@@ -151,12 +171,23 @@ class FeedViewModel(
         initialValue = emptyList(),
     )
 
-    val feed = combine(
+    /**
+     * Unread-first runway, then (after a soft "caught up" marker in [feedPages]) older /
+     * already-read stories so the pager never ends on an empty deck.
+     */
+    private data class FeedLane(
+        val articles: List<Article>,
+        /** Story index where CaughtUp should be inserted; null = not yet. */
+        val caughtUpBeforeIndex: Int? = null,
+    )
+
+    private val feedLane = combine(
         allArticles,
         selectedTopic,
         preferencesRepository.preferences,
         _sessionSeenRevision,
-    ) { articles, topic, prefs, _ ->
+        hubExhausted,
+    ) { articles, topic, prefs, _, exhausted ->
         val pinned = previousVisibleArticleId
         val topicArticles = filterArticlesByTopic(articles, topic, prefs)
             .distinctBy { article -> article.dedupeKey() }
@@ -166,7 +197,7 @@ class FeedViewModel(
             .mapNotNull { id -> byId[id] }
             .takeLast(SESSION_BACK_STACK_CAP)
         val historyIds = history.map { it.id }.toSet()
-        val forward = topicArticles.filter { article ->
+        val forwardUnread = topicArticles.filter { article ->
             article.id !in historyIds &&
                 article.id != pinned &&
                 article.id !in sessionSeenIds &&
@@ -174,19 +205,48 @@ class FeedViewModel(
         }
         val pinnedArticle = pinned?.let { id -> byId[id] }
             ?.takeIf { article -> article.id !in historyIds }
-        buildList {
+        val head = buildList {
             addAll(history)
             if (pinnedArticle != null) add(pinnedArticle)
-            addAll(forward)
+            addAll(forwardUnread)
         }.distinctBy { article -> article.id }
+        // When latest unread is done (or hub cursor ended), keep scrolling older inventory.
+        val wantContinue = exhausted || forwardUnread.isEmpty()
+        if (!wantContinue) {
+            return@combine FeedLane(articles = head, caughtUpBeforeIndex = null)
+        }
+        val headIds = head.map { it.id }.toSet()
+        val continueStories = topicArticles.filter { article ->
+            article.id !in headIds
+        }
+        if (continueStories.isEmpty()) {
+            FeedLane(articles = head, caughtUpBeforeIndex = null)
+        } else {
+            FeedLane(
+                articles = (head + continueStories).distinctBy { it.id },
+                caughtUpBeforeIndex = head.size,
+            )
+        }
     }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = FeedLane(emptyList()),
+    )
+
+    val feed = feedLane.map { lane -> lane.articles }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
     )
 
-    val feedPages = combine(feed, _activePostcard, _hiddenHeroArticleIds) { articles, postcard, hidden ->
-        buildFeedPages(articles.filter { article -> article.id !in hidden }, postcard)
+    val feedPages = combine(feedLane, _activePostcard, _hiddenHeroArticleIds) { lane, postcard, hidden ->
+        val visible = lane.articles.filter { article -> article.id !in hidden }
+        val cut = lane.caughtUpBeforeIndex?.let { raw ->
+            // Remap cut past hidden stories removed from the head segment.
+            val headIds = lane.articles.take(raw).map { it.id }.toSet()
+            visible.count { it.id in headIds }
+        }
+        buildFeedPages(visible, postcard, caughtUpBeforeIndex = cut)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -490,11 +550,11 @@ class FeedViewModel(
             if (ok) warmedHubs += warmKey(topic, language)
         }
         for (topic in videosFirst) {
-            ensureActive()
+            coroutineContext.ensureActive()
             warmOne(topic, pages = 2)
         }
         rest.chunked(3).forEach { chunk ->
-            ensureActive()
+            coroutineContext.ensureActive()
             coroutineScope {
                 chunk.map { topic ->
                     async {
@@ -681,6 +741,10 @@ class FeedViewModel(
                     }
                 }
             }
+            is FeedPage.CaughtUp -> {
+                stopSpeaking()
+                onVisibleArticleChanged(null, position)
+            }
             null -> onVisibleArticleChanged(null, position)
         }
     }
@@ -688,8 +752,105 @@ class FeedViewModel(
     private fun onStoryEngaged(article: Article) {
         if (!ratedArticleIdsThisSession.add(article.id)) return
         sessionStoryViews += 1
+        maybeOfferInterestPrompt()
+        maybeOfferLocationPrompt()
         maybeOfferTunePrompt(article)
         maybeOfferRatePrompt()
+    }
+
+    private fun maybeOfferInterestPrompt() {
+        viewModelScope.launch {
+            if (_showPersonalizeFeed.value) return@launch
+            if (interestPromptSkipsThisSession >= 2) return@launch
+            val prefs = preferencesRepository.preferences.first()
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            val dayMs = 24L * 60 * 60 * 1000
+            if (prefs.lastInterestPromptEpochMs > 0 && now - prefs.lastInterestPromptEpochMs < dayMs) {
+                return@launch
+            }
+            val count = preferencesRepository.bumpInterestPromptStoryCount()
+            if (count >= prefs.interestPromptNextAt.coerceIn(12, 18)) {
+                _showPersonalizeFeed.value = true
+            }
+        }
+    }
+
+    private fun maybeOfferLocationPrompt() {
+        viewModelScope.launch {
+            if (_showLocationPrompt.value) return@launch
+            val prefs = preferencesRepository.preferences.first()
+            if (!prefs.hasCompletedOnboarding) return@launch
+            if (!prefs.city.isNullOrBlank()) return@launch
+            if (prefs.locationPromptDismissed) return@launch
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            val monthMs = 30L * 24 * 60 * 60 * 1000
+            if (prefs.locationPromptLastShownEpochMs > 0 &&
+                now - prefs.locationPromptLastShownEpochMs < monthMs
+            ) {
+                return@launch
+            }
+            if (sessionStoryViews == 3 || sessionStoryViews == 12) {
+                preferencesRepository.setLocationPromptLastShown(now)
+                _showLocationPrompt.value = true
+            }
+        }
+    }
+
+    fun dismissPersonalizeFeed(skip: Boolean = true) {
+        _showPersonalizeFeed.value = false
+        viewModelScope.launch {
+            val next = (12..18).random()
+            preferencesRepository.resetInterestPromptAfterShown(next)
+            if (skip) {
+                interestPromptSkipsThisSession += 1
+            }
+        }
+    }
+
+    fun savePersonalizeFeed(interested: Set<String>, notInterested: Set<String>) {
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val labels = InterestCard.selectedLabelsFromFavorites(prefs.favoriteTopics).toMutableSet()
+            interested.forEach { label ->
+                InterestCard.fromLabel(label)?.let { card ->
+                    card.categories.forEach { category ->
+                        preferencesRepository.setCategoryHidden(category, false)
+                    }
+                    labels += card.label
+                }
+            }
+            notInterested.forEach { label ->
+                InterestCard.fromLabel(label)?.let { card ->
+                    labels -= card.label
+                    card.categories.forEach { category ->
+                        preferencesRepository.setCategoryHidden(category, true)
+                    }
+                }
+            }
+            if (labels.isEmpty()) {
+                labels += InterestCard.Trending.label
+            }
+            preferencesRepository.setFavoriteTopics(InterestCard.expandFavoriteLabels(labels))
+            dismissPersonalizeFeed(skip = false)
+        }
+    }
+
+    fun dismissLocationPrompt(permanent: Boolean = false) {
+        _showLocationPrompt.value = false
+        viewModelScope.launch {
+            if (permanent) {
+                preferencesRepository.setLocationPromptDismissed(true)
+            }
+        }
+    }
+
+    fun applyResolvedCity(city: String?, state: String?) {
+        viewModelScope.launch {
+            city?.trim()?.takeIf { it.isNotEmpty() }?.let { preferencesRepository.setCity(it) }
+            state?.trim()?.takeIf { it.isNotEmpty() }?.let { preferencesRepository.setState(it) }
+            dismissLocationPrompt(permanent = false)
+            refresh(scrollToTop = false, showUserRefreshIndicator = false)
+        }
     }
 
     private fun maybeOfferRatePrompt() {
@@ -1048,6 +1209,44 @@ class FeedViewModel(
         _relatedForArticleId.value = null
         _relatedArticles.value = emptyList()
         _relatedLoading.value = false
+    }
+
+    fun loadStoryStack(articleId: String) {
+        val id = articleId.trim()
+        if (id.isEmpty()) return
+        if (_stackForArticleId.value == id && _stackArticles.value.isNotEmpty()) return
+        viewModelScope.launch {
+            _stackForArticleId.value = id
+            _relatedForArticleId.value = null
+            _relatedArticles.value = emptyList()
+            val remote = remoteDataSource
+            val stack = if (remote != null) {
+                runCatching { remote.fetchStoryStack(id, limit = 8) }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            if (_stackForArticleId.value == id) {
+                _stackArticles.value = stack.distinctBy { article -> article.publisher.id }
+            }
+        }
+    }
+
+    fun openStackDeck(article: Article) {
+        val id = article.id.trim()
+        if (id.isEmpty()) return
+        _stackDeckTitle.value = article.stackTitle?.trim().orEmpty().ifBlank {
+            article.headline.toFeedHeadlineDisplay().take(80)
+        }
+        viewModelScope.launch {
+            newsAnalytics.recordStackOpen(id)
+        }
+        loadStoryStack(id)
+    }
+
+    fun clearStackArticles() {
+        _stackForArticleId.value = null
+        _stackArticles.value = emptyList()
+        _stackDeckTitle.value = ""
     }
 
     fun recordAdImpression(placement: String) {

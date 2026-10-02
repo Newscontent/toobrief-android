@@ -45,6 +45,10 @@ data class Article(
     val clusterId: String? = null,
     /** Distinct publishers in the same cluster (multi-source signal). */
     val clusterSourceCount: Int = 1,
+    /** True when the story qualifies for the viral multi-source stack banner. */
+    val isViralStack: Boolean = false,
+    val stackTitle: String? = null,
+    val stackThumbUrls: List<String> = emptyList(),
 ) {
     val isClearTake: Boolean
         get() {
@@ -199,6 +203,13 @@ data class UserNewsPreferences(
     val ratePromptSnoozeUntilEpochMs: Long = 0L,
     /** How many times the user tapped Later (complete after 2). */
     val ratePromptSnoozeCount: Int = 0,
+    /** Stories viewed since the last in-feed interest prompt. */
+    val interestPromptStoriesSince: Int = 0,
+    /** Show personalize sheet after this many story views (jittered 12–18). */
+    val interestPromptNextAt: Int = 15,
+    val lastInterestPromptEpochMs: Long = 0L,
+    val locationPromptDismissed: Boolean = false,
+    val locationPromptLastShownEpochMs: Long = 0L,
 )
 
 /** Daily Ritual reading goal (learned stories per calendar day). */

@@ -29,15 +29,24 @@ data class SharePostcard(
 sealed class FeedPage {
     data class Story(val article: Article) : FeedPage()
     data class Postcard(val postcard: SharePostcard) : FeedPage()
+    /** Soft separator after latest unread — more stories continue after this page. */
+    data object CaughtUp : FeedPage()
 }
 
 fun buildFeedPages(
     articles: List<Article>,
     postcard: SharePostcard?,
+    /** Insert "You're caught up" before this index (stories already built as pages). Null = none. */
+    caughtUpBeforeIndex: Int? = null,
 ): List<FeedPage> {
     if (articles.isEmpty()) return emptyList()
     if (postcard == null) {
-        return articles.map { FeedPage.Story(it) }
+        val pages: MutableList<FeedPage> = articles.map { FeedPage.Story(it) }.toMutableList()
+        val cut = caughtUpBeforeIndex
+        if (cut != null && cut in 0..pages.size) {
+            pages.add(cut, FeedPage.CaughtUp)
+        }
+        return pages
     }
     val every = postcard.insertEveryN.coerceIn(1, 60)
     // Cap Unfold density: at most one interstitial per 20 feed pages.
@@ -46,15 +55,23 @@ fun buildFeedPages(
     } else {
         Int.MAX_VALUE
     }
-    val pages = ArrayList<FeedPage>(articles.size + articles.size / every + 1)
+    val pages = ArrayList<FeedPage>(articles.size + articles.size / every + 2)
     var inserts = 0
+    var storyOrdinal = 0
     articles.forEachIndexed { index, article ->
+        if (caughtUpBeforeIndex != null && storyOrdinal == caughtUpBeforeIndex) {
+            pages.add(FeedPage.CaughtUp)
+        }
         pages.add(FeedPage.Story(article))
+        storyOrdinal += 1
         val afterFirstThree = index + 1 >= 3
         if (afterFirstThree && (index + 1) % every == 0 && inserts < maxInserts) {
             pages.add(FeedPage.Postcard(postcard))
             inserts += 1
         }
+    }
+    if (caughtUpBeforeIndex != null && caughtUpBeforeIndex >= storyOrdinal) {
+        pages.add(FeedPage.CaughtUp)
     }
     return pages
 }
@@ -62,4 +79,5 @@ fun buildFeedPages(
 fun FeedPage.stableKey(): String = when (this) {
     is FeedPage.Story -> "story:${article.id}"
     is FeedPage.Postcard -> "postcard:${postcard.id}"
+    is FeedPage.CaughtUp -> "caught-up"
 }

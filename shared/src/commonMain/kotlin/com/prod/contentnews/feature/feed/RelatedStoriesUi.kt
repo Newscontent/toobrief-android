@@ -137,6 +137,7 @@ fun RelatedStoriesDeck(
     accent: Color,
     cardSurface: Color = Color(0xFF12181F),
     scrim: Color = Color(0xE612181F),
+    deckTitle: String = "Related Stories",
 ) {
     if (articles.isEmpty()) return
     val pagerState = rememberPagerState(pageCount = { articles.size })
@@ -165,7 +166,7 @@ fun RelatedStoriesDeck(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Related Stories",
+                        text = deckTitle,
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium.copy(
                             color = ink,

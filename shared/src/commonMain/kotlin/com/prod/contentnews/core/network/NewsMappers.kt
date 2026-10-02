@@ -64,6 +64,9 @@ fun BackendArticleDto.asExternalModel(): Article {
         isTrending = isTrending,
         clusterId = clusterId?.trim()?.takeIf { it.isNotEmpty() },
         clusterSourceCount = clusterSourceCount.coerceAtLeast(1),
+        isViralStack = isViralStack,
+        stackTitle = stackTitle?.trim()?.takeIf { it.isNotEmpty() },
+        stackThumbUrls = stackThumbUrls.filter { it.isNotBlank() }.take(3),
     )
 }
 
