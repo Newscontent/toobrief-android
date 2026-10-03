@@ -172,13 +172,11 @@ class FeedViewModel(
     )
 
     /**
-     * Unread-first runway, then (after a soft "caught up" marker in [feedPages]) older /
-     * already-read stories so the pager never ends on an empty deck.
+     * Unread-first runway, then older / already-read stories so the pager never
+     * hard-stops. No CaughtUp interstitial — scroll continues seamlessly.
      */
     private data class FeedLane(
         val articles: List<Article>,
-        /** Story index where CaughtUp should be inserted; null = not yet. */
-        val caughtUpBeforeIndex: Int? = null,
     )
 
     private val feedLane = combine(
@@ -213,20 +211,13 @@ class FeedViewModel(
         // When latest unread is done (or hub cursor ended), keep scrolling older inventory.
         val wantContinue = exhausted || forwardUnread.isEmpty()
         if (!wantContinue) {
-            return@combine FeedLane(articles = head, caughtUpBeforeIndex = null)
+            return@combine FeedLane(articles = head)
         }
         val headIds = head.map { it.id }.toSet()
         val continueStories = topicArticles.filter { article ->
             article.id !in headIds
         }
-        if (continueStories.isEmpty()) {
-            FeedLane(articles = head, caughtUpBeforeIndex = null)
-        } else {
-            FeedLane(
-                articles = (head + continueStories).distinctBy { it.id },
-                caughtUpBeforeIndex = head.size,
-            )
-        }
+        FeedLane(articles = (head + continueStories).distinctBy { it.id })
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -241,12 +232,8 @@ class FeedViewModel(
 
     val feedPages = combine(feedLane, _activePostcard, _hiddenHeroArticleIds) { lane, postcard, hidden ->
         val visible = lane.articles.filter { article -> article.id !in hidden }
-        val cut = lane.caughtUpBeforeIndex?.let { raw ->
-            // Remap cut past hidden stories removed from the head segment.
-            val headIds = lane.articles.take(raw).map { it.id }.toSet()
-            visible.count { it.id in headIds }
-        }
-        buildFeedPages(visible, postcard, caughtUpBeforeIndex = cut)
+        // Never insert FeedPage.CaughtUp — it felt like a hard end-of-feed.
+        buildFeedPages(visible, postcard, caughtUpBeforeIndex = null)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -441,6 +428,8 @@ class FeedViewModel(
     private var refreshJob: Job? = null
     private var warmJob: Job? = null
     private var videosWarmJob: Job? = null
+    private var softContinueJob: Job? = null
+    private var lastSoftContinueEpochMs = 0L
     /** Hubs already soft-warmed this session — keyed by language so Indic/English stay separate. */
     private val warmedHubs = mutableSetOf<String>()
 
@@ -583,6 +572,7 @@ class FeedViewModel(
         refreshJob = viewModelScope.launch {
             val gen = refreshGenMutex.withLock { ++refreshGeneration }
             val topicAtStart = _selectedTopic.value
+            _hubExhausted.value = false
             val showInitialLoader = allowInitialSkeleton && allArticles.value.isEmpty()
             if (showInitialLoader) {
                 _isLoading.value = true
@@ -610,8 +600,8 @@ class FeedViewModel(
                     maxUnseenPages = when {
                         softHubRefresh && isPriorityWarmHub(topicAtStart) -> 2
                         softHubRefresh -> 1
-                        // Hard refresh / rebuild: walk deep so users always get fresh inventory.
-                        else -> 40
+                        // Hard refresh: shallow walk — soft-continue / load-more fill the rest.
+                        else -> HARD_REFRESH_MAX_UNSEEN_PAGES
                     },
                     skipRemoteSync = softHubRefresh,
                     skipRssOverlay = softHubRefresh,
@@ -637,11 +627,10 @@ class FeedViewModel(
                         lastRefreshEpochMillis = kotlin.time.Clock.System.now().toEpochMilliseconds()
                         val language = preferencesRepository.preferences.first().language
                         warmedHubs += warmKey(topicAtStart, language)
-                        // Soft hub refresh must not mark hub exhausted — unlimited scroll continues.
+                        // Never lock exhausted after hard refresh — soft-continue keeps scroll alive.
                         if (!softHubRefresh) {
-                            _hubExhausted.value = !loadMoreFeed.hasMore()
                             // If durable filters hid the whole page, keep paging until unread
-                            // stories appear or the hub cursor ends.
+                            // stories appear or the hub cursor ends (then soft-continue).
                             fillUnreadInventoryIfNeeded(topicAtStart)
                         }
                         if (scrollToTop) {
@@ -668,17 +657,21 @@ class FeedViewModel(
 
     fun loadMoreIfNeeded(currentIndex: Int, storyCount: Int) {
         if (_isLoadingMore.value) return
-        if (_hubExhausted.value) return
         // Prefetch early so the next swipe never waits on a spinner page.
         val nearEnd = storyCount <= 0 || currentIndex >= storyCount - LOAD_MORE_REMAINING_THRESHOLD
         val thinForward = storyCount in 1 until MIN_FORWARD_INVENTORY
         if (!nearEnd && !thinForward) return
+        if (_hubExhausted.value) {
+            // Soft marker only — retry via cursor reset instead of hard-stopping scroll.
+            requestSoftFeedContinue()
+            return
+        }
         viewModelScope.launch {
             _isLoadingMore.value = true
             val result = runCatching { loadMoreFeed(feedQueryForTopic(_selectedTopic.value)) }
             result.getOrNull()?.let { more ->
                 if (more.exhausted || !more.hasMore) {
-                    _hubExhausted.value = true
+                    requestSoftFeedContinue()
                 }
             }
             _isLoadingMore.value = false
@@ -698,27 +691,55 @@ class FeedViewModel(
     }
 
     /**
+     * Hub cursor ended: soft-refresh from page 1 (clears cursor) so scroll never dies.
+     * Sets [hubExhausted] only as a soft marker when the API still has no next page;
+     * cleared on topic switch / PTR and retried after [SOFT_CONTINUE_COOLDOWN_MS].
+     */
+    private fun requestSoftFeedContinue() {
+        if (softContinueJob?.isActive == true) return
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        if (now - lastSoftContinueEpochMs < SOFT_CONTINUE_COOLDOWN_MS) return
+        lastSoftContinueEpochMs = now
+        softContinueJob = viewModelScope.launch {
+            val topic = _selectedTopic.value
+            val ok = runCatching {
+                refreshNews(
+                    feedQueryForTopic(topic).copy(
+                        replaceLocalFeed = false,
+                        maxUnseenPages = 2,
+                        skipRemoteSync = true,
+                        skipRssOverlay = true,
+                    ),
+                )
+            }.isSuccess
+            if (topic != _selectedTopic.value) return@launch
+            // Soft marker for empty-state UI only — never a permanent end-of-feed lock.
+            _hubExhausted.value = !ok || !loadMoreFeed.hasMore()
+        }
+    }
+
+    /**
      * After a hard refresh, Room may only hold already-read rows. Page forward until
-     * at least one unread card is visible or the remote hub is exhausted.
+     * at least one unread card is visible; if the cursor ends, soft-continue instead
+     * of locking the hub.
      */
     private suspend fun fillUnreadInventoryIfNeeded(topic: String) {
-        if (_hubExhausted.value) return
         if (!loadMoreFeed.hasMore()) {
-            _hubExhausted.value = true
+            requestSoftFeedContinue()
             return
         }
         val prefs = preferencesRepository.preferences.first()
-        repeat(8) {
+        repeat(FILL_UNREAD_MAX_ATTEMPTS) {
             val unreadVisible = filterArticlesByTopic(allArticles.value, topic, prefs)
                 .any { article -> !article.isRead && article.id !in sessionSeenIds }
             if (unreadVisible) return
             if (!loadMoreFeed.hasMore()) {
-                _hubExhausted.value = true
+                requestSoftFeedContinue()
                 return
             }
             val more = runCatching { loadMoreFeed(feedQueryForTopic(topic)) }.getOrNull() ?: return
             if (more.exhausted || !more.hasMore) {
-                _hubExhausted.value = true
+                requestSoftFeedContinue()
                 return
             }
         }
@@ -1271,6 +1292,10 @@ class FeedViewModel(
         const val SESSION_BACK_STACK_CAP = 40
         const val LOAD_MORE_REMAINING_THRESHOLD = 8
         const val MIN_FORWARD_INVENTORY = 12
+        /** Cap hard PTR / rebuild remote walks — soft-continue fills deeper inventory. */
+        const val HARD_REFRESH_MAX_UNSEEN_PAGES = 3
+        const val FILL_UNREAD_MAX_ATTEMPTS = 2
+        const val SOFT_CONTINUE_COOLDOWN_MS = 8_000L
 
         /** Strip hubs users tap most — Videos / Trending AI first for Shorts-fast paint. */
         val PRIORITY_WARM_HUBS: List<String> = listOf(
