@@ -42,6 +42,8 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        com.prod.contentnews.feature.settings.GoogleSignInConfiguration.webClientId =
+            BuildConfig.GOOGLE_WEB_CLIENT_ID
         SingletonImageLoader.setSafe { context -> newImageLoader(context) }
         if (BuildConfig.ENABLE_FIREBASE) {
             runCatching { initializeFirebase() }

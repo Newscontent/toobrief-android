@@ -36,6 +36,11 @@ fun Article.feedBodyText(wordLimit: Int = FEED_SUMMARY_WORD_LIMIT): String {
     if (isMetadataOnly() || isWeakSummary()) {
         return BRIEF_UPDATING_COPY
     }
+    if (summaryOrigin?.trim()?.lowercase() == "blink70") {
+        // The server validated this whole brief. Do not cut its last sentence or
+        // append older takeaways, tags, or impact text from the publisher excerpt.
+        return summary.sanitizeNewsText()
+    }
     // Prefer one complete brief. Never glue truncated RSS + fuller copy (that restarts mid-card).
     val ledeText = lede?.sanitizeNewsText().orEmpty()
     val summaryText = summary.sanitizeNewsText()
@@ -54,7 +59,7 @@ fun Article.feedBodyText(wordLimit: Int = FEED_SUMMARY_WORD_LIMIT): String {
 
 fun Article.hasFeedReadyBrief(minWords: Int = MIN_FEED_BRIEF_WORDS): Boolean {
     // YouTube / video RSS often ships short captions; still show playable clips.
-    if (mediaType == "video" && !videoUrl.isNullOrBlank()) {
+    if (mediaType == "video" && (!videoUrl.isNullOrBlank() || !hostedVideoUrl.isNullOrBlank())) {
         val body = feedBodyText()
         if (body != BRIEF_UPDATING_COPY && countWords(body) >= 6) return true
         return countWords("$headline $summary") >= 6
@@ -185,16 +190,8 @@ internal fun removeHeadlineEcho(text: String, headline: String): String {
     return preferFullBrief(cleaned, stripped)
 }
 
-/**
- * Prefer the de-echoed brief only when it still has enough words for a feed card.
- * Otherwise keep the full summary so cards show the ~65-word ClearTake.
- */
-private fun preferFullBrief(full: String, stripped: String): String {
-    if (stripped.isBlank()) return full
-    if (countWords(stripped) >= MIN_FEED_BRIEF_WORDS) return stripped
-    if (countWords(full) >= MIN_FEED_BRIEF_WORDS) return full
-    return stripped.ifBlank { full }
-}
+/** A repeated headline must not make a thin teaser count as a complete brief. */
+private fun preferFullBrief(full: String, stripped: String): String = stripped.ifBlank { full }
 
 private fun stripHeadlinePrefix(text: String, headlineWords: List<String>): String {
     val textWords = normalizedWords(text)

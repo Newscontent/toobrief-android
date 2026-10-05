@@ -30,6 +30,7 @@ actual fun ArticleHeroVideo(
     thumbnailUrl: String?,
     contentDescription: String,
     modifier: Modifier,
+    soundEnabled: Boolean,
 ) {
     val videoId = remember(videoUrl) { youtubeVideoId(videoUrl) }
     if (videoId.isNullOrBlank()) {
@@ -63,11 +64,23 @@ actual fun ArticleHeroVideo(
             <style>html,body{margin:0;padding:0;background:#000;height:100%;}iframe{border:0;width:100%;height:100%;}</style>
           </head>
           <body>
-            <iframe
-              src="https://www.youtube.com/embed/$videoId?playsinline=1&autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$videoId"
+            <iframe id="youtube-player"
+              src="https://www.youtube.com/embed/$videoId?playsinline=1&autoplay=1&mute=1&controls=1&rel=0&enablejsapi=1&origin=https://toobrief.com&loop=1&playlist=$videoId"
               allow="autoplay; encrypted-media; picture-in-picture"
               allowfullscreen>
             </iframe>
+            <script>
+              window.requestedSound = $soundEnabled;
+              function onYouTubeIframeAPIReady() {
+                window.player = new YT.Player('youtube-player', {events: {
+                  onReady: function(event) {
+                    if (window.requestedSound) event.target.unMute(); else event.target.mute();
+                    event.target.playVideo();
+                  }
+                }});
+              }
+            </script>
+            <script src="https://www.youtube.com/iframe_api"></script>
           </body>
         </html>
         """.trimIndent()
@@ -81,12 +94,16 @@ actual fun ArticleHeroVideo(
                 scrollView.scrollEnabled = false
                 opaque = false
                 backgroundColor = UIColor.blackColor
-                loadHTMLString(html, baseURL = NSURL.URLWithString("https://www.youtube.com"))
+                loadHTMLString(html, baseURL = NSURL.URLWithString("https://toobrief.com/"))
             }
         },
         modifier = modifier.background(Color.Black),
         update = { webView ->
-            webView.loadHTMLString(html, baseURL = NSURL.URLWithString("https://www.youtube.com"))
+            webView.evaluateJavaScript(
+                "window.requestedSound=$soundEnabled;if(window.player && window.player.mute){window.player." +
+                    (if (soundEnabled) "unMute" else "mute") + "();}",
+                completionHandler = null,
+            )
         },
     )
 }

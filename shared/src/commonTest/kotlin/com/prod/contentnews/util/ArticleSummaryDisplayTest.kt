@@ -8,6 +8,26 @@ import kotlin.test.assertTrue
 class ArticleSummaryDisplayTest {
 
     @Test
+    fun blinkBriefPreservesFinalSentenceWithoutOldMetadata() {
+        val summary = List(68) { "fact$it" }.joinToString(" ") + " Final decision remains unchanged."
+        val article = com.prod.contentnews.core.model.Article(
+            id = "blink-card",
+            headline = "Council approves additional vehicles for suburban railway connections",
+            summary = summary,
+            originalUrl = "https://example.com/story",
+            publisher = com.prod.contentnews.core.model.Publisher("pub", "Publisher", "https://example.com"),
+            publishedAtEpochMillis = 1L,
+            category = com.prod.contentnews.core.model.NewsCategory.DistrictNews,
+            readingTimeMinutes = 1,
+            summaryOrigin = "blink70",
+            lede = "Old publisher excerpt that must not replace the validated brief.",
+            whyItMatters = "Old speculative benefit.",
+            tags = listOf("old metadata"),
+        )
+        assertEquals(summary, article.feedBodyText())
+    }
+
+    @Test
     fun shortApiBriefIsNotFeedReady() {
         val article = com.prod.contentnews.core.model.Article(
             id = "short-brief",

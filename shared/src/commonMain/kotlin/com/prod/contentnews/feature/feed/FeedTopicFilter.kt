@@ -50,7 +50,7 @@ internal fun filterArticlesByTopic(
         // gate for RSS leftovers — mediaType + playable URL only, not headline heuristics.
         return interleaveViralAndTechVideos(
             withHero.filter { article ->
-                article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+                article.mediaType == "video" && (!article.videoUrl.isNullOrBlank() || !article.hostedVideoUrl.isNullOrBlank())
             },
         )
     }
@@ -62,6 +62,9 @@ internal fun filterArticlesByTopic(
             article.mediaType != "video" &&
                 article.category in FeedHub.trendingAiCategories
         }
+    }
+    if (topic == FeedHub.DailyRitual.displayName) {
+        return withHero.filter(com.prod.contentnews.core.feed.MindFuelPolicy::belongs)
     }
     if (isExamCurrentAffairsTopic(topic)) {
         return ExamCurrentAffairsPolicy.filterForExamHub(withHero)

@@ -52,11 +52,12 @@ class IosArticleRepository(
     private val mutex = Mutex()
     private val articles = MutableStateFlow(loadCache())
     private val durableReadIds = linkedSetOf<String>().also { it.addAll(loadReadIds()) }
-    private data class HubKey(val categories: String, val contentType: String)
+    private data class HubKey(val categories: String, val contentType: String, val language: String, val region: String, val city: String, val state: String)
 
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
     private var activeHubKey: HubKey? = null
+    private var lastPreferences = UserNewsPreferences()
     private val hubCursors = mutableMapOf<HubKey, String?>()
     private val hubHasMore = mutableMapOf<HubKey, Boolean>()
     // `synchronized` does not exist on Kotlin/Native. Copy-on-write behind
@@ -64,16 +65,19 @@ class IosArticleRepository(
     @kotlin.concurrent.Volatile
     private var protectedArticleIds: Set<String> = emptySet()
 
-    private fun hubKey(query: FeedQuery): HubKey =
+    private fun hubKey(query: FeedQuery, preferences: UserNewsPreferences): HubKey =
         HubKey(
-            categories = query.categories.trim(),
+            categories = query.categories.split(",").map { it.trim() }.sorted().joinToString(","),
+            language = preferences.language.languageTag,
+            region = preferences.region.code,
+            city = preferences.city.orEmpty(),
+            state = preferences.state.orEmpty(),
             contentType = query.contentType.trim().ifBlank { "image" },
         )
 
     private fun rememberHubCursor(key: HubKey, cursor: String?, more: Boolean) {
         hubCursors[key] = cursor
         hubHasMore[key] = more
-        activeHubKey = key
         nextCursor = cursor
         hasMore = more
     }
@@ -140,6 +144,9 @@ class IosArticleRepository(
         protectedArticleIds = protectedArticleIds - articleId.trim()
     }
 
+    override fun hasMoreFeed(query: FeedQuery): Boolean =
+        hubHasMore[hubKey(query, lastPreferences)] ?: true
+
     override fun hasMoreFeed(): Boolean {
         val key = activeHubKey
         return if (key != null) hubHasMore[key] ?: false else hasMore
@@ -149,8 +156,9 @@ class IosArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedRefreshResult {
-        val key = hubKey(query)
-        activeHubKey = key
+        lastPreferences = preferences
+        val key = hubKey(query, preferences)
+        if (query.activateHub) activeHubKey = key
         val existingIds = articles.value.map { it.id }.toSet()
         val readIds = mutex.withLock { durableReadIdsLocked() }
         val deviceId = deviceIdProvider()
@@ -232,10 +240,11 @@ class IosArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedLoadMoreResult {
-        val key = hubKey(query)
-        activeHubKey = key
-        var cursor = hubCursors[key] ?: nextCursor
-        var more = hubHasMore[key] ?: hasMore
+        lastPreferences = preferences
+        val key = hubKey(query, preferences)
+        if (query.activateHub) activeHubKey = key
+        var cursor = hubCursors[key]
+        var more = hubHasMore[key] ?: false
         if (!more || cursor.isNullOrBlank()) {
             rememberHubCursor(key, null, false)
             return FeedLoadMoreResult(appendedCount = 0, hasMore = false, exhausted = true)
@@ -438,7 +447,7 @@ class IosArticleRepository(
                 !imageUrl.isNullOrBlank() ||
                 !posterUrl.isNullOrBlank() ||
                 !thumbnailUrl.isNullOrBlank() ||
-                (mediaType == "video" && !videoUrl.isNullOrBlank())
+                (mediaType == "video" && (!videoUrl.isNullOrBlank() || !hostedVideoUrl.isNullOrBlank()))
 
         fun cacheFilePath(): String = documentPath(CACHE_FILE)
 

@@ -108,6 +108,10 @@ private class FakePreferencesRepository(
     override suspend fun setLastWrappedWeekKey(weekKey: String?) = Unit
     override suspend fun setRatePromptCompleted(completed: Boolean) = Unit
     override suspend fun snoozeRatePrompt(days: Int) = Unit
+    override suspend fun bumpInterestPromptStoryCount(): Int = 0
+    override suspend fun resetInterestPromptAfterShown(nextThreshold: Int) = Unit
+    override suspend fun setLocationPromptDismissed(dismissed: Boolean) = Unit
+    override suspend fun setLocationPromptLastShown(epochMs: Long) = Unit
     override suspend fun mergeSyncedSignalState(
         favoritePublisherIds: Set<String>,
         ratePromptCompleted: Boolean,

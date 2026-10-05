@@ -6,7 +6,7 @@ object Dimens {
     val ScreenHorizontal = 16.dp
     val ScreenHorizontalWide = 20.dp
     /** Spark story card — premium paper radius. */
-    val CardRadius = 12.dp
+    val CardRadius = 24.dp
     val CardOuterMargin = 12.dp
     val ChipRadius = 10.dp
     val FieldRadius = 10.dp

@@ -14,7 +14,7 @@ class RefreshNewsWorker(
             ContentNewsApplication.from(applicationContext)
                 .appContainer
                 .dependencies
-                .refreshNews()
+                .refreshNews(com.prod.contentnews.core.domain.FeedQuery(replaceLocalFeed = false, maxUnseenPages = 1))
             Result.success()
         }.getOrElse {
             Result.retry()

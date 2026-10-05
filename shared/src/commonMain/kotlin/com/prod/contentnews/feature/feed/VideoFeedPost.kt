@@ -3,6 +3,8 @@ package com.prod.contentnews.feature.feed
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -153,6 +156,8 @@ fun VideoFeedPost(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .padding(start = 14.dp, end = 72.dp, bottom = 18.dp)
+                .heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState())
                 .clickable(onClick = latestOnOpen),
         ) {
             Text(
@@ -174,8 +179,6 @@ fun VideoFeedPost(
                     fontSize = 17.sp,
                     lineHeight = 22.sp,
                 ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             val caption = article.feedBodyText().takeIf {
                 it.isNotBlank() && !it.equals("Brief updating…", ignoreCase = true)
@@ -189,8 +192,6 @@ fun VideoFeedPost(
                         fontSize = 14.sp,
                         lineHeight = 19.sp,
                     ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))

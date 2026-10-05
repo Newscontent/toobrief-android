@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +52,7 @@ actual fun ArticleHeroVideo(
     thumbnailUrl: String?,
     contentDescription: String,
     modifier: Modifier,
+    soundEnabled: Boolean,
 ) {
     when {
         videoUrl.isYouTubeVideoUrl() -> YouTubeHeroVideo(
@@ -58,6 +60,7 @@ actual fun ArticleHeroVideo(
             thumbnailUrl = thumbnailUrl,
             contentDescription = contentDescription,
             modifier = modifier,
+            soundEnabled = soundEnabled,
         )
         else -> InlineHeroVideo(
             videoUrl = videoUrl,
@@ -142,8 +145,10 @@ private fun YouTubeHeroVideo(
     thumbnailUrl: String?,
     contentDescription: String,
     modifier: Modifier,
+    soundEnabled: Boolean,
 ) {
     val context = LocalContext.current
+    val latestSound by rememberUpdatedState(soundEnabled)
     val videoId = remember(videoUrl) {
         Regex("(?:v=|youtu\\.be/|embed/|shorts/)([A-Za-z0-9_-]{6,})")
             .find(videoUrl)
@@ -183,12 +188,26 @@ private fun YouTubeHeroVideo(
           </style>
         </head>
         <body>
-          <iframe
-            src="https://www.youtube.com/embed/$videoId?playsinline=1&autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=$videoId"
+          <iframe id="youtube-player"
+            src="https://www.youtube.com/embed/$videoId?playsinline=1&autoplay=1&mute=1&controls=1&rel=0&enablejsapi=1&origin=https://toobrief.com&loop=1&playlist=$videoId"
             referrerpolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowfullscreen
           ></iframe>
+          <script>
+            window.requestedSound = $soundEnabled;
+            function onYouTubeIframeAPIReady() {
+              window.player = new YT.Player('youtube-player', {events: {
+                onReady: function(event) {
+                  if (window.requestedSound) event.target.unMute(); else event.target.mute();
+                  event.target.playVideo();
+                },
+                onError: function() { window.location.href = 'https://toobrief.com/video-error'; }
+              }});
+            }
+          </script>
+          <script src="https://www.youtube.com/iframe_api"
+            onerror="window.location.href='https://toobrief.com/video-error'"></script>
         </body>
         </html>
         """.trimIndent()
@@ -214,7 +233,15 @@ private fun YouTubeHeroVideo(
                     ): Boolean {
                         val target = request?.url?.toString().orEmpty()
                         if (target.isBlank()) return false
+                        if (target == "https://toobrief.com/video-error") {
+                            loadFailed = true
+                            return true
+                        }
                         return !SafeExternalUrl.isAllowedYouTubeEmbedNavigation(target)
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        view?.evaluateJavascript(youtubeSoundScript(latestSound), null)
                     }
 
                     override fun onReceivedError(
@@ -237,8 +264,18 @@ private fun YouTubeHeroVideo(
             }
         },
         modifier = modifier,
+        update = { it.evaluateJavascript(youtubeSoundScript(soundEnabled), null) },
+        onRelease = { webView ->
+            webView.stopLoading()
+            webView.loadUrl("about:blank")
+            webView.destroy()
+        },
     )
 }
+
+private fun youtubeSoundScript(enabled: Boolean): String =
+    "window.requestedSound=$enabled;if(window.player && window.player.mute){window.player." +
+        (if (enabled) "unMute" else "mute") + "();}"
 
 @Composable
 private fun VideoThumbnailFallback(

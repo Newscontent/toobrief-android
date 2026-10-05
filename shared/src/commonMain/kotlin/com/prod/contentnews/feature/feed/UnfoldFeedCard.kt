@@ -1,6 +1,8 @@
 package com.prod.contentnews.feature.feed
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
@@ -24,7 +27,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -161,7 +163,9 @@ private fun UnfoldSlidePage(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 28.dp),
+                .padding(horizontal = 20.dp, vertical = 28.dp)
+                .heightIn(max = 440.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
             Text(
                 text = slide.label.uppercase(),
@@ -180,8 +184,6 @@ private fun UnfoldSlidePage(
                     fontSize = 26.sp,
                     lineHeight = 32.sp,
                 ),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
             )
             Box(
                 modifier = Modifier
@@ -197,8 +199,6 @@ private fun UnfoldSlidePage(
                     fontSize = 16.sp,
                     lineHeight = 24.sp,
                 ),
-                maxLines = 6,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

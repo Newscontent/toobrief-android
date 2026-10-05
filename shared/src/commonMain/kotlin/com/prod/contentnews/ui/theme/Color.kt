@@ -20,13 +20,13 @@ val DangerRedDark = Color(0xFFF97066)
 val AlertRed40 = DangerRed
 
 /**
- * Spark System — Ocean Ink brand spine (calm, premium chrome).
- * TOB launcher mark stays [TobMarkRed]; citron stays for learn / streak wins only.
+ * Spark System — warm coral and apricot brand palette.
+ * TOB launcher mark stays [TobMarkRed]; apricot highlights learning and streaks.
  */
-val SparkOcean = Color(0xFF0B6E99)
-val SparkOceanDark = Color(0xFF5EC4E8)
-val AccentSoft = Color(0xFFE0F2FA)
-val AccentSoftDark = Color(0xFF0F3040)
+val SparkOcean = Color(0xFFAB4232)
+val SparkOceanDark = Color(0xFFFFAE96)
+val AccentSoft = Color(0xFFFCE7DF)
+val AccentSoftDark = Color(0xFF48271F)
 
 /** Launcher / splash TOB tile only — not product chrome. */
 val TobMarkRed = Color(0xFFE30613)
@@ -36,8 +36,8 @@ val ChargeRed = SparkOcean
 /** @deprecated Prefer [SparkOceanDark]. */
 val ChargeRedDark = SparkOceanDark
 
-val SparkCitron = Color(0xFFC6F135)
-val SparkCitronDark = Color(0xFFA8C92E)
+val SparkCitron = Color(0xFFF1B46C)
+val SparkCitronDark = Color(0xFFE7A25F)
 
 /** @deprecated Use SparkOcean / FeedAccent. Kept for gradual migration. */
 val SignalTeal = SparkOcean
@@ -48,19 +48,19 @@ val BrandRed = SparkOcean
 val BrandRedSoft = AccentSoft
 val BrandPinkChip = AccentSoft
 
-/** Feed outer canvas — cool mist / deep night (calm baseline for Spark accents). */
-val FeedCanvasLight = Color(0xFFEEF1F6)
-val FeedCanvasDark = Color(0xFF0C0E12)
+/** Feed outer canvas — warm paper / deep cocoa (calm baseline for Spark accents). */
+val FeedCanvasLight = Color(0xFFFFF5F0)
+val FeedCanvasDark = Color(0xFF1D1413)
 val FeedCardSurface = Color(0xFFFFFFFF)
-val FeedCardSurfaceDark = Color(0xFF171A21)
-val FeedCardInk = Color(0xFF12151C)
-val FeedCardInkDark = Color(0xFFF2F4F7)
-val FeedCardMuted = Color(0xFF5C6570)
-val FeedCardMutedDark = Color(0xFFA0A8B4)
+val FeedCardSurfaceDark = Color(0xFF2A201E)
+val FeedCardInk = Color(0xFF261B18)
+val FeedCardInkDark = Color(0xFFFFF3ED)
+val FeedCardMuted = Color(0xFF745C55)
+val FeedCardMutedDark = Color(0xFFC8AEA4)
 val FeedTopicMuted = FeedCardMuted
 val FeedAccent = SparkOcean
-val FeedTapBar = Color(0xFF1C2330)
-val FeedTapBarDark = Color(0xFF22262F)
+val FeedTapBar = Color(0xFF382720)
+val FeedTapBarDark = Color(0xFF352621)
 
 /** @deprecated Use feedCanvasColor() composable for theme-aware canvas. */
 val FeedCanvas = FeedCanvasDark

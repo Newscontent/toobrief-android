@@ -11,6 +11,8 @@ import com.prod.contentnews.core.network.FeedPageResult
 import com.prod.contentnews.core.network.FEED_PAGE_SIZE
 import com.prod.contentnews.util.hasFeedReadyBrief
 import com.prod.contentnews.util.hasFeedVisual
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -33,26 +35,32 @@ class RoomArticleRepository(
     private val remoteSync: suspend (String, UserNewsPreferences) -> Unit,
     private val deviceIdProvider: suspend () -> String,
 ) : ArticleRepository {
-    private data class HubKey(val categories: String, val contentType: String)
+    private data class HubKey(val categories: String, val contentType: String, val language: String, val region: String, val city: String, val state: String)
 
+    private val hubLocks = java.util.concurrent.ConcurrentHashMap<HubKey, Mutex>()
+    private val warmReadyCounts = java.util.concurrent.ConcurrentHashMap<HubKey, Int>()
     private var nextCursor: String? = null
     private var hasMore: Boolean = true
     private var activeHubKey: HubKey? = null
+    private var lastPreferences = UserNewsPreferences()
     private val hubCursors = mutableMapOf<HubKey, String?>()
     private val hubHasMore = mutableMapOf<HubKey, Boolean>()
     private val protectedArticleIds =
         java.util.Collections.synchronizedSet(linkedSetOf<String>())
 
-    private fun hubKey(query: FeedQuery): HubKey =
+    private fun hubKey(query: FeedQuery, preferences: UserNewsPreferences): HubKey =
         HubKey(
-            categories = query.categories.trim(),
+            categories = query.categories.split(",").map { it.trim() }.sorted().joinToString(","),
+            language = preferences.language.languageTag,
+            region = preferences.region.code,
+            city = preferences.city.orEmpty(),
+            state = preferences.state.orEmpty(),
             contentType = query.contentType.trim().ifBlank { "image" },
         )
 
     private fun rememberHubCursor(key: HubKey, cursor: String?, more: Boolean) {
         hubCursors[key] = cursor
         hubHasMore[key] = more
-        activeHubKey = key
         nextCursor = cursor
         hasMore = more
     }
@@ -138,6 +146,9 @@ class RoomArticleRepository(
         protectedArticleIds.remove(articleId.trim())
     }
 
+    override fun hasMoreFeed(query: FeedQuery): Boolean =
+        hubHasMore[hubKey(query, lastPreferences)] ?: true
+
     override fun hasMoreFeed(): Boolean {
         val key = activeHubKey
         return if (key != null) hubHasMore[key] ?: false else hasMore
@@ -147,8 +158,21 @@ class RoomArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedRefreshResult {
-        val key = hubKey(query)
-        activeHubKey = key
+        val key = hubKey(query, preferences)
+        return hubLocks.computeIfAbsent(key) { Mutex() }.withLock {
+            if (!query.activateHub && warmReadyCounts.containsKey(key)) {
+                FeedRefreshResult(newArticleCount = 0, totalSynced = warmReadyCounts[key] ?: 0)
+            } else refreshHub(preferences, query)
+        }
+    }
+
+    private suspend fun refreshHub(
+        preferences: UserNewsPreferences,
+        query: FeedQuery,
+    ): FeedRefreshResult {
+        lastPreferences = preferences
+        val key = hubKey(query, preferences)
+        if (query.activateHub) activeHubKey = key
         val existingIds = articleDao.getAllArticleIds().toSet()
         val readIds = durableReadIds()
         val deviceId = deviceIdProvider()
@@ -232,6 +256,7 @@ class RoomArticleRepository(
         }
         reapplyDurableReadFlags(remoteEntities.map { it.id } + keepIds)
 
+        if (visibleCount > 0) warmReadyCounts[key] = visibleCount
         return FeedRefreshResult(
             newArticleCount = unseen.count { article -> article.id !in existingIds },
             totalSynced = visibleCount,
@@ -242,10 +267,21 @@ class RoomArticleRepository(
         preferences: UserNewsPreferences,
         query: FeedQuery,
     ): FeedLoadMoreResult {
-        val key = hubKey(query)
-        activeHubKey = key
-        var cursor = hubCursors[key] ?: nextCursor
-        var more = hubHasMore[key] ?: hasMore
+        val key = hubKey(query, preferences)
+        return hubLocks.computeIfAbsent(key) { Mutex() }.withLock {
+            loadMoreHub(preferences, query)
+        }
+    }
+
+    private suspend fun loadMoreHub(
+        preferences: UserNewsPreferences,
+        query: FeedQuery,
+    ): FeedLoadMoreResult {
+        lastPreferences = preferences
+        val key = hubKey(query, preferences)
+        if (query.activateHub) activeHubKey = key
+        var cursor = hubCursors[key]
+        var more = hubHasMore[key] ?: false
         if (!more || cursor.isNullOrBlank()) {
             rememberHubCursor(key, null, false)
             return FeedLoadMoreResult(appendedCount = 0, hasMore = false, exhausted = true)
@@ -421,7 +457,7 @@ class RoomArticleRepository(
                         !imageUrl.isNullOrBlank() ||
                         !posterUrl.isNullOrBlank() ||
                         !thumbnailUrl.isNullOrBlank() ||
-                        (mediaType == "video" && !videoUrl.isNullOrBlank())
+                        (mediaType == "video" && (!videoUrl.isNullOrBlank() || !hostedVideoUrl.isNullOrBlank()))
                 )
     }
 }

@@ -94,7 +94,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -288,17 +287,7 @@ fun FeedRoute(
     }
 
     LaunchedEffect(Unit) {
-        // Fresh session + hard refresh so rebuild / cold open always shows newest stories.
-        viewModel.resetSessionForFreshFeed()
-        if (deferColdStartRefresh) {
-            viewModel.refresh(
-                scrollToTop = false,
-                showUserRefreshIndicator = false,
-                announceMessage = false,
-            )
-        } else {
-            viewModel.refresh(scrollToTop = true, announceMessage = false)
-        }
+        viewModel.startReadingSession()
     }
 
     // After gate sign-in while already on Mind Fuel, enter streak posts once.
@@ -306,16 +295,6 @@ fun FeedRoute(
         if (selectedTopic == FeedHub.DailyRitual.displayName && authUser != null) {
             viewModel.onRitualAuthReady()
         }
-    }
-
-    LifecycleResumeEffect(Unit) {
-        // Returning to the app: pull fresh news without yanking mid-read.
-        viewModel.refresh(
-            scrollToTop = false,
-            showUserRefreshIndicator = false,
-            announceMessage = false,
-        )
-        onPauseOrDispose { }
     }
 
     // Topic strip uses BringIntoViewRequester so the full selected label stays on-screen.
@@ -434,36 +413,28 @@ fun FeedRoute(
                                 viewModel.loadMoreIfNeeded(currentIndex = 0, storyCount = 0)
                             }
                         }
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
-                                text = when {
-                                    loadError -> {
-                                        loadErrorMessage
-                                            ?: "Can't reach the news server. Check your connection and pull down to retry."
-                                    }
-                                    isVideosTopic(selectedTopic) -> {
-                                        "No videos yet. Pull to refresh."
-                                    }
-                                    isJobsTopic(selectedTopic) -> {
-                                        "No job alerts yet. Pull to refresh."
-                                    }
-                                    isExamTopic(selectedTopic) -> {
-                                        "No exam briefs yet. Pull to refresh."
-                                    }
-                                    isHubFetching || isLoadingMore -> {
-                                        "Loading…"
-                                    }
-                                    else -> {
-                                        appStrings.emptyFeed
-                                    }
+                                text = if (loadError) {
+                                    loadErrorMessage ?: "Couldn't connect. Your saved news is still available."
+                                } else {
+                                    "Fresh $selectedTopic briefs are being prepared."
                                 },
-                                style = MaterialTheme.typography.bodyLarge.copy(color = feedCardMutedColor()),
-                                modifier = Modifier.padding(24.dp),
+                                style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center,
                             )
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick = { viewModel.selectTopic(FeedHub.TRENDING_LABEL) }) {
+                                Text("Read latest headlines")
+                            }
+                            TextButton(onClick = {
+                                viewModel.refresh(scrollToTop = false, showUserRefreshIndicator = false,
+                                    allowInitialSkeleton = false, softHubRefresh = true)
+                            }) { Text("Try this category again") }
                         }
                     }
                     else -> {
@@ -538,14 +509,7 @@ fun FeedRoute(
                         LaunchedEffect(scrollToTopSignal) {
                             if (scrollToTopSignal > 0 && feedPages.isNotEmpty()) {
                                 restoreReadingPosition = false
-                                val learned = preferences.learnedArticleIdsToday
-                                val targetIndex = feedPages.indexOfFirst { page ->
-                                    when (page) {
-                                        is FeedPage.Story -> page.article.id !in learned
-                                        is FeedPage.Postcard -> true
-                                        is FeedPage.CaughtUp -> true
-                                    }
-                                }.let { index -> if (index >= 0) index else 0 }
+                                val targetIndex = 0
                                 readingPageKey = feedPages[targetIndex].stableKey()
                                 pagerState.scrollToPage(targetIndex)
                                 restoreReadingPosition = true
@@ -1370,6 +1334,7 @@ fun LumenBriefCard(
         onClick = onOpen,
         modifier = modifier
             .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .alpha(pageAlpha),
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
@@ -1406,7 +1371,7 @@ fun LumenBriefCard(
             val textConstraints = Constraints(maxWidth = textWidth)
             val textHeight = with(density) {
                 (
-                    textMeasurer.measure(headline, headlineStyle, maxLines = 3, constraints = textConstraints).size.height +
+                    textMeasurer.measure(headline, headlineStyle, constraints = textConstraints).size.height +
                         textMeasurer.measure(brief, briefStyle, constraints = textConstraints).size.height
                     ).toDp()
             } + 28.dp
@@ -1534,6 +1499,7 @@ fun LumenBriefCard(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = Dimens.CardPadding)
                             .padding(top = 8.dp, bottom = 8.dp),
                     ) {
@@ -1541,8 +1507,6 @@ fun LumenBriefCard(
                             text = headline,
                             style = headlineStyle,
                             color = feedCardInk,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(

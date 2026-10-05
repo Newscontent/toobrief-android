@@ -31,6 +31,7 @@ interface ArticleRepository {
         query: FeedQuery = FeedQuery(),
     ): FeedLoadMoreResult
     fun hasMoreFeed(): Boolean
+    fun hasMoreFeed(query: FeedQuery): Boolean = hasMoreFeed()
     suspend fun setSaved(articleId: String, saved: Boolean)
     suspend fun markRead(articleId: String)
 }

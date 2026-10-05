@@ -6,6 +6,8 @@ package com.prod.contentnews.core.domain
 data class FeedQuery(
     /** Comma-separated [com.prod.contentnews.core.model.NewsCategory] names; empty = all. */
     val categories: String = "",
+    /** Background prefetch must not replace the visible hub’s cursor. */
+    val activateHub: Boolean = true,
     /** `all`, `video`, or `image`. Default image to match the All hub. */
     val contentType: String = "image",
     /**

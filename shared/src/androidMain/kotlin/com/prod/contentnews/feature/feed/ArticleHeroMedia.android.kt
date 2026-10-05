@@ -66,8 +66,8 @@ actual fun ArticleHeroMedia(
         return
     }
 
-    if (article.mediaType == "video" && !article.videoUrl.isNullOrBlank()) {
-        val videoUrl = article.videoUrl!!
+    if (article.mediaType == "video" && (!article.videoUrl.isNullOrBlank() || !article.hostedVideoUrl.isNullOrBlank())) {
+        val videoUrl = article.videoUrl?.takeIf { it.isNotBlank() } ?: article.playbackVideoUrl(apiBaseUrl).orEmpty()
         val poster = article.posterUrl
             ?: article.imageUrl
             ?: imageCandidates.firstOrNull()
@@ -79,6 +79,7 @@ actual fun ArticleHeroMedia(
                     thumbnailUrl = poster,
                     contentDescription = article.headline,
                     modifier = modifier,
+                    soundEnabled = soundEnabled,
                 )
             } else {
                 FallbackHeroImage(

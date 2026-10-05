@@ -498,7 +498,7 @@ private fun ProfileMindFuelCard(
                     Icon(
                         Icons.Filled.LocalFireDepartment,
                         contentDescription = null,
-                        tint = if (goalDone) Color(0xFF3A4A0C) else accent,
+                        tint = if (goalDone) MaterialTheme.colorScheme.onTertiaryContainer else accent,
                         modifier = Modifier.size(22.dp),
                     )
                 }

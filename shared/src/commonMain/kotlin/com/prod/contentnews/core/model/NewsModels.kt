@@ -53,7 +53,9 @@ data class Article(
     val isClearTake: Boolean
         get() {
             val origin = summaryOrigin?.trim()?.lowercase().orEmpty()
-            return origin == "bart" ||
+            return origin == "blink70" ||
+                origin == "blink70_multi" ||
+                origin == "bart" ||
                 origin == "lumen" ||
                 origin == "gemini" ||
                 origin == "cleartake" ||

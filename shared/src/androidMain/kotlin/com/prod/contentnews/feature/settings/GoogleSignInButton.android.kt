@@ -20,6 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,15 +56,13 @@ private fun googleSignInErrorMessage(error: Exception): String {
     Log.w(TAG, "Google Sign-In failed status=$code", error)
     return when (code) {
         CommonStatusCodes.DEVELOPER_ERROR, 10 ->
-            "Google Sign-In needs one more Firebase step: add this app’s SHA-1 " +
-                "(debug + Play App Signing) under Firebase Console → Project settings → Your apps, " +
-                "enable Authentication → Google, download a fresh google-services.json, then reinstall."
+            "Google sign-in is temporarily unavailable. Please update the app and try again."
         CommonStatusCodes.NETWORK_ERROR, 7 ->
             "Network error during Google Sign-In. Check your connection and try again."
         CommonStatusCodes.SIGN_IN_REQUIRED, 4 ->
             "Please choose a Google account to continue."
         12501 -> "Google Sign-In cancelled"
-        else -> "Google Sign-In failed: ${error.localizedMessage ?: error.message ?: "unknown error"}"
+        else -> "Could not sign in with Google. Please try again."
     }
 }
 
@@ -126,12 +128,7 @@ private fun GoogleIcon(modifier: Modifier = Modifier) {
 }
 
 private fun resolveWebClientId(context: Context): String? {
-    // Prefer BuildConfig so release resource shrinking cannot hide the ID.
-    runCatching {
-        val clazz = Class.forName("com.prod.contentnews.BuildConfig")
-        val value = clazz.getField("GOOGLE_WEB_CLIENT_ID").get(null) as? String
-        value?.trim()?.takeIf { it.isNotBlank() }
-    }.getOrNull()?.let { return it }
+    GoogleSignInConfiguration.webClientId.trim().takeIf { it.isNotBlank() }?.let { return it }
 
     val resId = context.resources.getIdentifier(
         "default_web_client_id",
@@ -153,15 +150,15 @@ actual fun GoogleSignInButton(
     val context = LocalContext.current
     val activity = context.findActivity()
     val coroutineScope = rememberCoroutineScope()
+    var signingIn by remember { mutableStateOf(false) }
 
     val webClientId = resolveWebClientId(context)
-    val setupHint =
-        "Add androidApp/google-services.json from Firebase (with Web client ID), set " +
-            "GOOGLE_WEB_CLIENT_ID if needed, add SHA-1 fingerprints, enable Authentication → Google."
+    val setupHint = "Google sign-in is temporarily unavailable. Please update the app and try again."
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
+        signingIn = false
         fun reportFailure(error: Exception) {
             onResult(
                 AuthResult(
@@ -178,8 +175,10 @@ actual fun GoogleSignInButton(
                     .getResult(ApiException::class.java)
                 val idToken = account?.idToken
                 if (!idToken.isNullOrBlank()) {
+                    signingIn = true
                     coroutineScope.launch {
-                        onResult(authRepository.signInWithGoogle(idToken))
+                        try { onResult(authRepository.signInWithGoogle(idToken)) }
+                        finally { signingIn = false }
                     }
                     return@rememberLauncherForActivityResult
                 }
@@ -206,6 +205,7 @@ actual fun GoogleSignInButton(
                 onResult(AuthResult(isSuccess = false, errorMessage = setupHint))
                 return@Button
             }
+            signingIn = true
             val host = activity ?: context
             val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
                 .requestIdToken(webClientId)
@@ -214,9 +214,14 @@ actual fun GoogleSignInButton(
             val googleSignInClient = GoogleSignIn.getClient(host, gso)
             // Always launch even if signOut fails (common after first attempt).
             googleSignInClient.signOut().addOnCompleteListener {
-                launcher.launch(googleSignInClient.signInIntent)
+                try { launcher.launch(googleSignInClient.signInIntent) }
+                catch (error: Exception) {
+                    signingIn = false
+                    onResult(AuthResult(isSuccess = false, errorMessage = googleSignInErrorMessage(error)))
+                }
             }
         },
+        enabled = !signingIn,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -231,7 +236,7 @@ actual fun GoogleSignInButton(
             GoogleIcon(modifier = Modifier.size(20.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "Sign in or register with Google",
+                text = if (signingIn) "Signing in…" else "Sign in or register with Google",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )

@@ -59,7 +59,7 @@ fun withoutImageTransformQuery(url: String): String? {
  * Videos with a playable URL are allowed even without a poster.
  */
 fun Article.hasFeedVisual(): Boolean {
-    if (mediaType == "video" && !videoUrl.isNullOrBlank()) return true
+    if (mediaType == "video" && (!videoUrl.isNullOrBlank() || !hostedVideoUrl.isNullOrBlank())) return true
     return hasRealCoverImage()
 }
 

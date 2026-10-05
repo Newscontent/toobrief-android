@@ -21,10 +21,17 @@ class AndroidAuthRepository(
                 displayName = authResult.user?.displayName,
                 email = authResult.user?.email,
             )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
+            android.util.Log.w("GoogleSignIn", "Firebase credential sign-in failed", e)
             AuthResult(
                 isSuccess = false,
-                errorMessage = e.message ?: "Google Sign-In failed",
+                errorMessage = if (e is com.google.firebase.FirebaseNetworkException) {
+                    "Could not connect to Google sign-in. Please try again."
+                } else {
+                    "Could not sign in with Google. Please update the app and try again."
+                },
             )
         }
     }

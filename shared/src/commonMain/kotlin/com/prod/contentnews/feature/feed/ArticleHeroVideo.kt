@@ -9,4 +9,5 @@ expect fun ArticleHeroVideo(
     thumbnailUrl: String?,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    soundEnabled: Boolean = false,
 )

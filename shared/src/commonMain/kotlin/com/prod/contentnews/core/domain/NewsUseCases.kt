@@ -127,6 +127,7 @@ class LoadMoreFeedUseCase(
     }
 
     fun hasMore(): Boolean = articleRepository.hasMoreFeed()
+    fun hasMore(query: FeedQuery): Boolean = articleRepository.hasMoreFeed(query)
 }
 
 private fun Article.matchesUserControls(preferences: UserNewsPreferences): Boolean {

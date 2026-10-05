@@ -29,3 +29,4 @@ admin-ui-dist/
 # Leftover VPS checkout of the old mixed repo — do not re-add
 /backend/
 iosApp/Configuration/Secrets.xcconfig
+artifacts/

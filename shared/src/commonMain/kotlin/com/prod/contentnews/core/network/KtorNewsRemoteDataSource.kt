@@ -373,7 +373,12 @@ class KtorNewsRemoteDataSource(
             )
         }
         parameter("language", preferences.language.languageTag)
-        parameter("region", preferences.region.code)
+        val categorySet = categories.split(",").filter { it.isNotBlank() }.toSet()
+        val regionalCategories = setOf("DistrictNews", "Jobs", "Hiring", "RemoteWork", "Layoffs", "LocalJobs")
+        val region = if (contentType == "video" || (categorySet.isNotEmpty() && !regionalCategories.containsAll(categorySet))) {
+            "global"
+        } else preferences.region.code
+        parameter("region", region)
         preferences.city?.trim()?.takeIf { it.isNotEmpty() }?.let { city ->
             parameter("city", city)
         }
@@ -388,6 +393,9 @@ class KtorNewsRemoteDataSource(
             parameter("rankingVariant", "viral")
         } else if (categories.isNotBlank()) {
             parameter("category", categories)
+            if (categorySet == com.prod.contentnews.core.feed.MindFuelPolicy.categories.map { it.name }.toSet()) {
+                parameter("rankingVariant", "mind_fuel")
+            }
         } else {
             parameter("rankingVariant", "trending")
         }
@@ -415,7 +423,7 @@ class KtorNewsRemoteDataSource(
             // isNewsShortsEligible empties pages and forces extra round-trips.
             // Keep ordering polish only; RSS overlay still uses isNewsShortsEligible.
             val videos = matching.filter { article ->
-                article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
+                article.mediaType == "video" && (!article.videoUrl.isNullOrBlank() || !article.hostedVideoUrl.isNullOrBlank())
             }
             val ordered = interleaveViralAndTechVideos(videos).ifEmpty { videos }
             return FeedPageResult(

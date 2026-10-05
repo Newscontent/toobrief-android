@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -35,7 +36,22 @@ val newsApiBaseUrl = localProperties.getProperty("NEWS_API_BASE_URL", "https://a
     .replace("\"", "\\\"")
 val useFakeNews = localProperties.getProperty("USE_FAKE_NEWS", "false").trim()
     .equals("true", ignoreCase = true)
-val googleWebClientId = localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "").trim()
+val googleServicesConfig = file("google-services.json").takeIf { it.exists() }
+    ?.let { JsonSlurper().parse(it) as Map<*, *> }
+val configuredAndroidClient = (googleServicesConfig?.get("client") as? List<*>)
+    ?.filterIsInstance<Map<*, *>>()
+    ?.firstOrNull { client ->
+        val info = client["client_info"] as? Map<*, *>
+        val androidInfo = info?.get("android_client_info") as? Map<*, *>
+        androidInfo?.get("package_name") == "com.prod.contentnews"
+    }
+val configuredWebClientId = (configuredAndroidClient?.get("oauth_client") as? List<*>)
+    ?.filterIsInstance<Map<*, *>>()
+    ?.firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }
+    ?.get("client_id") as? String ?: ""
+val googleWebClientId = localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")
+    .trim().ifBlank { configuredWebClientId }
+    .replace("\\", "\\\\").replace("\"", "\\\"")
 val firebaseAppId = localProperties.getProperty("FIREBASE_APP_ID", "").trim()
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
@@ -108,6 +124,7 @@ android {
         buildConfigField("boolean", "USE_FAKE_NEWS", useFakeNews.toString())
         buildConfigField("boolean", "ENABLE_CRASHLYTICS", hasGoogleServices.toString())
         buildConfigField("boolean", "ENABLE_FIREBASE", hasFirebase.toString())
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseAppId\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
