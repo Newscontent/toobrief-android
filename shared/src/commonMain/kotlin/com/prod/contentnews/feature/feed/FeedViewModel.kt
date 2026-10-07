@@ -173,10 +173,11 @@ class FeedViewModel(
 
     /**
      * Unread-first runway, then older / already-read stories so the pager never
-     * hard-stops. No CaughtUp interstitial — scroll continues seamlessly.
+     * preserves swipe-back history. A caught-up card marks exhausted inventory.
      */
     private data class FeedLane(
         val articles: List<Article>,
+        val exhausted: Boolean = false,
     )
 
     private val stableFeedOrder = StableFeedOrder()
@@ -200,7 +201,7 @@ class FeedViewModel(
         val byId = topicArticles.associateBy { it.id }
         val initialOrder = topicArticles.sortedBy { it.isRead }.map { it.id }
         val stableIds = stableFeedOrder.reconcile("${prefs.language.languageTag}|$topic", initialOrder)
-        FeedLane(stableIds.mapNotNull { byId[it] })
+        FeedLane(stableIds.mapNotNull { byId[it] }, exhausted)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -213,10 +214,10 @@ class FeedViewModel(
         initialValue = emptyList(),
     )
 
-    val feedPages = combine(feedLane, _activePostcard, _hiddenHeroArticleIds) { lane, postcard, hidden ->
+    val feedPages = combine(feedLane, _activePostcard, _hiddenHeroArticleIds, selectedTopic) { lane, postcard, hidden, topic ->
         val visible = lane.articles.filter { article -> article.id !in hidden }
-        // Never insert FeedPage.CaughtUp — it felt like a hard end-of-feed.
-        buildFeedPages(visible, postcard, caughtUpBeforeIndex = null)
+        buildFeedPages(visible, if (topic.equals("Videos", ignoreCase = true)) null else postcard,
+            caughtUpBeforeIndex = if (lane.exhausted) visible.size else null)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -657,8 +658,12 @@ class FeedViewModel(
         val topicAtStart = _selectedTopic.value
         viewModelScope.launch {
             try {
-                val more = runCatching { loadMoreFeed(feedQueryForTopic(topicAtStart)) }.getOrNull()
+                val result = runCatching { loadMoreFeed(feedQueryForTopic(topicAtStart)) }
                 if (topicAtStart != _selectedTopic.value) return@launch
+                val more = result.getOrNull()
+                _loadError.value = result.isFailure
+                _loadErrorMessage.value = if (result.isFailure) "More stories couldn't load. Check your connection and retry." else null
+                if (result.isFailure) _hubExhausted.value = true
                 if (more != null && (more.exhausted || !more.hasMore)) {
                     _hubExhausted.value = true
                     requestSoftFeedContinue()
@@ -693,6 +698,8 @@ class FeedViewModel(
                 )
             }.isSuccess
             if (topic != _selectedTopic.value) return@launch
+            _loadError.value = !ok
+            _loadErrorMessage.value = if (!ok) "More stories couldn't load. Check your connection and retry." else null
             // Soft marker for empty-state UI only — never a permanent end-of-feed lock.
             _hubExhausted.value = !ok || !loadMoreFeed.hasMore(feedQueryForTopic(_selectedTopic.value))
         }

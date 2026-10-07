@@ -3,10 +3,13 @@ package com.prod.contentnews.core.network
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.plugin
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 
 private fun applyPublisherImageReferer(request: io.ktor.client.request.HttpRequestBuilder) {
     val host = request.url.host.lowercase()
@@ -24,11 +27,16 @@ private fun applyPublisherImageReferer(request: io.ktor.client.request.HttpReque
 actual fun createNewsHttpClient(apiKey: String): HttpClient =
     HttpClient(Android) {
         installNewsJson()
+        install(HttpRequestRetry) {
+            maxRetries = 1
+            retryIf { request, response -> request.method == HttpMethod.Get && response.status.value in 502..504 }
+            retryOnExceptionIf { request, cause -> request.method == HttpMethod.Get && cause is java.io.IOException }
+            delayMillis { 300L }
+        }
+        install(HttpTimeout) { requestTimeoutMillis = 20_000 }
         engine {
-            // Production /v1/feed cold builds can exceed 30–60s; 12s caused silent
-            // fake-fallback and a 2–5 card "stuck" feed on emulator/debug.
-            connectTimeout = 20_000
-            socketTimeout = 90_000
+            connectTimeout = 10_000
+            socketTimeout = 15_000
         }
         defaultRequest {
             if (apiKey.isNotBlank()) {

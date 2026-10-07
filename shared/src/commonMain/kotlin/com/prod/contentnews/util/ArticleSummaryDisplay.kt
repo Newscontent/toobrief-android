@@ -33,6 +33,7 @@ fun Article.feedSummaryText(): String? {
 }
 
 fun Article.feedBodyText(wordLimit: Int = FEED_SUMMARY_WORD_LIMIT): String {
+    if (summaryOrigin == "editorial_withdrawn") return summary
     if (isMetadataOnly() || isWeakSummary()) {
         return BRIEF_UPDATING_COPY
     }
@@ -58,8 +59,9 @@ fun Article.feedBodyText(wordLimit: Int = FEED_SUMMARY_WORD_LIMIT): String {
 }
 
 fun Article.hasFeedReadyBrief(minWords: Int = MIN_FEED_BRIEF_WORDS): Boolean {
-    // YouTube / video RSS often ships short captions; still show playable clips.
+    if (summaryOrigin == "editorial_withdrawn") return false
     if (mediaType == "video" && (!videoUrl.isNullOrBlank() || !hostedVideoUrl.isNullOrBlank())) {
+        if (!hasLaunchReadyVideo()) return false
         val body = feedBodyText()
         if (body != BRIEF_UPDATING_COPY && countWords(body) >= 6) return true
         return countWords("$headline $summary") >= 6

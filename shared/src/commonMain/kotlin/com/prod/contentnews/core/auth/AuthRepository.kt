@@ -13,6 +13,9 @@ interface AuthRepository {
      * Null when signed out or unavailable (iOS stub / missing Firebase).
      */
     suspend fun getIdToken(forceRefresh: Boolean = false): String? = null
+
+    suspend fun deleteSignedInIdentity(expectedUserId: String): AuthResult =
+        AuthResult(false, errorMessage = "Account deletion is unavailable on this device.")
 }
 
 data class AuthUser(

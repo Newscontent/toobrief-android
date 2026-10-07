@@ -22,7 +22,7 @@ class SettingsViewModel(
     val authRepository: AuthRepository,
     private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
     private val linkAccountSync: (suspend () -> Unit)? = null,
-    private val deleteAccountRemote: (suspend () -> Boolean)? = null,
+    private val deleteAccountRemote: (suspend () -> com.prod.contentnews.core.auth.AuthResult)? = null,
 ) : ViewModel() {
     val preferences = preferencesRepository.preferences
     val categories = LaunchCatalog.supportedCategories
@@ -36,13 +36,15 @@ class SettingsViewModel(
         }
     }
 
-    fun deleteAccount(onDone: (Boolean) -> Unit) {
+    fun deleteAccount(onDone: (com.prod.contentnews.core.auth.AuthResult) -> Unit) {
         viewModelScope.launch {
-            val ok = runCatching { deleteAccountRemote?.invoke() ?: false }.getOrDefault(false)
-            if (ok) {
-                runCatching { authRepository.signOut() }
-            }
-            onDone(ok)
+            val result = try {
+                deleteAccountRemote?.invoke() ?: com.prod.contentnews.core.auth.AuthResult(false,
+                    errorMessage = "Account deletion is temporarily unavailable.")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (e: Exception) { com.prod.contentnews.core.auth.AuthResult(false,
+                    errorMessage = "Could not finish deletion. Please check your connection and retry.") }
+            onDone(result)
         }
     }
 

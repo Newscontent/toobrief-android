@@ -89,30 +89,8 @@ internal class VernacularRssDataSource(
         }
     }
 
-    suspend fun loadMixedVideos(preferences: UserNewsPreferences, limit: Int = 24): List<Article> {
-        val feeds = if (preferences.language.usesLatinTypography) {
-            VideoRssCatalog.feedsForLoad()
-        } else {
-            VideoRssCatalog.hindiFeedsForLoad()
-        }
-        return loadFeeds(
-            feeds = feeds,
-            preferences = preferences,
-            limit = limit,
-            requirePreferredScript = false,
-            requirePreferredLanguage = false,
-        ).filter { article ->
-            article.mediaType == "video" && !article.videoUrl.isNullOrBlank()
-        }.let { clips ->
-            if (preferences.language.usesLatinTypography) {
-                clips.filter { article ->
-                    looksLikeEnglishContent(article.headline, article.summary)
-                }
-            } else {
-                clips
-            }
-        }
-    }
+    // Videos are discovered and verified by the backend. No direct RSS bypass.
+    suspend fun loadMixedVideos(preferences: UserNewsPreferences, limit: Int = 24): List<Article> = emptyList()
 
     private suspend fun loadFeeds(
         feeds: List<VernacularRssSource>,

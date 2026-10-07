@@ -9,6 +9,7 @@ import kotlinx.coroutines.tasks.await
 
 class AndroidAuthRepository(
     private val firebaseAuth: FirebaseAuth,
+    private val onSignedOut: suspend () -> Unit = {},
 ) : AuthRepository {
 
     override suspend fun signInWithGoogle(idToken: String): AuthResult {
@@ -38,6 +39,24 @@ class AndroidAuthRepository(
 
     override suspend fun signOut() {
         firebaseAuth.signOut()
+        onSignedOut()
+    }
+
+    override suspend fun deleteSignedInIdentity(expectedUserId: String): AuthResult {
+        val user = firebaseAuth.currentUser
+        if (user == null || user.uid != expectedUserId) {
+            return AuthResult(false, errorMessage = "Your signed-in account changed. Please sign in again and retry.")
+        }
+        return try {
+            user.delete().await()
+            AuthResult(true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+            AuthResult(false, errorMessage = "Sign out and sign in again, then retry to finish deleting your account.")
+        } catch (e: Exception) {
+            AuthResult(false, errorMessage = "Check your connection and retry to finish deleting your account.")
+        }
     }
 
     override fun isUserSignedIn(): Boolean = firebaseAuth.currentUser != null

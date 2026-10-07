@@ -178,10 +178,11 @@ fun SettingsRoute(
                 dependencies.refreshNews()
             },
             deleteAccountRemote = {
-                val remote = dependencies.remoteDataSource ?: return@SettingsViewModel false
-                val token = dependencies.authRepository.getIdToken(forceRefresh = true)
-                // Server accepts firebaseIdToken alone; deviceId helps wipe the local device row.
-                remote.deleteAccount(deviceId = "current", firebaseIdToken = token)
+                val remote = dependencies.remoteDataSource ?: return@SettingsViewModel com.prod.contentnews.core.auth.AuthResult(
+                    false, errorMessage = "Account deletion is temporarily unavailable.")
+                com.prod.contentnews.core.auth.deleteTooBriefAccount(
+                    dependencies.authRepository, dependencies.deviceIdProvider(),
+                ) { deviceId, token -> remote.deleteAccount(deviceId, token) }
             },
         )
     }
@@ -361,8 +362,8 @@ fun SettingsRoute(
                 onOpenMindFuel = onOpenMindFuel,
                 onUnfollowPublisher = { id -> viewModel.setPublisherFollowed(id, false) },
                 onManageInterests = { subScreen = ProfileSubScreen.Feed },
-                onDeleteAccount = {
-                    viewModel.deleteAccount { /* dialog closes after request */ }
+                onDeleteAccount = { complete ->
+                    viewModel.deleteAccount(complete)
                 },
             )
         }

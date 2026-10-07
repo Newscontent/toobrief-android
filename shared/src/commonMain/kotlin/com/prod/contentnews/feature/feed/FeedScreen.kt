@@ -62,6 +62,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -193,6 +194,17 @@ fun FeedRoute(
     val refreshMessage by viewModel.refreshMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val selectedTopic by viewModel.selectedTopic.collectAsState()
+    val videoSession = rememberFeedVideoSession(isVideosTopic(selectedTopic))
+    val playbackArticles by rememberUpdatedState(articles)
+    DisposableEffect(videoSession) {
+        videoSession?.playbackReporter = { videoId, metadata ->
+            playbackArticles.firstOrNull { it.videoUrl?.contains(videoId) == true }?.let { article ->
+                shareScope.launch { dependencies.newsAnalytics.recordVideoPlayback(article.id, metadata) }
+            }
+        }
+        onDispose { videoSession?.playbackReporter = null }
+    }
+    var videoSoundOn by remember(isVideosTopic(selectedTopic)) { mutableStateOf(false) }
     val ritualReadingActive by viewModel.ritualReadingActive.collectAsState()
     val authUser by viewModel.authUser.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
@@ -333,7 +345,7 @@ fun FeedRoute(
                         .weight(1f)
                         .fillMaxWidth()
                         .pointerInput(navigableTopics, selectedTopic, categorySwipeThresholdPx) {
-                            detectCategorySwipe(
+                            if (!isVideosTopic(selectedTopic)) detectCategorySwipe(
                                 thresholdPx = categorySwipeThresholdPx,
                                 onSwipe = { delta -> onCategorySwipe(delta) },
                             )
@@ -487,6 +499,9 @@ fun FeedRoute(
                         }
 
                         var readingPageKey by remember { mutableStateOf<String?>(null) }
+                        DisposableEffect(Unit) {
+                            onDispose { dependencies.protectReadingArticle(null) }
+                        }
                         // When true, background Room sync may re-seek the current story.
                         // Disabled while an open/stale/pull refresh forces a fresh top.
                         var restoreReadingPosition by remember { mutableStateOf(true) }
@@ -496,11 +511,14 @@ fun FeedRoute(
                             // Deprecated — wrap-to-start disabled to avoid duplicate news.
                         }
 
-                        LaunchedEffect(pagerState.settledPage, feedPages) {
+                        LaunchedEffect(pagerState.settledPage) {
                             if (!restoreReadingPosition) return@LaunchedEffect
                             feedPages.getOrNull(pagerState.settledPage)?.stableKey()?.let { key ->
                                 readingPageKey = key
                             }
+                            dependencies.protectReadingArticle(
+                                (feedPages.getOrNull(pagerState.settledPage) as? FeedPage.Story)?.article?.id,
+                            )
                         }
 
                         // Pull-to-refresh / open / topic change — jump to first unseen story.
@@ -511,6 +529,9 @@ fun FeedRoute(
                                 restoreReadingPosition = false
                                 val targetIndex = 0
                                 readingPageKey = feedPages[targetIndex].stableKey()
+                                dependencies.protectReadingArticle(
+                                    (feedPages[targetIndex] as? FeedPage.Story)?.article?.id,
+                                )
                                 pagerState.scrollToPage(targetIndex)
                                 restoreReadingPosition = true
                             }
@@ -529,6 +550,7 @@ fun FeedRoute(
                             }
                             val showingKey = feedPages.getOrNull(pagerState.currentPage)?.stableKey()
                             val targetKey = readingPageKey ?: showingKey ?: return@LaunchedEffect
+                            if (readingPageKey == null) readingPageKey = targetKey
                             if (showingKey == targetKey) return@LaunchedEffect
                             val newIndex = feedPages.indexOfFirst { it.stableKey() == targetKey }
                             if (newIndex >= 0 && newIndex != pagerState.currentPage) {
@@ -548,7 +570,7 @@ fun FeedRoute(
                         ) {
                             val imageLoader = SingletonImageLoader.get(platformContext)
                             val prefetchStart = pagerState.settledPage + 1
-                            val prefetchEnd = (pagerState.settledPage + 3).coerceAtMost(feedPages.lastIndex)
+                            val prefetchEnd = (pagerState.settledPage + 2).coerceAtMost(feedPages.lastIndex)
                             val videoUrls = mutableListOf<String>()
                             for (index in prefetchStart..prefetchEnd) {
                                 when (val feedPage = feedPages.getOrNull(index) ?: continue) {
@@ -622,7 +644,7 @@ fun FeedRoute(
                                                             modifier = Modifier.padding(24.dp),
                                                         ) {
                                                             Text(
-                                                                text = "You're caught up",
+                                                                text = if (loadError) "You're offline or the feed is unavailable" else "You're caught up",
                                                                 style = MaterialTheme.typography.titleMedium.copy(
                                                                     color = feedCardInkColor(),
                                                                     fontWeight = FontWeight.SemiBold,
@@ -631,12 +653,16 @@ fun FeedRoute(
                                                             )
                                                             Spacer(modifier = Modifier.height(8.dp))
                                                             Text(
-                                                                text = "Keep swiping for more stories — pull to refresh for the newest",
+                                                                text = if (loadError) "More stories couldn't load. Check your connection and retry."
+                                                                    else "These are all the available stories in this category. Refresh for new briefs or explore another category.",
                                                                 style = MaterialTheme.typography.bodyMedium.copy(
                                                                     color = feedCardMutedColor(),
                                                                 ),
                                                                 textAlign = TextAlign.Center,
                                                             )
+                                                            TextButton(onClick = { viewModel.refresh(scrollToTop = true) }) {
+                                                                Text("Refresh")
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -693,9 +719,19 @@ fun FeedRoute(
                                                                 widthPx = heroWidthPx,
                                                             ),
                                                             apiBaseUrl = dependencies.apiBaseUrl,
-                                                            isActive = pagerState.settledPage == page,
+                                                            isActive = pagerState.settledPage == page && !pagerState.isScrollInProgress,
                                                             videoAutoplayEnabled = videoAutoplayEnabled,
-                                                            onOpen = { onOpenArticle(article.id) },
+                                                            soundOn = videoSoundOn,
+                                                            onSoundChange = { videoSoundOn = it },
+                                                            session = videoSession,
+                                                            onNext = { shareScope.launch {
+                                                                if (page < feedPages.lastIndex) pagerState.animateScrollToPage(page + 1)
+                                                                else viewModel.loadMoreIfNeeded(page, articles.size)
+                                                            } },
+                                                            onOpen = {
+                                                                videoSession?.pausePlayback?.invoke()
+                                                                onOpenArticle(article.id)
+                                                            },
                                                             onSavedChange = { saved ->
                                                                 viewModel.setSaved(article.id, saved)
                                                             },

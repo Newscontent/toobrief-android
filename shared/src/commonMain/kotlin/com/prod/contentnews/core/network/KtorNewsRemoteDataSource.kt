@@ -69,6 +69,7 @@ class KtorNewsRemoteDataSource(
             FeedPageResult(
                 articles = body.articles.map { dto -> dto.asExternalModel() },
                 nextCursor = body.nextCursor,
+                withdrawnArticleIds = body.withdrawnArticleIds,
             )
         }.getOrElse { error ->
             if (allowFakeFallback) {
@@ -125,7 +126,7 @@ class KtorNewsRemoteDataSource(
         firebaseIdToken: String?,
     ): Boolean {
         val normalizedBase = baseUrl.trimEnd('/')
-        if (normalizedBase.isBlank() || deviceId.isBlank()) return false
+        if (normalizedBase.isBlank() || (deviceId.isBlank() && firebaseIdToken.isNullOrBlank())) return false
         return runCatching {
             val response = httpClient.post("$normalizedBase/v1/account/delete") {
                 if (apiKey.isNotBlank()) {
@@ -429,12 +430,14 @@ class KtorNewsRemoteDataSource(
             return FeedPageResult(
                 articles = ordered,
                 nextCursor = if (ordered.isEmpty()) null else apiPage.nextCursor,
+                withdrawnArticleIds = apiPage.withdrawnArticleIds,
             )
         }
         if (categories.isNotBlank()) {
             return FeedPageResult(
                 articles = matching,
                 nextCursor = apiPage.nextCursor,
+                withdrawnArticleIds = apiPage.withdrawnArticleIds,
             )
         }
         val filtered = TrendingHomePolicy.filterForTrendingHome(matching, preferences)
@@ -446,6 +449,7 @@ class KtorNewsRemoteDataSource(
         return FeedPageResult(
             articles = ranked,
             nextCursor = apiPage.nextCursor,
+            withdrawnArticleIds = apiPage.withdrawnArticleIds,
         )
     }
 }

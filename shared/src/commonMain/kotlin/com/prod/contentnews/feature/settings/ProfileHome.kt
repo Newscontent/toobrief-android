@@ -112,7 +112,7 @@ internal fun ProfileHomeContent(
     onOpenMindFuel: () -> Unit,
     onUnfollowPublisher: (String) -> Unit,
     onManageInterests: () -> Unit,
-    onDeleteAccount: (() -> Unit)? = null,
+    onDeleteAccount: (((com.prod.contentnews.core.auth.AuthResult) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val canvas = feedCanvasColor()
@@ -279,7 +279,7 @@ internal fun ProfileHomeContent(
             text = {
                 Text(
                     deleteMessage
-                        ?: "This permanently deletes your synced preferences, Follow list, and rate-prompt state from TooBrief servers on this account.",
+                        ?: "This permanently deletes your TooBrief sign-in account, synced preferences and Follow list. Your Google account is unaffected. Local saved news remains until you clear app storage.",
                 )
             },
             confirmButton = {
@@ -287,10 +287,15 @@ internal fun ProfileHomeContent(
                     onClick = {
                         if (deleteBusy) return@TextButton
                         deleteBusy = true
-                        onDeleteAccount?.invoke()
-                        deleteMessage = "Deletion requested. Sign-in data cleared on this device."
-                        deleteBusy = false
-                        showDeleteConfirm = false
+                        val delete = onDeleteAccount
+                        if (delete == null) {
+                            deleteBusy = false
+                            deleteMessage = "Account deletion is temporarily unavailable."
+                        } else delete { result ->
+                            deleteBusy = false
+                            if (result.isSuccess) showDeleteConfirm = false
+                            else deleteMessage = result.errorMessage ?: "Could not finish deletion. Please retry."
+                        }
                     },
                 ) {
                     Text(if (deleteBusy) "Deleting…" else "Delete", color = MaterialTheme.colorScheme.error)

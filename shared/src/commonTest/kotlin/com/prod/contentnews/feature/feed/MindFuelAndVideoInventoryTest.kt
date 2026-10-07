@@ -28,7 +28,7 @@ class MindFuelAndVideoInventoryTest {
 
     @Test fun hostedVideoWithoutSourceUrlIsStillAvailableInVideos() {
         val clip = article(NewsCategory.WorldNews, "A news clip", video = true)
-            .copy(hostedVideoUrl = "https://api.toobrief.com/media/clip.mp4")
+            .copy(hostedVideoUrl = "https://api.toobrief.com/media/clip.mp4", videoDurationMs = 15_000)
         assertEquals(listOf(clip), filterArticlesByTopic(listOf(clip), FeedHub.VIDEOS_LABEL))
     }
 }

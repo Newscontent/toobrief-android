@@ -35,6 +35,14 @@ interface ArticleDao {
     @Query("UPDATE articles SET isSaved = :saved WHERE id = :articleId")
     suspend fun setSaved(articleId: String, saved: Boolean)
 
+    /** Preserve the bookmark/source while removing the withdrawn generated claims. */
+    @Query("""UPDATE articles SET headline = 'Brief temporarily unavailable pending editorial review',
+        summary = 'This brief is under editorial review. The previously cached summary is unavailable. You can open the original publisher report using its source link.',
+        summaryOrigin = 'editorial_withdrawn', lede = NULL, whyItMatters = NULL,
+        takeaways = '', quizPrompt = NULL, quizOptions = '', quizAnswerIndex = NULL
+        WHERE id IN (:ids) AND summaryOrigin IS NOT 'editorial_withdrawn'""")
+    suspend fun markEditorialWithdrawals(ids: List<String>)
+
     @Query("UPDATE articles SET isRead = 1 WHERE id = :articleId")
     suspend fun markRead(articleId: String)
 

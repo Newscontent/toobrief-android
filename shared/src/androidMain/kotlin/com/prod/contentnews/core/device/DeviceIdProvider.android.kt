@@ -9,6 +9,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Context.deviceIdentityDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "device_identity",
@@ -23,21 +25,28 @@ actual class DeviceIdProvider(
 
     @Volatile
     private var cachedDeviceId: String? = null
+    private val identityMutex = Mutex()
 
-    actual suspend fun deviceId(): String {
-        cachedDeviceId?.let { return it }
+    actual suspend fun deviceId(): String = identityMutex.withLock {
+        cachedDeviceId?.let { return@withLock it }
         val resolved = dataStore.data
             .map { preferences -> preferences[DEVICE_ID_KEY] }
             .first()
         if (!resolved.isNullOrBlank()) {
             cachedDeviceId = resolved
-            return resolved
+            return@withLock resolved
         }
         val created = UUID.randomUUID().toString()
         dataStore.edit { preferences ->
             preferences[DEVICE_ID_KEY] = created
         }
         cachedDeviceId = created
-        return created
+        created
+    }
+
+    suspend fun rotateIdentity() = identityMutex.withLock {
+        val next = UUID.randomUUID().toString()
+        dataStore.edit { it[DEVICE_ID_KEY] = next }
+        cachedDeviceId = next
     }
 }

@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 data class FeedPageResult(
     val articles: List<Article>,
     val nextCursor: String?,
+    val withdrawnArticleIds: List<String> = emptyList(),
 )
 
 interface NewsRemoteDataSource {
@@ -136,6 +137,7 @@ data class FeedResponseDto(
     val articles: List<BackendArticleDto>,
     val nextCursor: String? = null,
     val generatedAtEpochMillis: Long,
+    val withdrawnArticleIds: List<String> = emptyList(),
 )
 
 @Serializable

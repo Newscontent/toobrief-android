@@ -57,9 +57,9 @@ class FeedTopicFilterTest {
     @Test
     fun mediastackChipsMapToTooBriefCategories() {
         assertEquals(NewsCategory.DistrictNews.name, feedQueryForTopic(FeedHub.GENERAL_LABEL).categories)
-        assertEquals(NewsCategory.Business.name, feedQueryForTopic(FeedHub.BUSINESS_LABEL).categories)
-        assertEquals(NewsCategory.Healthcare.name, feedQueryForTopic(FeedHub.HEALTH_LABEL).categories)
-        assertEquals(NewsCategory.Science.name, feedQueryForTopic(FeedHub.SCIENCE_LABEL).categories)
+        assertEquals(FeedHub.BusinessNews.categories.map { it.name }.toSet(), feedQueryForTopic(FeedHub.BUSINESS_LABEL).categories.split(',').toSet())
+        assertEquals(FeedHub.HealthNews.categories.map { it.name }.toSet(), feedQueryForTopic(FeedHub.HEALTH_LABEL).categories.split(',').toSet())
+        assertEquals(FeedHub.ScienceNews.categories.map { it.name }.toSet(), feedQueryForTopic(FeedHub.SCIENCE_LABEL).categories.split(',').toSet())
         assertEquals(NewsCategory.Sports.name, feedQueryForTopic(FeedHub.SPORTS_LABEL).categories)
     }
 

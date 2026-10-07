@@ -56,6 +56,7 @@ interface NewsAnalytics {
     suspend fun recordRelatedOpen(articleId: String) = Unit
     suspend fun recordStackOpen(articleId: String) = Unit
     suspend fun recordVideoView(articleId: String, metadata: Map<String, String> = emptyMap()) = Unit
+    suspend fun recordVideoPlayback(articleId: String, metadata: Map<String, String>) = Unit
     suspend fun recordRatePrompt(action: String) = Unit
     suspend fun recordSignalPrefChange(
         action: String,
@@ -185,19 +186,8 @@ class KtorNewsAnalytics(
         )
     }
 
-    override suspend fun adsEnabled(): Boolean {
-        val normalizedBase = baseUrl.trimEnd('/')
-        if (normalizedBase.isBlank()) return false
-        return runCatching {
-            val response = httpClient.get("$normalizedBase/api/v1/ads/status") {
-                if (apiKey.isNotBlank()) {
-                    header("X-API-Key", apiKey)
-                }
-            }
-            val body = response.body<AdsStatusPayload>()
-            body.enabled
-        }.getOrDefault(false)
-    }
+    override suspend fun adsEnabled(): Boolean = false // Ad-free release: no status/ad request.
+
 
     override suspend fun recordPostcardView(postcardId: String) {
         postPostcardEvent(postcardId, "view")
@@ -242,6 +232,10 @@ class KtorNewsAnalytics(
     override suspend fun recordVideoView(articleId: String, metadata: Map<String, String>) {
         if (articleId.isBlank()) return
         postEvent("video_view", articleId, metadata)
+    }
+
+    override suspend fun recordVideoPlayback(articleId: String, metadata: Map<String, String>) {
+        if (articleId.isNotBlank()) postEvent("video_playback", articleId, metadata)
     }
 
     override suspend fun recordRatePrompt(action: String) {
@@ -412,4 +406,3 @@ private data class ReferralRewardsResponse(
     val completedCount: Int = 0,
     val badgeId: String? = null,
 )
-

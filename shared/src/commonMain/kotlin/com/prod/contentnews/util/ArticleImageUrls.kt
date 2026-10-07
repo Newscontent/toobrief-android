@@ -113,9 +113,9 @@ fun Article.heroImageCandidates(apiBaseUrl: String, widthPx: Int = 720): List<St
 
     val hotlinkDirect = publisherWithBare.filter(::isHotlinkProtectedImageUrl)
 
-    // Fast path: our CloudFront/S3 heroes only — skip publisher/proxy thrash on weak nets.
+    // CDN first; retain the proxy and original photo if a CDN object fails.
     if (cdnUrls.isNotEmpty()) {
-        return cdnUrls.distinct()
+        return (cdnUrls + listOfNotNull(proxy) + publisherWithBare).distinct()
     }
 
     if (publisherWithBare.isEmpty()) {
@@ -210,22 +210,16 @@ fun buildCategoryImagePool(articles: List<Article>, maxPerCategory: Int = 4): Ma
 }
 
 /**
- * Own image candidates first; same-category covers only after own sources fail
- * (never shown as primary when the story has its own photo).
+ * Compatibility wrapper: only this story’s own photo sources are eligible.
  */
 fun Article.heroImageCandidatesWithRelated(
     apiBaseUrl: String,
-    relatedByCategory: Map<NewsCategory, List<String>>,
+    @Suppress("UNUSED_PARAMETER") relatedByCategory: Map<NewsCategory, List<String>>,
     widthPx: Int = 720,
 ): List<String> {
-    val own = heroImageCandidates(apiBaseUrl, widthPx)
-    val related = relatedByCategory[category]
-        .orEmpty()
-        .asSequence()
-        .filter { isHttpUrl(it) && !isPlaceholderOrGenericImageUrl(it) && it !in own }
-        .take(2)
-        .toList()
-    return (own + related).distinct()
+    // Another story's photo could misrepresent this news. Use only its own
+    // CDN, proxy and publisher sources.
+    return heroImageCandidates(apiBaseUrl, widthPx)
 }
 
 /**

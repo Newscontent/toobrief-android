@@ -16,6 +16,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.Clock
 
 class RoomArticleRepository(
@@ -47,6 +49,9 @@ class RoomArticleRepository(
     private val hubHasMore = mutableMapOf<HubKey, Boolean>()
     private val protectedArticleIds =
         java.util.Collections.synchronizedSet(linkedSetOf<String>())
+    private val protectedReadingId = MutableStateFlow<String?>(null)
+
+    fun protectReadingArticle(articleId: String?) { protectedReadingId.value = articleId }
 
     private fun hubKey(query: FeedQuery, preferences: UserNewsPreferences): HubKey =
         HubKey(
@@ -66,9 +71,10 @@ class RoomArticleRepository(
     }
 
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> =
-        articleDao.feedArticles().map { entities ->
+        combine(articleDao.feedArticles(), protectedReadingId) { entities, readingId ->
             entities.map { entity -> entity.asExternalModel() }
-                .filter { article -> article.hasFeedReadyBrief() }
+                .filter { article -> article.hasFeedReadyBrief() ||
+                    (article.summaryOrigin == "editorial_withdrawn" && article.id == readingId) }
         }
 
     override fun savedArticles(): Flow<List<Article>> =
@@ -226,7 +232,7 @@ class RoomArticleRepository(
             entity.asExternalModel().hasFeedVisual()
         }
 
-        val keepIds = protectedArticleIds.toList()
+        val keepIds = (protectedArticleIds.toList() + listOfNotNull(protectedReadingId.value)).distinct()
         // Never replace the local feed with an empty remote result — that is the
         // main path to a permanent blank Trending after API/RSS failure or all-read.
         if (remoteEntities.isNotEmpty()) {
@@ -308,6 +314,7 @@ class RoomArticleRepository(
                 false,
             )
             cursor = page.nextCursor
+            if (page.withdrawnArticleIds.isNotEmpty()) articleDao.markEditorialWithdrawals(page.withdrawnArticleIds)
             more = !page.nextCursor.isNullOrBlank()
             rememberHubCursor(key, cursor, more)
 
@@ -377,6 +384,7 @@ class RoomArticleRepository(
                 query.skipRssOverlay,
             )
             pagesFetched++
+            if (page.withdrawnArticleIds.isNotEmpty()) articleDao.markEditorialWithdrawals(page.withdrawnArticleIds)
             cursor = page.nextCursor
             val more = !page.nextCursor.isNullOrBlank()
             rememberHubCursor(hubKey, cursor, more)

@@ -87,7 +87,7 @@ object AndroidDependencyGraph {
         apiKey: String,
     ): AppDependencies {
         val deviceIdProvider = DeviceIdProvider(appContext)
-        val authRepository = createAuthRepository(appContext)
+        val authRepository = createAuthRepository(appContext, deviceIdProvider)
         val newsAnalytics = if (useFakeRemote) {
             NoOpNewsAnalytics
         } else {
@@ -192,12 +192,14 @@ object AndroidDependencyGraph {
             newsAnalytics = newsAnalytics,
             remoteDataSource = remoteDataSource,
             articleSpeechReader = createArticleSpeechReader(),
+            deviceIdProvider = { deviceIdProvider.deviceId() },
+            protectReadingArticle = articleRepository::protectReadingArticle,
         )
     }
 
-    private fun createAuthRepository(context: Context): AuthRepository {
+    private fun createAuthRepository(context: Context, deviceIdProvider: DeviceIdProvider): AuthRepository {
         return if (FirebaseApp.getApps(context).isNotEmpty()) {
-            AndroidAuthRepository(FirebaseAuth.getInstance())
+            AndroidAuthRepository(FirebaseAuth.getInstance(), onSignedOut = { deviceIdProvider.rotateIdentity() })
         } else {
             UnavailableAuthRepository()
         }

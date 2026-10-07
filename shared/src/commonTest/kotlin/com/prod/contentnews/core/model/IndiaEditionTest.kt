@@ -11,9 +11,9 @@ class IndiaEditionTest {
     }
 
     @Test
-    fun offersEnglishAndSupportedIndianLanguages() {
+    fun offersEnglishForProductionLaunch() {
         assertEquals(
-            setOf("en", "hi", "te", "ta", "kn", "mr", "bn"),
+            setOf("en"),
             AppLanguage.launchLanguages.map { it.languageTag }.toSet(),
         )
         assertEquals(AppLanguage.launchLanguages, CountryPacks.forRegion(NewsRegion.India).languages)
@@ -50,5 +50,14 @@ class IndiaEditionTest {
             )
             assertEquals(preferences, preferences.forIndiaEdition())
         }
+    }
+    @Test
+    fun englishLaunchProjectionPreservesReaderPreferencesAndStoredChoice() {
+        val saved = UserNewsPreferences(language = AppLanguage.Hindi, city = "Pune",
+            favoriteTopics = setOf("Technology"), learnedStreakDays = 7)
+        val projected = saved.forEnglishLaunch()
+        assertEquals(saved.copy(language = AppLanguage.English), projected)
+        assertEquals(AppLanguage.Hindi, saved.language)
+        assertEquals(projected, projected.forEnglishLaunch())
     }
 }

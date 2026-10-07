@@ -22,6 +22,7 @@ import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.model.encodeFavoritePublisherLabel
 import com.prod.contentnews.core.model.forIndiaEdition
+import com.prod.contentnews.core.model.forEnglishLaunch
 import com.prod.contentnews.core.model.parseFavoritePublisherNames
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import java.io.IOException
@@ -139,7 +140,7 @@ class DataStoreUserPreferencesRepository(
                         preferences[PreferenceKeys.locationPromptDismissed] ?: false,
                     locationPromptLastShownEpochMs =
                         preferences[PreferenceKeys.locationPromptLastShownEpochMs] ?: 0L,
-                ).forIndiaEdition()
+                ).forIndiaEdition().forEnglishLaunch()
             }
 
     override suspend fun setCategoryHidden(category: NewsCategory, hidden: Boolean) {

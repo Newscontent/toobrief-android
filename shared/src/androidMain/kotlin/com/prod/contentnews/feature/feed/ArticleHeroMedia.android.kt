@@ -72,7 +72,7 @@ actual fun ArticleHeroMedia(
             ?: article.imageUrl
             ?: imageCandidates.firstOrNull()
         if (videoUrl.isYouTubeVideoUrl()) {
-            // Defer WebView until the card is active — keeps hub switches and swipes snappy.
+            // Only the settled card attaches the single player owned by its tab session.
             if (isActive && videoAutoplayEnabled) {
                 ArticleHeroVideo(
                     videoUrl = videoUrl,

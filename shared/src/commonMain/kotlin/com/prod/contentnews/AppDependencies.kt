@@ -37,4 +37,6 @@ data class AppDependencies(
     val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
     val remoteDataSource: NewsRemoteDataSource? = null,
     val articleSpeechReader: ArticleSpeechReader = NoOpArticleSpeechReader(),
+    val deviceIdProvider: suspend () -> String = { "" },
+    val protectReadingArticle: (String?) -> Unit = {},
 )

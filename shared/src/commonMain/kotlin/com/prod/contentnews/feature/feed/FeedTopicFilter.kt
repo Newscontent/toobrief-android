@@ -14,6 +14,7 @@ import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.network.interleaveViralAndTechVideos
 import com.prod.contentnews.util.hasFeedVisual
+import com.prod.contentnews.util.hasLaunchReadyVideo
 
 internal fun isTrendingHomeTopic(topic: String): Boolean =
     topic == FeedHub.TRENDING_LABEL ||
@@ -46,11 +47,10 @@ internal fun filterArticlesByTopic(
         }
     }
     if (topic == FeedHub.VIDEOS_LABEL || topic == "Videos") {
-        // Room display: trust API-sourced clips (server already filtered). Keep a light
-        // gate for RSS leftovers — mediaType + playable URL only, not headline heuristics.
+        // Older app versions cached unverified clips; reject those on this launch.
         return interleaveViralAndTechVideos(
             withHero.filter { article ->
-                article.mediaType == "video" && (!article.videoUrl.isNullOrBlank() || !article.hostedVideoUrl.isNullOrBlank())
+                article.hasLaunchReadyVideo()
             },
         )
     }
@@ -195,12 +195,12 @@ internal fun feedQueryForTopic(topic: String): FeedQuery {
 /** Mediastack chip → TooBrief [NewsCategory] set used for API filter + local filter. */
 internal fun mediastackFeedCategories(topic: String): Set<NewsCategory>? = when {
     topic.equals(FeedHub.GENERAL_LABEL, ignoreCase = true) -> setOf(NewsCategory.DistrictNews)
-    topic.equals(FeedHub.BUSINESS_LABEL, ignoreCase = true) -> setOf(NewsCategory.Business)
+    topic.equals(FeedHub.BUSINESS_LABEL, ignoreCase = true) -> FeedHub.BusinessNews.categories
     // Prefer full hub sets so one soft fetch fills the strip (not a single sparse category).
     topic.equals(FeedHub.ENTERTAINMENT_LABEL, ignoreCase = true) ->
         TrendingHomePolicy.entertainmentCategories
-    topic.equals(FeedHub.HEALTH_LABEL, ignoreCase = true) -> setOf(NewsCategory.Healthcare)
-    topic.equals(FeedHub.SCIENCE_LABEL, ignoreCase = true) -> setOf(NewsCategory.Science)
+    topic.equals(FeedHub.HEALTH_LABEL, ignoreCase = true) -> FeedHub.HealthNews.categories
+    topic.equals(FeedHub.SCIENCE_LABEL, ignoreCase = true) -> FeedHub.ScienceNews.categories
     topic.equals(FeedHub.SPORTS_LABEL, ignoreCase = true) -> setOf(NewsCategory.Sports)
     topic.equals(FeedHub.TECHNOLOGY_LABEL, ignoreCase = true) ->
         TrendingHomePolicy.techCategories
