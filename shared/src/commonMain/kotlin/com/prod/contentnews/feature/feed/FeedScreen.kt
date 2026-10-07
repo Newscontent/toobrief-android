@@ -1382,26 +1382,28 @@ fun LumenBriefCard(
             val headline = article.headline.toFeedHeadlineDisplay()
             val brief = article.feedBodyText(wordLimit = FEED_SUMMARY_WORD_LIMIT)
             val attribution = article.feedAttributionLine()
-            // Inshorts-like hierarchy: bold larger black head, readable medium-gray body.
+            // Feed hierarchy: bold white head, soft off-white body, muted meta.
+            val sans = MaterialTheme.typography.bodyLarge.fontFamily
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
-                fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
+                fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (expandedLayout) 26.sp else 22.sp,
-                lineHeight = if (expandedLayout) 32.sp else 28.sp,
-                letterSpacing = (-0.25).sp,
+                fontSize = if (expandedLayout) 22.sp else 19.sp,
+                lineHeight = if (expandedLayout) 28.sp else 25.sp,
+                letterSpacing = (-0.1).sp,
             )
-            val briefStyle = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
+            val briefStyle = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = sans,
                 fontWeight = FontWeight.Normal,
-                fontSize = if (expandedLayout) 16.sp else 15.sp,
-                lineHeight = if (expandedLayout) 26.sp else 24.sp,
-                letterSpacing = 0.1.sp,
+                fontSize = if (expandedLayout) 16.sp else 14.5.sp,
+                lineHeight = if (expandedLayout) 24.sp else 22.sp,
+                letterSpacing = 0.sp,
             )
-            val briefColor = muted
+            val briefColor = feedCardInk.copy(alpha = 0.82f)
             val attributionStyle = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = sans,
                 fontSize = metaSize,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = 0.1.sp,
+                letterSpacing = 0.15.sp,
             )
             val textWidth = with(density) { (maxWidth - Dimens.CardPadding * 2).roundToPx().coerceAtLeast(1) }
             val textConstraints = Constraints(maxWidth = textWidth)
