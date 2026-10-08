@@ -65,6 +65,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -180,6 +183,7 @@ fun FeedRoute(
         )
     }
     val articles by viewModel.feed.collectAsState()
+    val seenOnlyInventory by viewModel.seenOnlyInventory.collectAsState()
     val feedPages by viewModel.feedPages.collectAsState()
     val speakingArticleId by viewModel.speakingArticleId.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -300,6 +304,19 @@ fun FeedRoute(
 
     LaunchedEffect(Unit) {
         viewModel.startReadingSession()
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val canStartFreshVisit by rememberUpdatedState(!deferColdStartRefresh)
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> viewModel.onAppBackground()
+                Lifecycle.Event.ON_START -> viewModel.onAppForeground(canStartFreshVisit)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // After gate sign-in while already on Mind Fuel, enter streak posts once.
@@ -433,6 +450,8 @@ fun FeedRoute(
                             Text(
                                 text = if (loadError) {
                                     loadErrorMessage ?: "Couldn't connect. Your saved news is still available."
+                                } else if (seenOnlyInventory) {
+                                    "You're caught up on the available $selectedTopic stories. Try another category or check again for new briefs."
                                 } else {
                                     "Fresh $selectedTopic briefs are being prepared."
                                 },
@@ -462,10 +481,10 @@ fun FeedRoute(
                         val extraPages = 0
                         val pagerState = rememberPagerState(pageCount = { feedPages.size + extraPages })
 
-                        LaunchedEffect(pagerState.settledPage, feedPages.size) {
+                        val visiblePageKey = feedPages.getOrNull(pagerState.settledPage)?.stableKey()
+                        LaunchedEffect(pagerState.settledPage, visiblePageKey) {
                             val page = feedPages.getOrNull(pagerState.settledPage)
                             viewModel.onVisiblePageChanged(page, pagerState.settledPage)
-                            viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
                             val story = (page as? FeedPage.Story)?.article
                             if (story != null) {
                                 if (story.isViralStack) {
@@ -486,6 +505,9 @@ fun FeedRoute(
                                     }
                                 }
                             }
+                        }
+                        LaunchedEffect(pagerState.settledPage, articles.size) {
+                            viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
                         }
 
                         val haptic = LocalHapticFeedback.current
@@ -555,6 +577,13 @@ fun FeedRoute(
                             val newIndex = feedPages.indexOfFirst { it.stableKey() == targetKey }
                             if (newIndex >= 0 && newIndex != pagerState.currentPage) {
                                 pagerState.scrollToPage(newIndex)
+                            } else if (newIndex < 0) {
+                                // The old pin was read/removed in a new visit. Pin the new
+                                // visible card rather than keeping a stale protected ID.
+                                readingPageKey = showingKey
+                                dependencies.protectReadingArticle(
+                                    (feedPages.getOrNull(pagerState.currentPage) as? FeedPage.Story)?.article?.id,
+                                )
                             }
                         }
 
@@ -1085,13 +1114,15 @@ private suspend fun PointerInputScope.detectCategorySwipe(
 ) {
     val touchSlop = viewConfiguration.touchSlop
     awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
+        val pointerId = awaitFirstDown(requireUnconsumed = false).id
         var totalX = 0f
         var totalY = 0f
         var lockedHorizontal: Boolean? = null
         while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull() ?: break
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.count { it.pressed } > 1) return@awaitEachGesture
+            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+            if (change.isConsumed && lockedHorizontal != true) return@awaitEachGesture
             val dx = change.position.x - change.previousPosition.x
             val dy = change.position.y - change.previousPosition.y
             totalX += dx
@@ -1099,10 +1130,14 @@ private suspend fun PointerInputScope.detectCategorySwipe(
             when (lockedHorizontal) {
                 null -> {
                     if (abs(totalX) > touchSlop || abs(totalY) > touchSlop) {
-                        lockedHorizontal = abs(totalX) > abs(totalY)
+                        lockedHorizontal = when {
+                            hasHorizontalCategoryIntent(totalX, totalY, touchSlop) -> true
+                            abs(totalY) >= abs(totalX) -> false
+                            else -> null
+                        }
                         if (lockedHorizontal == true) {
                             change.consume()
-                        } else {
+                        } else if (lockedHorizontal == false) {
                             return@awaitEachGesture
                         }
                     }
@@ -1379,8 +1414,8 @@ fun LumenBriefCard(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val density = LocalDensity.current
             val textMeasurer = rememberTextMeasurer()
-            val headline = article.headline.toFeedHeadlineDisplay()
-            val brief = article.feedBodyText(wordLimit = FEED_SUMMARY_WORD_LIMIT)
+            val headline = remember(article.headline) { article.headline.toFeedHeadlineDisplay() }
+            val brief = remember(article) { article.feedBodyText(wordLimit = FEED_SUMMARY_WORD_LIMIT) }
             val attribution = article.feedAttributionLine()
             // Feed hierarchy: bold white head, soft off-white body, muted meta.
             val sans = MaterialTheme.typography.bodyLarge.fontFamily
@@ -1407,12 +1442,12 @@ fun LumenBriefCard(
             )
             val textWidth = with(density) { (maxWidth - Dimens.CardPadding * 2).roundToPx().coerceAtLeast(1) }
             val textConstraints = Constraints(maxWidth = textWidth)
-            val textHeight = with(density) {
+            val textHeight = remember(headline, brief, headlineStyle, briefStyle, textWidth, density) { with(density) {
                 (
                     textMeasurer.measure(headline, headlineStyle, constraints = textConstraints).size.height +
                         textMeasurer.measure(brief, briefStyle, constraints = textConstraints).size.height
                     ).toDp()
-            } + 28.dp
+            } + 28.dp }
             val chromeHeight = 44.dp
             val stackHeight = if (showViralStack) 56.dp else 0.dp
             val relatedHeight = if (showRelated) 56.dp else 0.dp

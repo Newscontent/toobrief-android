@@ -14,6 +14,7 @@ fun Article.publisherCopyrightLine(): String = publisherCopyrightLine(publisher.
 fun Article.feedAttributionLine(): String {
     val time = relativePublishedTime()
     val desk = when {
+        "story_update_verified" in tags -> "Updated · ${category.displayName}"
         !recommendationLabel.isNullOrBlank() -> recommendationLabel!!.trim()
         else -> category.displayName
     }

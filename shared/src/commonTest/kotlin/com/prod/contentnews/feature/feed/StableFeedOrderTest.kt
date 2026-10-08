@@ -26,4 +26,13 @@ class StableFeedOrderTest {
         order.reconcile("en|Home", listOf("a", "b"))
         assertEquals(listOf("b", "c"), order.reconcile("en|Home", listOf("c", "b", "c")))
     }
+    @Test fun freshVisitExcludesReadCardsAndLiveDwellPreservesCurrentCard() {
+        val order = StableFeedOrder()
+        assertEquals(listOf("new", "unseen"), order.reconcile("visit-1", listOf("old", "new", "unseen"), setOf("old")))
+        assertEquals(listOf("new", "unseen", "latest"), order.reconcile("visit-1", listOf("latest", "new", "unseen", "old"), setOf("old", "new")))
+        assertEquals(listOf("latest", "unseen"), order.reconcile("visit-2", listOf("latest", "new", "unseen", "old"), setOf("old", "new")))
+    }
+    @Test fun allReadIsAnHonestEmptyQueue() {
+        assertEquals(emptyList(), StableFeedOrder().reconcile("visit", listOf("old"), setOf("old")))
+    }
 }

@@ -28,7 +28,7 @@ data class SharePostcard(
 
 sealed class FeedPage {
     data class Story(val article: Article) : FeedPage()
-    data class Postcard(val postcard: SharePostcard) : FeedPage()
+    data class Postcard(val postcard: SharePostcard, val afterArticleId: String? = null) : FeedPage()
     /** Soft separator after latest unread — more stories continue after this page. */
     data object CaughtUp : FeedPage()
 }
@@ -66,7 +66,7 @@ fun buildFeedPages(
         storyOrdinal += 1
         val afterFirstThree = index + 1 >= 3
         if (afterFirstThree && (index + 1) % every == 0 && inserts < maxInserts) {
-            pages.add(FeedPage.Postcard(postcard))
+            pages.add(FeedPage.Postcard(postcard, afterArticleId = article.id))
             inserts += 1
         }
     }
@@ -78,6 +78,6 @@ fun buildFeedPages(
 
 fun FeedPage.stableKey(): String = when (this) {
     is FeedPage.Story -> "story:${article.id}"
-    is FeedPage.Postcard -> "postcard:${postcard.id}"
+    is FeedPage.Postcard -> "postcard:${postcard.id}:${afterArticleId ?: "standalone"}"
     is FeedPage.CaughtUp -> "caught-up"
 }

@@ -8,8 +8,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ArticleDao {
-    @Query("SELECT * FROM articles ORDER BY feedRank ASC, publishedAtEpochMillis DESC, id DESC LIMIT 2000")
-    fun feedArticles(): Flow<List<ArticleEntity>>
+    @Query("""SELECT * FROM articles
+        WHERE id = :protectedReadingId OR publishedAtEpochMillis >= :cutoffEpochMillis
+        ORDER BY feedRank ASC, publishedAtEpochMillis DESC, id DESC""")
+    fun feedArticles(
+        protectedReadingId: String? = null,
+        cutoffEpochMillis: Long = System.currentTimeMillis() - 48L * 60 * 60 * 1000,
+    ): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE isSaved = 1 ORDER BY publishedAtEpochMillis DESC, id DESC")
     fun savedArticles(): Flow<List<ArticleEntity>>

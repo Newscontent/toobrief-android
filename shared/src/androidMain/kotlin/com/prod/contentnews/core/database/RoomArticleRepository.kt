@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.Clock
 
@@ -70,11 +70,14 @@ class RoomArticleRepository(
         hasMore = more
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun feed(preferences: UserNewsPreferences): Flow<List<Article>> =
-        combine(articleDao.feedArticles(), protectedReadingId) { entities, readingId ->
-            entities.map { entity -> entity.asExternalModel() }
-                .filter { article -> article.hasFeedReadyBrief() ||
-                    (article.summaryOrigin == "editorial_withdrawn" && article.id == readingId) }
+        protectedReadingId.flatMapLatest { readingId ->
+            articleDao.feedArticles(readingId).map { entities ->
+                entities.map { entity -> entity.asExternalModel() }
+                    .filter { article -> article.hasFeedReadyBrief() ||
+                        (article.summaryOrigin == "editorial_withdrawn" && article.id == readingId) }
+            }
         }
 
     override fun savedArticles(): Flow<List<Article>> =
@@ -219,11 +222,7 @@ class RoomArticleRepository(
                 emptyList()
             }
         }
-        val ordered = if (query.contentType != "video" && query.categories.isBlank()) {
-            TrendingRanker.rank(unseen, preferences)
-        } else {
-            unseen
-        }
+        val ordered = unseen
 
         val remoteEntities = ordered.mapIndexed { index, article ->
             article.asEntity(feedRank = index)

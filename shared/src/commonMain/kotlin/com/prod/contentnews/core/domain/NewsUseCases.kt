@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.Dispatchers
 
 class ObserveTrustedFeedUseCase(
     private val articleRepository: ArticleRepository,
@@ -22,6 +25,8 @@ class ObserveTrustedFeedUseCase(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     operator fun invoke(): Flow<List<Article>> =
         preferencesRepository.preferences
+            .distinctUntilChangedBy { listOf(it.language, it.region, it.city, it.state,
+                it.favoriteTopics, it.hiddenCategories, it.blockedPublisherIds, it.blockedKeywords) }
             .flatMapLatest { preferences ->
                 articleRepository.feed(preferences)
                     .map { articles ->
@@ -42,7 +47,7 @@ class ObserveTrustedFeedUseCase(
                             }
                         }
                     }
-            }
+            }.flowOn(Dispatchers.Default)
 }
 
 class ObserveSavedArticlesUseCase(

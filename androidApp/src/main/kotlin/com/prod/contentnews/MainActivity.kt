@@ -20,7 +20,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +42,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var deepLinkArticleId by mutableStateOf<String?>(null)
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.Light -> false
                 AppThemeMode.Dark -> true
             }
-            SideEffect {
+            LaunchedEffect(darkTheme) {
                 val barStyle = if (darkTheme) {
                     SystemBarStyle.dark(Color.TRANSPARENT)
                 } else {
@@ -114,12 +114,12 @@ class MainActivity : ComponentActivity() {
                 preferences.learnedStreakDays,
                 headlineTeaser,
             ) {
-                DailySparkWidgetUpdater.publish(
+                withContext(Dispatchers.IO) { DailySparkWidgetUpdater.publish(
                     context = this@MainActivity,
                     learnedToday = preferences.learnedCountToday,
                     streakDays = preferences.learnedStreakDays,
                     teaser = headlineTeaser,
-                )
+                ) }
             }
 
             val snackbarHostState = remember { SnackbarHostState() }

@@ -16,16 +16,16 @@ import kotlin.math.absoluteValue
 
 /** Spark snappy settle — firm lock-in for peak–end card settle dopamine. */
 val FeedSwipeSnapSpec = spring<Float>(
-    dampingRatio = 0.86f,
+    dampingRatio = 1f,
     // Between Medium (1500) and High (10000); StiffnessMediumHigh isn't in this Compose set.
-    stiffness = 2800f,
+    stiffness = 1500f,
 )
 
 /**
  * Commit to the next page once drag passes this fraction of page size.
  * Lower than the default 0.5 so a decisive fling locks in sooner.
  */
-const val FeedSwipeSnapPositionalThreshold = 0.26f
+const val FeedSwipeSnapPositionalThreshold = 0.20f
 
 /** Scale at full page offset (leaving / approaching) — next-brief tease. */
 const val ReelSnapMinScale = 0.90f
@@ -72,33 +72,6 @@ fun reelSnapValues(pageOffset: Float): ReelSnapValues {
  * Pager offset for transforms is read inside [graphicsLayer] (draw-phase invalidation);
  * [composed] re-reads for z-order so the nearer page stays on top.
  */
-fun Modifier.feedSwipeTransform(
-    pagerState: PagerState,
-    page: Int,
-): Modifier = composed {
-    val pageOffset = pagerPageOffset(
-        currentPage = pagerState.currentPage,
-        currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
-        page = page,
-    )
-    // Settled / nearer pages draw above so the active story stays sharp.
-    val z = 1f - pageOffset.absoluteValue.coerceIn(0f, 1f)
-    this
-        .zIndex(z)
-        .graphicsLayer {
-            val offset = pagerPageOffset(
-                currentPage = pagerState.currentPage,
-                currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
-                page = page,
-            )
-            val absOffset = offset.absoluteValue
-            if (absOffset >= 1f || absOffset < 0.001f) {
-                return@graphicsLayer
-            }
-            val values = reelSnapValues(offset)
-            transformOrigin = TransformOrigin.Center
-            scaleX = values.scale
-            scaleY = values.scale
-            alpha = values.alpha
-        }
-}
+/** Plain vertical translation avoids scale/fade and composition on every drag frame. */
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.feedSwipeTransform(pagerState: PagerState, page: Int): Modifier = this

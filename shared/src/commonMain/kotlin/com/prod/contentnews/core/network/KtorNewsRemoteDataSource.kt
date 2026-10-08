@@ -440,12 +440,8 @@ class KtorNewsRemoteDataSource(
                 withdrawnArticleIds = apiPage.withdrawnArticleIds,
             )
         }
-        val filtered = TrendingHomePolicy.filterForTrendingHome(matching, preferences)
-        val preferred = filtered.filter { TrendingHomePolicy.isPreferredTrendingBand(it) }
-        val ranked = TrendingRanker.rank(
-            preferred.ifEmpty { filtered }.ifEmpty { matching },
-            preferences,
-        )
+        // Backend owns freshness bands and the India/local mix. Preserve its order.
+        val ranked = matching
         return FeedPageResult(
             articles = ranked,
             nextCursor = apiPage.nextCursor,

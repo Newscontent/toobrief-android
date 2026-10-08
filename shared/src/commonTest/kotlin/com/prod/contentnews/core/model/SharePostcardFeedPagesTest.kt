@@ -86,4 +86,12 @@ class SharePostcardFeedPagesTest {
         assertEquals(2, pages.size)
         assertTrue(pages.all { it is FeedPage.Story })
     }
+    @Test fun repeatedPostcardsHaveUniquePagerKeysStableWhenMoreStoriesArrive() {
+        val postcard = SharePostcard(id = "share", title = "Share", imageUrl = "https://example.com/image",
+            shareText = "Share", insertEveryN = 3, shareUrl = "https://toobrief.com")
+        val first = buildFeedPages((1..80).map { article("a$it") }, postcard)
+        assertEquals(first.size, first.map { it.stableKey() }.toSet().size)
+        val extended = buildFeedPages((1..90).map { article("a$it") }, postcard)
+        assertEquals(first.map { it.stableKey() }, extended.take(first.size).map { it.stableKey() })
+    }
 }

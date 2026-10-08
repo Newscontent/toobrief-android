@@ -28,6 +28,7 @@ import com.prod.contentnews.util.matchesPreferredLanguage
 import com.prod.contentnews.util.speechLanguageTag
 import com.prod.contentnews.util.toFeedHeadlineDisplay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -178,14 +180,44 @@ class FeedViewModel(
     private data class FeedLane(
         val articles: List<Article>,
         val exhausted: Boolean = false,
+        val seenOnly: Boolean = false,
     )
 
     private val stableFeedOrder = StableFeedOrder()
+    private val feedOrderGeneration = MutableStateFlow(0L)
+    private val freshVisitExcludedIds = MutableStateFlow<Set<String>>(emptySet())
+    private val visitPolicy = FeedVisitPolicy()
+    private var backgroundVisibleArticleId: String? = null
+    private var backgroundVisiblePosition = 0
     private var readingSessionStarted = false
 
     fun startReadingSession() {
         if (readingSessionStarted) return
         readingSessionStarted = true
+        feedOrderGeneration.value += 1
+        _sessionSeenRevision.value += 1
+        refresh(scrollToTop = false, showUserRefreshIndicator = false, announceMessage = false, softHubRefresh = true)
+    }
+
+    fun onAppBackground() {
+        backgroundVisibleArticleId = previousVisibleArticleId
+        backgroundVisiblePosition = visiblePosition
+        visitPolicy.background(kotlin.time.Clock.System.now().toEpochMilliseconds())
+        onVisibleArticleChanged(null)
+        viewTrackingJob?.cancel()
+        stopSpeaking()
+    }
+
+    fun onAppForeground(allowFreshFeed: Boolean = true) {
+        val fresh = visitPolicy.foreground(kotlin.time.Clock.System.now().toEpochMilliseconds()) && allowFreshFeed
+        val previous = backgroundVisibleArticleId
+        backgroundVisibleArticleId = null
+        if (!fresh) {
+            previous?.let { onVisibleArticleChanged(it, backgroundVisiblePosition) }
+            return
+        }
+        resetSessionForFreshFeed()
+        _scrollToTopSignal.value += 1
         refresh(scrollToTop = false, showUserRefreshIndicator = false, announceMessage = false, softHubRefresh = true)
     }
 
@@ -199,10 +231,11 @@ class FeedViewModel(
         val topicArticles = filterArticlesByTopic(articles, topic, prefs)
             .distinctBy { it.dedupeKey() }
         val byId = topicArticles.associateBy { it.id }
-        val initialOrder = topicArticles.sortedBy { it.isRead }.map { it.id }
-        val stableIds = stableFeedOrder.reconcile("${prefs.language.languageTag}|$topic", initialOrder)
-        FeedLane(stableIds.mapNotNull { byId[it] }, exhausted)
-    }.stateIn(
+        val initialOrder = topicArticles.map { it.id }
+        val readIds = topicArticles.filter { it.isRead }.mapTo(hashSetOf()) { it.id } + freshVisitExcludedIds.value
+        val stableIds = stableFeedOrder.reconcile("${prefs.language.languageTag}|$topic|${feedOrderGeneration.value}", initialOrder, readIds)
+        FeedLane(stableIds.mapNotNull { byId[it] }, exhausted, topicArticles.isNotEmpty() && stableIds.isEmpty())
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = FeedLane(emptyList()),
@@ -212,6 +245,10 @@ class FeedViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
+    )
+
+    val seenOnlyInventory = feedLane.map { it.seenOnly }.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), false,
     )
 
     val feedPages = combine(feedLane, _activePostcard, _hiddenHeroArticleIds, selectedTopic) { lane, postcard, hidden, topic ->
@@ -384,8 +421,9 @@ class FeedViewModel(
      * ahead of durable write and resurrects the same stories.
      */
     fun resetSessionForFreshFeed() {
-        stableFeedOrder.reset()
         previousVisibleArticleId?.takeIf { it.isNotBlank() }?.let { sessionSeenIds.add(it) }
+        freshVisitExcludedIds.value = sessionSeenIds.toSet()
+        feedOrderGeneration.value += 1
         previousVisibleArticleId = null
         lastTrackedArticleId = null
         lastTrackedPostcardId = null
@@ -396,7 +434,8 @@ class FeedViewModel(
 
     /** Drop swipe-back history so hub switch / PTR starts a fresh forward queue. */
     private fun clearSessionBackStack() {
-        stableFeedOrder.reset()
+        freshVisitExcludedIds.value = freshVisitExcludedIds.value + sessionSeenIds + listOfNotNull(previousVisibleArticleId)
+        feedOrderGeneration.value += 1
         sessionHistoryIds.clear()
         sessionSeenIds.clear()
         _sessionSeenRevision.value += 1
@@ -962,6 +1001,10 @@ class FeedViewModel(
     }
 
     fun onVisibleArticleChanged(articleId: String?, position: Int = 0) {
+        if (previousVisibleArticleId == articleId) {
+            visiblePosition = position
+            return
+        }
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val previousId = previousVisibleArticleId
         if (!previousId.isNullOrBlank() && previousId != articleId && visibleSinceMs > 0L) {
