@@ -186,7 +186,8 @@ class FeedViewModel(
     private val stableFeedOrder = StableFeedOrder()
     private val feedOrderGeneration = MutableStateFlow(0L)
     private val freshVisitExcludedIds = MutableStateFlow<Set<String>>(emptySet())
-    private val visitPolicy = FeedVisitPolicy()
+    /** Match product rule: short interruptions keep position; ~30s away starts unread. */
+    private val visitPolicy = FeedVisitPolicy(minimumAwayMs = 30_000L)
     private var backgroundVisibleArticleId: String? = null
     private var backgroundVisiblePosition = 0
     private var readingSessionStarted = false
@@ -234,7 +235,15 @@ class FeedViewModel(
         val initialOrder = topicArticles.map { it.id }
         val readIds = topicArticles.filter { it.isRead }.mapTo(hashSetOf()) { it.id } + freshVisitExcludedIds.value
         val stableIds = stableFeedOrder.reconcile("${prefs.language.languageTag}|$topic|${feedOrderGeneration.value}", initialOrder, readIds)
-        FeedLane(stableIds.mapNotNull { byId[it] }, exhausted, topicArticles.isNotEmpty() && stableIds.isEmpty())
+        val seenOnly = topicArticles.isNotEmpty() && stableIds.isEmpty()
+        // Never leave Trending (etc.) as a blank wall when cache still has stories —
+        // re-browse recent inventory with a soft caught-up marker while deeper fetch runs.
+        val displayIds = if (seenOnly) initialOrder else stableIds
+        FeedLane(
+            articles = displayIds.mapNotNull { byId[it] },
+            exhausted = exhausted || seenOnly,
+            seenOnly = seenOnly,
+        )
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -253,8 +262,17 @@ class FeedViewModel(
 
     val feedPages = combine(feedLane, _activePostcard, _hiddenHeroArticleIds, selectedTopic) { lane, postcard, hidden, topic ->
         val visible = lane.articles.filter { article -> article.id !in hidden }
-        buildFeedPages(visible, if (topic.equals("Videos", ignoreCase = true)) null else postcard,
-            caughtUpBeforeIndex = if (lane.exhausted) visible.size else null)
+        val caughtUpAt = when {
+            visible.isEmpty() -> null
+            // Re-browse recent cards immediately; soft end marker after the stack.
+            lane.seenOnly || lane.exhausted -> visible.size
+            else -> null
+        }
+        buildFeedPages(
+            visible,
+            if (topic.equals("Videos", ignoreCase = true)) null else postcard,
+            caughtUpBeforeIndex = caughtUpAt,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -657,9 +675,9 @@ class FeedViewModel(
                         // Never lock exhausted after hard refresh — soft-continue keeps scroll alive.
                         _isLoading.value = false
                         _isRefreshing.value = false
-                        if (!softHubRefresh) {
-                            viewModelScope.launch { fillUnreadInventoryIfNeeded(topicAtStart) }
-                        }
+                        // Soft hub retry and hard PTR both need a deeper unread walk when
+                        // the visible queue is all-read (blank "caught up" Trending).
+                        viewModelScope.launch { fillUnreadInventoryIfNeeded(topicAtStart) }
                         if (scrollToTop) {
                             _scrollToTopSignal.value += 1
                         }
@@ -1323,8 +1341,8 @@ class FeedViewModel(
         const val LOAD_MORE_REMAINING_THRESHOLD = 8
         const val MIN_FORWARD_INVENTORY = 12
         /** Cap hard PTR / rebuild remote walks — soft-continue fills deeper inventory. */
-        const val HARD_REFRESH_MAX_UNSEEN_PAGES = 3
-        const val FILL_UNREAD_MAX_ATTEMPTS = 2
+        const val HARD_REFRESH_MAX_UNSEEN_PAGES = 6
+        const val FILL_UNREAD_MAX_ATTEMPTS = 5
         const val SOFT_CONTINUE_COOLDOWN_MS = 8_000L
 
         /** Strip hubs users tap most — Videos / Trending AI first for Shorts-fast paint. */

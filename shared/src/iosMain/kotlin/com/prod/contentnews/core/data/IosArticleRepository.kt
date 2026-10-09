@@ -175,10 +175,8 @@ class IosArticleRepository(
             maxPages = softPages,
             hubKey = key,
         ).ifEmpty {
-            // Videos inventory is thin: allow already-read clips so the hub is not empty.
-            // Never clear read filters for text/image hubs — that resurrects watched news.
-            if (query.contentType == "video") {
-                collectUnseenArticles(
+            when {
+                query.contentType == "video" -> collectUnseenArticles(
                     preferences = preferences,
                     deviceId = deviceId,
                     query = query,
@@ -187,8 +185,16 @@ class IosArticleRepository(
                     maxPages = softPages,
                     hubKey = key,
                 )
-            } else {
-                emptyList()
+                softPages < UNSEEN_REFRESH_MAX_PAGES -> collectUnseenArticles(
+                    preferences = preferences,
+                    deviceId = deviceId,
+                    query = query,
+                    readIds = readIds,
+                    targetCount = FEED_PAGE_SIZE * 2,
+                    maxPages = UNSEEN_REFRESH_MAX_PAGES,
+                    hubKey = key,
+                )
+                else -> emptyList()
             }
         }
         val visibleCount = unseen.count { it.hasFeedVisual() }
@@ -432,7 +438,7 @@ class IosArticleRepository(
     }
 
     private companion object {
-        const val UNSEEN_REFRESH_MAX_PAGES = 4
+        const val UNSEEN_REFRESH_MAX_PAGES = 8
         const val LOAD_MORE_MAX_PAGES = 3
         const val MAX_DURABLE_READ_IDS = 5_000
         const val CACHE_FILE = "ios_articles_cache.json"

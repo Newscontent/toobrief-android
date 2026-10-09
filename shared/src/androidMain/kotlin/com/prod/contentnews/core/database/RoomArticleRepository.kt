@@ -205,10 +205,9 @@ class RoomArticleRepository(
             startCursor = null,
             hubKey = key,
         ).ifEmpty {
-            // Videos inventory is thin: allow already-read clips so the hub is not empty.
-            // Never clear read filters for text/image hubs — that resurrects watched news.
-            if (isVideoHub) {
-                collectUnseenArticles(
+            when {
+                // Videos inventory is thin: allow already-read clips so the hub is not empty.
+                isVideoHub -> collectUnseenArticles(
                     preferences = preferences,
                     deviceId = deviceId,
                     query = query,
@@ -218,8 +217,19 @@ class RoomArticleRepository(
                     startCursor = null,
                     hubKey = key,
                 )
-            } else {
-                emptyList()
+                // Text hubs: shallow walks often stop on a run of already-read cards.
+                // Dig deeper for unread before declaring the category empty.
+                softPages < UNSEEN_REFRESH_MAX_PAGES -> collectUnseenArticles(
+                    preferences = preferences,
+                    deviceId = deviceId,
+                    query = query,
+                    readIds = readIds,
+                    targetCount = FEED_PAGE_SIZE * 2,
+                    maxPages = UNSEEN_REFRESH_MAX_PAGES,
+                    startCursor = null,
+                    hubKey = key,
+                )
+                else -> emptyList()
             }
         }
         val ordered = unseen
@@ -452,7 +462,7 @@ class RoomArticleRepository(
 
     private companion object {
         /** Hard cap for refresh page walks — ViewModel passes 1–3; keep headroom small. */
-        const val UNSEEN_REFRESH_MAX_PAGES = 4
+        const val UNSEEN_REFRESH_MAX_PAGES = 8
         /** Per loadMore trigger — shallow walk; next near-end call continues (background fill). */
         const val LOAD_MORE_MAX_PAGES = 3
         const val MAX_DURABLE_READ_IDS = 5_000
