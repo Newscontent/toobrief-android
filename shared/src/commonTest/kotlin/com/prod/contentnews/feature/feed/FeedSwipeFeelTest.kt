@@ -70,5 +70,7 @@ class FeedSwipeFeelTest {
     fun snapPositionalThreshold_isBelowDefaultHalf() {
         assertTrue(FeedSwipeSnapPositionalThreshold < 0.5f)
         assertTrue(FeedSwipeSnapPositionalThreshold > 0f)
+        // Keep commits easy for light Inshorts-style flicks.
+        assertTrue(FeedSwipeSnapPositionalThreshold <= 0.12f)
     }
 }

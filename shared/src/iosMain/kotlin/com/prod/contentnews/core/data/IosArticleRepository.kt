@@ -438,7 +438,7 @@ class IosArticleRepository(
     }
 
     private companion object {
-        const val UNSEEN_REFRESH_MAX_PAGES = 8
+        const val UNSEEN_REFRESH_MAX_PAGES = 25
         const val LOAD_MORE_MAX_PAGES = 3
         const val MAX_DURABLE_READ_IDS = 5_000
         const val CACHE_FILE = "ios_articles_cache.json"

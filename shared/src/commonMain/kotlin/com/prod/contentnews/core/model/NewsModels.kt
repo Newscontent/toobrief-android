@@ -59,7 +59,8 @@ data class Article(
                 origin == "lumen" ||
                 origin == "gemini" ||
                 origin == "cleartake" ||
-                origin == "clear_take"
+                origin == "clear_take" ||
+                origin == "extractive"
         }
 
     val showRecommendationExplain: Boolean

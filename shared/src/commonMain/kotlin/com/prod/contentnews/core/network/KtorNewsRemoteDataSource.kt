@@ -375,11 +375,10 @@ class KtorNewsRemoteDataSource(
         }
         parameter("language", preferences.language.languageTag)
         val categorySet = categories.split(",").filter { it.isNotBlank() }.toSet()
-        val regionalCategories = setOf("DistrictNews", "Jobs", "Hiring", "RemoteWork", "Layoffs", "LocalJobs")
-        val region = if (contentType == "video" || (categorySet.isNotEmpty() && !regionalCategories.containsAll(categorySet))) {
-            "global"
-        } else preferences.region.code
-        parameter("region", region)
+        // India edition always asks for India-ranked inventory. Videos still use
+        // viral ranking, but region stays the reader's edition so global celebrity
+        // / politics noise does not crowd out Indian stories (e.g. Nana Patekar).
+        parameter("region", preferences.region.code)
         preferences.city?.trim()?.takeIf { it.isNotEmpty() }?.let { city ->
             parameter("city", city)
         }

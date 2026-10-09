@@ -14,18 +14,19 @@ import kotlin.math.absoluteValue
  * while the leaving/entering card scales and fades for punch.
  */
 
-/** Spark snappy settle — firm lock-in for peak–end card settle dopamine. */
+/** Spark snappy settle — firm lock-in without fighting short Inshorts flicks. */
 val FeedSwipeSnapSpec = spring<Float>(
     dampingRatio = 1f,
-    // Between Medium (1500) and High (10000); StiffnessMediumHigh isn't in this Compose set.
-    stiffness = 1500f,
+    // Medium-firm settle: stiff enough to snap cleanly, soft enough that light
+    // up/down flicks are not yanked back to the current card.
+    stiffness = 1400f,
 )
 
 /**
  * Commit to the next page once drag passes this fraction of page size.
- * Lower than the default 0.5 so a decisive fling locks in sooner.
+ * Well below the default 0.5 so light Inshorts-style flicks advance reliably.
  */
-const val FeedSwipeSnapPositionalThreshold = 0.20f
+const val FeedSwipeSnapPositionalThreshold = 0.08f
 
 /** Scale at full page offset (leaving / approaching) — next-brief tease. */
 const val ReelSnapMinScale = 0.90f

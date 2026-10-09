@@ -33,7 +33,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -76,6 +75,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -227,6 +227,8 @@ fun FeedRoute(
     var showRegionSheet by remember { mutableStateOf(false) }
     var showRelatedDeck by remember { mutableStateOf(false) }
     var showStackDeck by remember { mutableStateOf(false) }
+    // Match iOS: pull-to-refresh only on the first card so it never fights vertical paging.
+    var pullToRefreshEnabled by remember { mutableStateOf(true) }
     val regionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val requestCoarseLocation = com.prod.contentnews.platform.rememberCoarseLocationRequester { city, state ->
         viewModel.applyResolvedCity(city, state)
@@ -345,6 +347,7 @@ fun FeedRoute(
                 viewModel.resetSessionForFreshFeed()
                 viewModel.refresh(scrollToTop = true, announceMessage = true)
             },
+            enabled = pullToRefreshEnabled,
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -480,6 +483,20 @@ fun FeedRoute(
                         // Soft "caught up" is inlined in feedPages — keep paging stories after it.
                         val extraPages = 0
                         val pagerState = rememberPagerState(pageCount = { feedPages.size + extraPages })
+
+                        LaunchedEffect(pagerState) {
+                            snapshotFlow {
+                                // First card at rest (or pulling down): allow refresh.
+                                // Any upward page progress disables PTR so swipe-next stays free.
+                                pagerState.currentPage == 0 &&
+                                    pagerState.currentPageOffsetFraction >= -0.001f
+                            }.collect { onFirstCard ->
+                                pullToRefreshEnabled = onFirstCard
+                            }
+                        }
+                        DisposableEffect(Unit) {
+                            onDispose { pullToRefreshEnabled = true }
+                        }
 
                         val visiblePageKey = feedPages.getOrNull(pagerState.settledPage)?.stableKey()
                         LaunchedEffect(pagerState.settledPage, visiblePageKey) {
@@ -646,7 +663,9 @@ fun FeedRoute(
                                     state = pagerState,
                                     beyondViewportPageCount = if (isVideosTopic(selectedTopic)) 2 else 1,
                                     pageSize = PageSize.Fill,
-                                    pageSpacing = 8.dp,
+                                    pageSpacing = 0.dp,
+                                    // No rubber-band overscroll — it fights Reels-style paging.
+                                    overscrollEffect = null,
                                     flingBehavior = PagerDefaults.flingBehavior(
                                         state = pagerState,
                                         pagerSnapDistance = PagerSnapDistance.atMost(1),
@@ -1567,12 +1586,14 @@ fun LumenBriefCard(
                     }
                 }
 
+                // No nested verticalScroll — it steals up/down from VerticalPager
+                // and makes the next brief feel sticky. Hero height already shrinks
+                // so ~50-word briefs fit without in-card scrolling.
                 key(article.id) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = Dimens.CardPadding)
                             .padding(top = 8.dp, bottom = 8.dp),
                     ) {

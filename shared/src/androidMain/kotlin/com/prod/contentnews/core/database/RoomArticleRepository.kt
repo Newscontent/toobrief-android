@@ -461,10 +461,10 @@ class RoomArticleRepository(
     }
 
     private companion object {
-        /** Hard cap for refresh page walks — ViewModel passes 1–3; keep headroom small. */
-        const val UNSEEN_REFRESH_MAX_PAGES = 8
-        /** Per loadMore trigger — shallow walk; next near-end call continues (background fill). */
-        const val LOAD_MORE_MAX_PAGES = 3
+        /** Hard cap for refresh page walks — keep high so a full unread stack can load. */
+        const val UNSEEN_REFRESH_MAX_PAGES = 25
+        /** Per loadMore trigger — enough pages to keep swipe inventory ahead of the user. */
+        const val LOAD_MORE_MAX_PAGES = 8
         const val MAX_DURABLE_READ_IDS = 5_000
 
         fun Article.passesCacheVisualFilter(contentType: String): Boolean =

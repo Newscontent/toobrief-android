@@ -209,17 +209,18 @@ class FeedViewModel(
         stopSpeaking()
     }
 
+    /**
+     * Screen lock / app switch must keep the same card. Fresh unread inventory is
+     * only built on cold start ([startReadingSession]), pull-to-refresh, or hub switch —
+     * never because the process briefly went to the background.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun onAppForeground(allowFreshFeed: Boolean = true) {
-        val fresh = visitPolicy.foreground(kotlin.time.Clock.System.now().toEpochMilliseconds()) && allowFreshFeed
+        // Clear away timer so policy state stays consistent; ignore the result.
+        visitPolicy.foreground(kotlin.time.Clock.System.now().toEpochMilliseconds())
         val previous = backgroundVisibleArticleId
         backgroundVisibleArticleId = null
-        if (!fresh) {
-            previous?.let { onVisibleArticleChanged(it, backgroundVisiblePosition) }
-            return
-        }
-        resetSessionForFreshFeed()
-        _scrollToTopSignal.value += 1
-        refresh(scrollToTop = false, showUserRefreshIndicator = false, announceMessage = false, softHubRefresh = true)
+        previous?.let { onVisibleArticleChanged(it, backgroundVisiblePosition) }
     }
 
     private val feedLane = combine(
@@ -421,9 +422,11 @@ class FeedViewModel(
     }
 
     fun refreshIfStale(maxAgeMillis: Long = STALE_FEED_MILLIS) {
+        // Do not silently rebuild the queue while the reader is mid-session —
+        // unlocking the phone must land on the same story. Prefer pull-to-refresh.
+        if (readingSessionStarted && previousVisibleArticleId != null) return
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         if (now - lastRefreshEpochMillis >= maxAgeMillis) {
-            // Rebuild unseen queue without yanking the pager mid-read.
             refresh(scrollToTop = false, showUserRefreshIndicator = false, announceMessage = false)
         }
     }
@@ -747,7 +750,7 @@ class FeedViewModel(
                 refreshNews(
                     feedQueryForTopic(topic).copy(
                         replaceLocalFeed = false,
-                        maxUnseenPages = 1,
+                        maxUnseenPages = 10,
                         activateHub = true,
                         skipRemoteSync = true,
                         skipRssOverlay = true,
@@ -1341,8 +1344,9 @@ class FeedViewModel(
         const val LOAD_MORE_REMAINING_THRESHOLD = 8
         const val MIN_FORWARD_INVENTORY = 12
         /** Cap hard PTR / rebuild remote walks — soft-continue fills deeper inventory. */
-        const val HARD_REFRESH_MAX_UNSEEN_PAGES = 6
-        const val FILL_UNREAD_MAX_ATTEMPTS = 5
+        /** Walk enough remote pages on PTR/open so unread inventory isn't capped at ~1 card. */
+        const val HARD_REFRESH_MAX_UNSEEN_PAGES = 20
+        const val FILL_UNREAD_MAX_ATTEMPTS = 2
         const val SOFT_CONTINUE_COOLDOWN_MS = 8_000L
 
         /** Strip hubs users tap most — Videos / Trending AI first for Shorts-fast paint. */
