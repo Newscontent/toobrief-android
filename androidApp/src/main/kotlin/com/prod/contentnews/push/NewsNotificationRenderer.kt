@@ -52,22 +52,24 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
             trayId = trayId,
             requestCode = requestCode + 1,
         )
+        // Hide tray body when it just restates the title (truncated/punctuated).
+        val displayBody = distinctTrayBody(title, body)
         val style =
             if (image != null) {
                 NotificationCompat.BigPictureStyle()
                     .bigPicture(image)
                     .bigLargeIcon(null as Bitmap?)
                     .setBigContentTitle(title)
-                    .setSummaryText(body.takeUnless { it == title }.orEmpty())
+                    .setSummaryText(displayBody)
             } else {
                 NotificationCompat.BigTextStyle()
                     .setBigContentTitle(title)
-                    .bigText(body.takeUnless { it == title }.orEmpty())
+                    .bigText(displayBody)
             }
         val builder = NotificationCompat.Builder(this, PushIntents.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle(title)
-            .setContentText(body.takeUnless { it == title }.orEmpty())
+            .setContentText(displayBody)
             .setStyle(style)
             .setContentIntent(openPendingIntent)
             .setAutoCancel(true)
@@ -139,6 +141,21 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
             articleId.isNotBlank() -> articleId.hashCode()
             else -> (title + body).hashCode()
         }
+    }
+
+    private fun distinctTrayBody(title: String, body: String): String {
+        val cleanedBody = body.trim()
+        if (cleanedBody.isEmpty()) return ""
+        fun normalize(value: String): String =
+            value.lowercase()
+                .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        val a = normalize(title)
+        val b = normalize(cleanedBody)
+        if (a.isEmpty() || b.isEmpty()) return ""
+        if (a == b || a.startsWith(b) || b.startsWith(a)) return ""
+        return cleanedBody
     }
 
     private fun ensureChannel() {
