@@ -215,6 +215,7 @@ fun FeedRoute(
     val sharePromptArticleId by viewModel.sharePromptArticleId.collectAsState()
     val relatedArticles by viewModel.relatedArticles.collectAsState()
     val relatedForArticleId by viewModel.relatedForArticleId.collectAsState()
+    val relatedByArticleId by viewModel.relatedByArticleId.collectAsState()
     val stackArticles by viewModel.stackArticles.collectAsState()
     val stackForArticleId by viewModel.stackForArticleId.collectAsState()
     val stackDeckTitle by viewModel.stackDeckTitle.collectAsState()
@@ -516,6 +517,16 @@ fun FeedRoute(
                         LaunchedEffect(pagerState.settledPage, articles.size) {
                             viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
                         }
+                        LaunchedEffect(pagerState.settledPage, feedPages.size) {
+                            val ids = buildList {
+                                for (offset in 0..2) {
+                                    val idx = pagerState.settledPage + offset
+                                    val story = (feedPages.getOrNull(idx) as? FeedPage.Story)?.article
+                                    if (story != null && !story.isViralStack) add(story.id)
+                                }
+                            }
+                            viewModel.prefetchRelatedArticles(ids)
+                        }
 
                         val haptic = LocalHapticFeedback.current
                         var previousSettledPage by remember { mutableStateOf<Int?>(null) }
@@ -799,11 +810,14 @@ fun FeedRoute(
                                                             expandedLayout = expandedLayout,
                                                             feedCardSurface = feedCardSurface,
                                                             feedCardInk = feedCardInk,
-                                                            relatedPreview = relatedArticles
-                                                                .takeIf { relatedForArticleId == article.id }
-                                                                ?.firstOrNull(),
-                                                            relatedThumbUrls = relatedArticles
-                                                                .takeIf { relatedForArticleId == article.id }
+                                                            relatedPreview = (
+                                                                relatedByArticleId[article.id]
+                                                                    ?: relatedArticles.takeIf { relatedForArticleId == article.id }
+                                                                )?.firstOrNull(),
+                                                            relatedThumbUrls = (
+                                                                relatedByArticleId[article.id]
+                                                                    ?: relatedArticles.takeIf { relatedForArticleId == article.id }
+                                                                )
                                                                 ?.mapNotNull { related ->
                                                                     related.thumbnailUrl
                                                                         ?: related.imageUrl
@@ -839,8 +853,10 @@ fun FeedRoute(
                                                             },
                                                             onRelatedOpen = if (
                                                                 !article.isViralStack &&
-                                                                relatedForArticleId == article.id &&
-                                                                relatedArticles.isNotEmpty()
+                                                                (
+                                                                    !relatedByArticleId[article.id].isNullOrEmpty() ||
+                                                                        (relatedForArticleId == article.id && relatedArticles.isNotEmpty())
+                                                                )
                                                             ) {
                                                                 {
                                                                     viewModel.openRelatedDeck(article.id)
@@ -1432,15 +1448,16 @@ fun LumenBriefCard(
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (expandedLayout) 22.sp else 19.sp,
-                lineHeight = if (expandedLayout) 28.sp else 25.sp,
+                // Postcard fill: larger type so a 42–52 word brief occupies the card body.
+                fontSize = if (expandedLayout) 24.sp else 21.sp,
+                lineHeight = if (expandedLayout) 30.sp else 27.sp,
                 letterSpacing = (-0.1).sp,
             )
             val briefStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
-                fontSize = if (expandedLayout) 16.sp else 14.5.sp,
-                lineHeight = if (expandedLayout) 24.sp else 22.sp,
+                fontSize = if (expandedLayout) 17.5.sp else 16.sp,
+                lineHeight = if (expandedLayout) 26.sp else 24.sp,
                 letterSpacing = 0.sp,
             )
             val briefColor = feedCardInk.copy(alpha = 0.82f)
