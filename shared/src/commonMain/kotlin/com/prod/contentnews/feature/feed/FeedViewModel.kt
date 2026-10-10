@@ -320,25 +320,33 @@ class FeedViewModel(
     }
 
     fun selectTopic(topic: String) {
-        if (_selectedTopic.value != topic) {
+        val resolvedTopic =
+            if (!FeedHub.VIDEOS_HUB_ENABLED &&
+                (topic == FeedHub.VIDEOS_LABEL || topic.equals("Videos", ignoreCase = true))
+            ) {
+                FeedHub.TRENDING_LABEL
+            } else {
+                topic
+            }
+        if (_selectedTopic.value != resolvedTopic) {
             val switchStartedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
             stopSpeaking()
-            if (topic != FeedHub.DailyRitual.displayName) {
+            if (resolvedTopic != FeedHub.DailyRitual.displayName) {
                 _ritualReadingActive.value = false
             }
-            _selectedTopic.value = topic
+            _selectedTopic.value = resolvedTopic
             _hubExhausted.value = false
             clearSessionBackStack()
             _scrollToTopSignal.value += 1
             viewModelScope.launch {
-                newsAnalytics.recordHubSwitch(topic)
+                newsAnalytics.recordHubSwitch(resolvedTopic)
             }
-            if (topic == FeedHub.DailyRitual.displayName) {
+            if (resolvedTopic == FeedHub.DailyRitual.displayName) {
                 enterRitualReadingIfReady()
             } else {
                 viewModelScope.launch {
                     val prefs = preferencesRepository.preferences.first()
-                    val localForTopic = filterArticlesByTopic(allArticles.value, topic, prefs)
+                    val localForTopic = filterArticlesByTopic(allArticles.value, resolvedTopic, prefs)
                     val hasLocalForTopic = localForTopic.isNotEmpty()
                     // Never full-screen block on hub switch — paint cache or empty, fetch in background.
                     _isLoading.value = false
@@ -346,12 +354,12 @@ class FeedViewModel(
                     // Instant path: any local clip paints immediately (no hub spinner).
                     if (hasLocalForTopic) {
                         val paintMs = kotlin.time.Clock.System.now().toEpochMilliseconds() - switchStartedAt
-                        println("feed.hub_switch topic=$topic paint_ms=$paintMs local=${localForTopic.size}")
+                        println("feed.hub_switch topic=$resolvedTopic paint_ms=$paintMs local=${localForTopic.size}")
                         delay(32)
                         viewModelScope.launch {
-                            if (warmKey(topic, prefs.language) !in warmedHubs) runCatching {
+                            if (warmKey(resolvedTopic, prefs.language) !in warmedHubs) runCatching {
                                 refreshNews(
-                                    feedQueryForTopic(topic).copy(
+                                    feedQueryForTopic(resolvedTopic).copy(
                                         replaceLocalFeed = false,
                                         maxUnseenPages = 1,
                                         skipRemoteSync = true,
@@ -359,17 +367,17 @@ class FeedViewModel(
                                     ),
                                 )
                             }
-                            if (filterArticlesByTopic(allArticles.value, topic, prefs).isNotEmpty()) {
-                                warmedHubs += warmKey(topic, prefs.language)
+                            if (filterArticlesByTopic(allArticles.value, resolvedTopic, prefs).isNotEmpty()) {
+                                warmedHubs += warmKey(resolvedTopic, prefs.language)
                             }
                             // Defer neighbor warm so Videos first-clip bandwidth wins.
-                            scheduleWarmAdjacentHubs(topic)
+                            scheduleWarmAdjacentHubs(resolvedTopic)
                         }
                         if (localForTopic.size in 1..15) {
                             loadMoreIfNeeded(currentIndex = 0, storyCount = localForTopic.size)
                         }
                     } else {
-                        println("feed.hub_switch topic=$topic cold_fetch=true")
+                        println("feed.hub_switch topic=$resolvedTopic cold_fetch=true")
                         refresh(
                             scrollToTop = false,
                             showUserRefreshIndicator = false,
@@ -494,6 +502,7 @@ class FeedViewModel(
      * Independent of the current strip topic.
      */
     private fun prewarmVideosHub(force: Boolean = false) {
+        if (!FeedHub.VIDEOS_HUB_ENABLED) return
         videosWarmJob?.cancel()
         videosWarmJob = viewModelScope.launch {
             val language = preferencesRepository.preferences.first().language
@@ -559,23 +568,25 @@ class FeedViewModel(
             it.equals(currentTopic, ignoreCase = true) ||
                 it == FeedHub.DailyRitual.displayName
         }
-        // Videos first so the Shorts hub is always warm before strip neighbors.
+        // Videos first (when enabled) so the Shorts hub stays warm before strip neighbors.
         val priority = buildList {
-            add(FeedHub.VIDEOS_LABEL)
+            if (FeedHub.VIDEOS_HUB_ENABLED) add(FeedHub.VIDEOS_LABEL)
             addAll(PRIORITY_WARM_HUBS)
             addAll(neighbors)
             addAll(FeedHub.primaryStripLabels)
         }.distinct()
             .filterNot {
                 it.equals(currentTopic, ignoreCase = true) ||
-                    it == FeedHub.DailyRitual.displayName
+                    it == FeedHub.DailyRitual.displayName ||
+                    (!FeedHub.VIDEOS_HUB_ENABLED &&
+                        it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true))
             }
             .filter { hub -> warmKey(hub, language) !in warmedHubs }
             .take(FeedHub.primaryStripLabels.size)
         if (priority.isEmpty()) return
         // Videos alone first (2 pages), then other hubs three-at-a-time.
         val videosFirst = priority.filter {
-            it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true)
+            FeedHub.VIDEOS_HUB_ENABLED && it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true)
         }
         val rest = priority.filterNot {
             it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true)
@@ -1365,17 +1376,17 @@ class FeedViewModel(
         const val FILL_UNREAD_MAX_ATTEMPTS = 2
         const val SOFT_CONTINUE_COOLDOWN_MS = 8_000L
 
-        /** Strip hubs users tap most — Videos / Trending AI first for Shorts-fast paint. */
-        val PRIORITY_WARM_HUBS: List<String> = listOf(
-            FeedHub.VIDEOS_LABEL,
-            FeedHub.TRENDING_AI_LABEL,
-            FeedHub.Technology.displayName,
-            FeedHub.JobsAndCareers.displayName,
-            FeedHub.PoliticsNews.displayName,
-            FeedHub.EntertainmentNews.displayName,
-            FeedHub.Sports.displayName,
-            FeedHub.ExamAndCurrentAffairs.displayName,
-        )
+        /** Strip hubs users tap most — warm these first for fast paint. */
+        val PRIORITY_WARM_HUBS: List<String> = buildList {
+            if (FeedHub.VIDEOS_HUB_ENABLED) add(FeedHub.VIDEOS_LABEL)
+            add(FeedHub.TRENDING_AI_LABEL)
+            add(FeedHub.Technology.displayName)
+            add(FeedHub.JobsAndCareers.displayName)
+            add(FeedHub.PoliticsNews.displayName)
+            add(FeedHub.EntertainmentNews.displayName)
+            add(FeedHub.Sports.displayName)
+            add(FeedHub.ExamAndCurrentAffairs.displayName)
+        }
 
         /** Let the first Videos clip claim bandwidth before sibling hub fetches. */
         const val VIDEOS_ADJACENT_WARM_DEFER_MS = 900L

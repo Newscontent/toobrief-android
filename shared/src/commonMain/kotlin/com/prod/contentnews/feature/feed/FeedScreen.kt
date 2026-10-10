@@ -1349,7 +1349,8 @@ private fun SharePostcardCard(
 }
 
 private fun isVideosTopic(topic: String): Boolean =
-    topic == FeedHub.VIDEOS_LABEL || topic.equals("Videos", ignoreCase = true)
+    FeedHub.VIDEOS_HUB_ENABLED &&
+        (topic == FeedHub.VIDEOS_LABEL || topic.equals("Videos", ignoreCase = true))
 
 private fun isJobsTopic(topic: String): Boolean =
     topic.equals(FeedHub.JobsAndCareers.displayName, ignoreCase = true) ||
