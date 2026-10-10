@@ -25,6 +25,9 @@ class ArticleSummaryDisplayTest {
             tags = listOf("old metadata"),
         )
         assertEquals(summary, article.feedBodyText())
+        val cpuArticle = article.copy(summaryOrigin = "cpu_qwen")
+        assertEquals(summary, cpuArticle.feedBodyText())
+        assertTrue(cpuArticle.isClearTake)
     }
 
     @Test

@@ -201,6 +201,7 @@ class FeedViewModel(
     }
 
     fun onAppBackground() {
+        if (com.prod.contentnews.platform.isReadingScreenLocked()) visitPolicy.preserveNextReturn()
         backgroundVisibleArticleId = previousVisibleArticleId
         backgroundVisiblePosition = visiblePosition
         visitPolicy.background(kotlin.time.Clock.System.now().toEpochMilliseconds())
@@ -209,19 +210,22 @@ class FeedViewModel(
         stopSpeaking()
     }
 
-    /**
-     * Screen lock / app switch must keep the same card. Fresh unread inventory is
-     * only built on cold start ([startReadingSession]), pull-to-refresh, or hub switch —
-     * never because the process briefly went to the background.
-     */
-    @Suppress("UNUSED_PARAMETER")
+    /** Ordinary returns start unread; locks, sharing and deferred deep links keep position. */
     fun onAppForeground(allowFreshFeed: Boolean = true) {
-        // Clear away timer so policy state stays consistent; ignore the result.
-        visitPolicy.foreground(kotlin.time.Clock.System.now().toEpochMilliseconds())
+        val freshVisit = visitPolicy.foreground(kotlin.time.Clock.System.now().toEpochMilliseconds(), allowFreshFeed)
         val previous = backgroundVisibleArticleId
         backgroundVisibleArticleId = null
+        if (freshVisit && readingSessionStarted) {
+            resetSessionForFreshFeed()
+            _scrollToTopSignal.value += 1
+            refresh(scrollToTop = true, showUserRefreshIndicator = false,
+                announceMessage = false, allowInitialSkeleton = false)
+            return
+        }
         previous?.let { onVisibleArticleChanged(it, backgroundVisiblePosition) }
     }
+
+    fun preserveReadingOnNextReturn() { visitPolicy.preserveNextReturn() }
 
     private val feedLane = combine(
         allArticles,
@@ -1068,6 +1072,9 @@ class FeedViewModel(
         }
         if (articleId.isNullOrBlank()) return
         viewModelScope.launch {
+            // Persist the displayed card before the dwell timer: a quick close
+            // must not resurrect it on the next cold open. Never mark prefetches.
+            runCatching { markArticleRead.rememberDisplayed(articleId) }
             newsAnalytics.recordFeedImpression(
                 articleId = articleId,
                 position = position,
@@ -1228,43 +1235,50 @@ class FeedViewModel(
     }
 
     fun recordShare(articleId: String) {
+        preserveReadingOnNextReturn()
         viewModelScope.launch {
             newsAnalytics.recordShare(articleId)
         }
     }
 
     fun recordPostcardShare(postcardId: String) {
+        preserveReadingOnNextReturn()
         viewModelScope.launch {
             newsAnalytics.recordPostcardShare(postcardId)
         }
     }
 
+    private var relatedJob: Job? = null
+    private val relatedCache = linkedMapOf<String, List<Article>>()
+
     fun loadRelatedArticles(articleId: String) {
         val id = articleId.trim()
         if (id.isEmpty()) return
-        if (_relatedForArticleId.value == id && _relatedArticles.value.isNotEmpty()) return
-        viewModelScope.launch {
-            _relatedForArticleId.value = id
+        if (_relatedForArticleId.value == id && (relatedJob?.isActive == true || relatedCache.keys.any { it.startsWith("$id:") })) return
+        relatedJob?.cancel()
+        _relatedForArticleId.value = id
+        _relatedArticles.value = emptyList()
+        relatedJob = viewModelScope.launch {
             _relatedLoading.value = true
-            val prefs = preferencesRepository.preferences.first()
-            val remote = remoteDataSource
-            val related = if (remote != null) {
-                runCatching {
-                    remote.fetchRelatedArticles(
-                        id,
-                        limit = 8,
-                        languageTag = prefs.language.languageTag,
-                    )
-                }.getOrDefault(emptyList())
-            } else {
-                emptyList()
-            }
-            if (_relatedForArticleId.value == id) {
-                _relatedArticles.value = related.filter { article ->
-                    article.matchesPreferredLanguage(prefs.language)
+            try {
+                val prefs = preferencesRepository.preferences.first()
+                val key = "$id:${prefs.language.languageTag}"
+                val related = relatedCache[key] ?: (remoteDataSource?.fetchRelatedArticles(
+                    id, limit = 8, languageTag = prefs.language.languageTag,
+                ) ?: emptyList()).filter {
+                    it.id != id && it.matchesPreferredLanguage(prefs.language)
+                }.distinctBy { it.id }.also {
+                    relatedCache[key] = it
+                    while (relatedCache.size > 24) relatedCache.remove(relatedCache.keys.first())
                 }
+                if (_relatedForArticleId.value == id) _relatedArticles.value = related
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Optional recommendations must never interrupt reading.
+            } finally {
+                if (_relatedForArticleId.value == id) _relatedLoading.value = false
             }
-            _relatedLoading.value = false
         }
     }
 
@@ -1278,6 +1292,8 @@ class FeedViewModel(
     }
 
     fun clearRelatedArticles() {
+        relatedJob?.cancel()
+        relatedJob = null
         _relatedForArticleId.value = null
         _relatedArticles.value = emptyList()
         _relatedLoading.value = false

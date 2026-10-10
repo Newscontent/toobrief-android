@@ -175,6 +175,10 @@ fun ArticleRoute(
                     color = colors.onSurface,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
+                androidx.compose.material3.Button(
+                    onClick = viewModel::retryLoad,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                ) { Text("Retry") }
             }
             return@Column
         }

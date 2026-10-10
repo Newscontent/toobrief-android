@@ -41,14 +41,24 @@ class ArticleViewModel(
 
     private var speechWatchJob: Job? = null
 
-    init {
-        viewModelScope.launch {
+    private var loadJob: Job? = null
+
+    init { retryLoad() }
+
+    fun retryLoad() {
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
             _isLoading.value = true
-            val loaded = ensureArticle(articleId)
-            if (loaded != null) {
-                markArticleRead(articleId)
+            try {
+                val loaded = ensureArticle(articleId)
+                if (loaded != null) markArticleRead(articleId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Failed requests leave an accessible retry state, never a stuck spinner.
+            } finally {
+                _isLoading.value = false
             }
-            _isLoading.value = false
         }
     }
 

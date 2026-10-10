@@ -1,0 +1,9 @@
+# Android 1.6.15 (versionCode 25): complete CPU-generated briefs
+
+Checked CPU-generated cards now display their complete server-approved summary directly, like Blink70 cards. The client does not append old publisher excerpts, speculative benefits, takeaways or topic padding to these summaries. CPU-origin cards are recognised as rewritten briefs. The previous unread-on-return, sharing/screen-lock preservation, card images and notification fixes remain unchanged.
+
+150 Android host tests passed, including the CPU-origin renderer assertion. The optimized release build, lint, R8 and packaging passed. The first packaging run exceeded a 512 MiB JVM metadata limit; a clean retry with a 2 GiB heap, 768 MiB metadata limit, one worker and in-process Kotlin compilation succeeded. Only this build's verified JVM was stopped; live news services were left running during the retry.
+
+[Unsigned Android bundle](androidApp/build/outputs/bundle/release/androidApp-release.aab): 11,302,867 bytes, SHA-256 `9c0faa65e633f3adcb03544a9b220acf52d1e333a809cde9061bb1618f285a2d`. [Verification](androidApp/build/outputs/bundle/release/verification-1.6.15.json). ZIP integrity, version 1.6.15 in the bundle manifest, versionCode 25 in the merged manifest and the CPU-origin marker in compiled DEX were checked. No signing certificate block is present. The preceding 1.6.14 bundle and verification are preserved under `androidApp/build/outputs/bundle/archive/1.6.14/`.
+
+Sign with the existing Play upload key and test on physical Android phones before staged rollout. This bundle has not been uploaded. Signing, physical-phone Google login, notification opening, background/reopen, swiping and font/accessibility checks remain outstanding. Backend CPU publication is already live; this client update ensures the clean presentation of its checked cards. Daily 500-story output remains unverified, and finite unread inventory can still be exhausted.

@@ -1,5 +1,6 @@
 package com.prod.contentnews.feature.feed
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +75,7 @@ fun RelatedBriefsStrip(
         color = surface.copy(alpha = surface.alpha.coerceIn(0.22f, 0.48f)),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, ink.copy(alpha = 0.18f)),
     ) {
         Row(
             modifier = Modifier
@@ -88,7 +90,7 @@ fun RelatedBriefsStrip(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(accent.copy(alpha = 0.15f)),
                     )
@@ -97,24 +99,19 @@ fun RelatedBriefsStrip(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = accent,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
-                    ),
-                )
-                Text(
-                    text = preview?.headline?.toFeedHeadlineDisplay()
-                        ?: fallbackSubtitle,
+                    text = preview?.headline?.toFeedHeadlineDisplay() ?: fallbackSubtitle,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        color = ink,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
+                        color = ink, fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp, lineHeight = 18.sp,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = ink.copy(alpha = 0.65f), fontSize = 11.sp,
+                    ),
                 )
             }
             Icon(

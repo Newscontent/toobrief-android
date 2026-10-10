@@ -32,6 +32,7 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -154,7 +155,6 @@ import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 /** Show the Related briefs strip on every Nth story (not every card). */
-private const val RELATED_BRIEFS_EVERY_N = 35
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -260,6 +260,7 @@ fun FeedRoute(
         val id = sharePromptArticleId ?: return@LaunchedEffect
         val article = articles.firstOrNull { it.id == id } ?: return@LaunchedEffect
         viewModel.consumeSharePrompt()
+        viewModel.preserveReadingOnNextReturn()
         shareScope.launch {
             com.prod.contentnews.platform.shareArticleToWhatsApp(
                 article = article,
@@ -508,18 +509,7 @@ fun FeedRoute(
                                     viewModel.loadStoryStack(story.id)
                                 } else {
                                     viewModel.clearStackArticles()
-                                    // Prefetch related briefs only every N stories — keeps the
-                                    // feed fast and avoids the strip on every card.
-                                    val storyOrdinal = feedPages
-                                        .take(pagerState.settledPage + 1)
-                                        .count { it is FeedPage.Story }
-                                    if (storyOrdinal > 0 &&
-                                        storyOrdinal % RELATED_BRIEFS_EVERY_N == 0
-                                    ) {
-                                        viewModel.loadRelatedArticles(story.id)
-                                    } else {
-                                        viewModel.clearRelatedArticles()
-                                    }
+                                    viewModel.loadRelatedArticles(story.id)
                                 }
                             }
                         }
@@ -1471,16 +1461,12 @@ fun LumenBriefCard(
             val stackHeight = if (showViralStack) 56.dp else 0.dp
             val relatedHeight = if (showRelated) 56.dp else 0.dp
             val footerHeight = 36.dp
-            // Match typical landscape heroes (3:2) so the image fills without
-            // letterbox bars from a taller-than-wide slot.
-            val aspectHeroHeight = maxWidth * 2f / 3f
-            val heroHeight = minOf(
-                aspectHeroHeight,
-                maxHeight * 0.48f,
-                420.dp,
-                (maxHeight - chromeHeight - footerHeight - relatedHeight - stackHeight - textHeight)
-                    .coerceAtLeast(0.dp),
-            )
+            // Stable for every card on this viewport, independent of story length
+            // and related-content arrival. Crop consistently within the image slot.
+            val heroHeight = minOf(maxWidth * 2f / 3f, maxHeight * 0.34f, 280.dp)
+            val bodyAvailableHeight = (maxHeight - heroHeight - chromeHeight - footerHeight - relatedHeight - stackHeight)
+                .coerceAtLeast(0.dp)
+
 
             Column(modifier = Modifier.fillMaxSize()) {
                 LumenHeroMedia(
@@ -1586,16 +1572,16 @@ fun LumenBriefCard(
                     }
                 }
 
-                // No nested verticalScroll — it steals up/down from VerticalPager
-                // and makes the next brief feel sticky. Hero height already shrinks
-                // so ~50-word briefs fit without in-card scrolling.
+                // Normal cards leave vertical gestures to the pager. Only unusually
+                // long text / accessibility fonts get scrolling inside the text area.
                 key(article.id) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(horizontal = Dimens.CardPadding)
-                            .padding(top = 8.dp, bottom = 8.dp),
+                            .padding(top = 8.dp, bottom = 8.dp)
+                            .then(if (textHeight > bodyAvailableHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     ) {
                         Text(
                             text = headline,

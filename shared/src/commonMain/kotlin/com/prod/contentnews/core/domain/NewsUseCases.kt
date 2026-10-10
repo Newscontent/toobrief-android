@@ -96,6 +96,11 @@ class MarkArticleReadUseCase(
     private val articleRepository: ArticleRepository,
     private val newsAnalytics: NewsAnalytics = NoOpNewsAnalytics,
 ) {
+    /** Remember actual display locally without creating an extra analytics view. */
+    suspend fun rememberDisplayed(articleId: String) {
+        articleRepository.markRead(articleId)
+    }
+
     suspend operator fun invoke(articleId: String, durationMs: Long = 0) {
         articleRepository.markRead(articleId)
         newsAnalytics.recordView(articleId, durationMs)

@@ -54,6 +54,7 @@ data class Article(
         get() {
             val origin = summaryOrigin?.trim()?.lowercase().orEmpty()
             return origin == "blink70" ||
+                origin == "cpu_qwen" ||
                 origin == "blink70_multi" ||
                 origin == "bart" ||
                 origin == "lumen" ||

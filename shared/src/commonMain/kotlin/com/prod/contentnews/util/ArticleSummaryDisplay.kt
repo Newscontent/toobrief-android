@@ -37,7 +37,7 @@ fun Article.feedBodyText(wordLimit: Int = FEED_SUMMARY_WORD_LIMIT): String {
     if (isMetadataOnly() || isWeakSummary()) {
         return BRIEF_UPDATING_COPY
     }
-    if (summaryOrigin?.trim()?.lowercase() == "blink70") {
+    if (summaryOrigin?.trim()?.lowercase() in setOf("blink70", "cpu_qwen")) {
         // The server validated this whole brief. Do not cut its last sentence or
         // append older takeaways, tags, or impact text from the publisher excerpt.
         return summary.sanitizeNewsText()
