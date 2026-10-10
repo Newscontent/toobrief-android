@@ -664,11 +664,13 @@ class FeedViewModel(
                         softHubRefresh -> HARD_REFRESH_MAX_UNSEEN_PAGES
                         else -> HARD_REFRESH_MAX_UNSEEN_PAGES
                     },
-                    skipRemoteSync = true,
+                    // Hard PTR / cold open must sync remote so new today's briefs appear.
+                    skipRemoteSync = softHubRefresh,
                     skipRssOverlay = softHubRefresh,
                 )
                 if (!softHubRefresh) {
-                    // Await durable marks so collectUnseen cannot re-serve swiped cards.
+                    // Drop pager pin and await durable marks so refresh never repeats swiped cards.
+                    resetSessionForFreshFeed()
                     flushSessionSeenAsRead()
                 }
                 val refreshResult = runCatching { refreshNews(feedQuery) }
@@ -1261,34 +1263,58 @@ class FeedViewModel(
 
     private var relatedJob: Job? = null
     private val relatedCache = linkedMapOf<String, List<Article>>()
+    private val _relatedByArticleId = MutableStateFlow<Map<String, List<Article>>>(emptyMap())
+    val relatedByArticleId = _relatedByArticleId.asStateFlow()
 
-    fun loadRelatedArticles(articleId: String) {
+    fun loadRelatedArticles(articleId: String, setVisible: Boolean = true) {
         val id = articleId.trim()
         if (id.isEmpty()) return
-        if (_relatedForArticleId.value == id && (relatedJob?.isActive == true || relatedCache.keys.any { it.startsWith("$id:") })) return
-        relatedJob?.cancel()
-        _relatedForArticleId.value = id
-        _relatedArticles.value = emptyList()
-        relatedJob = viewModelScope.launch {
-            _relatedLoading.value = true
+        viewModelScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            val key = "$id:${prefs.language.languageTag}"
+            relatedCache[key]?.let { cached ->
+                _relatedByArticleId.value = _relatedByArticleId.value + (id to cached)
+                if (setVisible) {
+                    _relatedForArticleId.value = id
+                    _relatedArticles.value = cached
+                    _relatedLoading.value = false
+                }
+                return@launch
+            }
+            if (setVisible) {
+                _relatedForArticleId.value = id
+                // Keep previous related on screen until this article's fetch lands — no empty pop.
+                _relatedLoading.value = _relatedByArticleId.value[id].isNullOrEmpty()
+            }
             try {
-                val prefs = preferencesRepository.preferences.first()
-                val key = "$id:${prefs.language.languageTag}"
-                val related = relatedCache[key] ?: (remoteDataSource?.fetchRelatedArticles(
+                val related = (remoteDataSource?.fetchRelatedArticles(
                     id, limit = 8, languageTag = prefs.language.languageTag,
                 ) ?: emptyList()).filter {
                     it.id != id && it.matchesPreferredLanguage(prefs.language)
                 }.distinctBy { it.id }.also {
                     relatedCache[key] = it
-                    while (relatedCache.size > 24) relatedCache.remove(relatedCache.keys.first())
+                    while (relatedCache.size > 48) relatedCache.remove(relatedCache.keys.first())
                 }
-                if (_relatedForArticleId.value == id) _relatedArticles.value = related
+                _relatedByArticleId.value = _relatedByArticleId.value + (id to related)
+                if (setVisible && _relatedForArticleId.value == id) {
+                    _relatedArticles.value = related
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Optional recommendations must never interrupt reading.
             } finally {
-                if (_relatedForArticleId.value == id) _relatedLoading.value = false
+                if (setVisible && _relatedForArticleId.value == id) _relatedLoading.value = false
+            }
+        }
+    }
+
+    /** Prefetch related for upcoming pager pages so the rail is ready before settle. */
+    fun prefetchRelatedArticles(articleIds: List<String>) {
+        articleIds.forEach { id ->
+            val trimmed = id.trim()
+            if (trimmed.isNotEmpty() && _relatedByArticleId.value[trimmed] == null) {
+                loadRelatedArticles(trimmed, setVisible = false)
             }
         }
     }
@@ -1308,6 +1334,7 @@ class FeedViewModel(
         _relatedForArticleId.value = null
         _relatedArticles.value = emptyList()
         _relatedLoading.value = false
+        // Keep relatedByArticleId cache warm across hub switches.
     }
 
     fun loadStoryStack(articleId: String) {
