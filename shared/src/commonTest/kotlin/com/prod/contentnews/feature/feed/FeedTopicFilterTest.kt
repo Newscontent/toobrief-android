@@ -13,6 +13,7 @@ import com.prod.contentnews.core.network.VernacularRssCatalog
 import com.prod.contentnews.core.model.AppLanguage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class FeedTopicFilterTest {
