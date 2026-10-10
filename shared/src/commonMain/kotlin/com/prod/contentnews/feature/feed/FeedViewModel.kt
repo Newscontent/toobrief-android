@@ -648,9 +648,9 @@ class FeedViewModel(
                 val feedQuery = feedQueryForTopic(topicAtStart).copy(
                     replaceLocalFeed = false,
                     maxUnseenPages = when {
-                        softHubRefresh && isPriorityWarmHub(topicAtStart) -> 2
-                        softHubRefresh -> 1
-                        // Hard refresh: shallow walk — soft-continue / load-more fill the rest.
+                        // Warm neighbor hubs lightly; active reading always pulls a deep stack.
+                        softHubRefresh && isPriorityWarmHub(topicAtStart) -> 4
+                        softHubRefresh -> HARD_REFRESH_MAX_UNSEEN_PAGES
                         else -> HARD_REFRESH_MAX_UNSEEN_PAGES
                     },
                     skipRemoteSync = true,
@@ -754,7 +754,7 @@ class FeedViewModel(
                 refreshNews(
                     feedQueryForTopic(topic).copy(
                         replaceLocalFeed = false,
-                        maxUnseenPages = 10,
+                        maxUnseenPages = 30,
                         activateHub = true,
                         skipRemoteSync = true,
                         skipRssOverlay = true,
@@ -1358,10 +1358,10 @@ class FeedViewModel(
         const val TUNE_PROMPT_AFTER_CARDS = 5
         const val SESSION_BACK_STACK_CAP = 40
         const val LOAD_MORE_REMAINING_THRESHOLD = 8
-        const val MIN_FORWARD_INVENTORY = 12
+        const val MIN_FORWARD_INVENTORY = 40
         /** Cap hard PTR / rebuild remote walks — soft-continue fills deeper inventory. */
         /** Walk enough remote pages on PTR/open so unread inventory isn't capped at ~1 card. */
-        const val HARD_REFRESH_MAX_UNSEEN_PAGES = 20
+        const val HARD_REFRESH_MAX_UNSEEN_PAGES = 50
         const val FILL_UNREAD_MAX_ATTEMPTS = 2
         const val SOFT_CONTINUE_COOLDOWN_MS = 8_000L
 

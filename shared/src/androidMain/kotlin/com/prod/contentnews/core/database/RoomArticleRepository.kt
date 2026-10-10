@@ -195,12 +195,14 @@ class RoomArticleRepository(
 
         val isVideoHub = query.contentType == "video"
         val softPages = query.maxUnseenPages.coerceIn(1, UNSEEN_REFRESH_MAX_PAGES)
+        // Inshorts-style: pull a deep unread stack (not just 3 pages / ~60 cards).
+        val targetUnseen = (FEED_PAGE_SIZE * softPages).coerceAtMost(1_200)
         val unseen = collectUnseenArticles(
             preferences = preferences,
             deviceId = deviceId,
             query = query,
             readIds = readIds,
-            targetCount = if (softPages <= 2) FEED_PAGE_SIZE else FEED_PAGE_SIZE * 3,
+            targetCount = targetUnseen,
             maxPages = softPages,
             startCursor = null,
             hubKey = key,
@@ -462,9 +464,9 @@ class RoomArticleRepository(
 
     private companion object {
         /** Hard cap for refresh page walks — keep high so a full unread stack can load. */
-        const val UNSEEN_REFRESH_MAX_PAGES = 25
+        const val UNSEEN_REFRESH_MAX_PAGES = 60
         /** Per loadMore trigger — enough pages to keep swipe inventory ahead of the user. */
-        const val LOAD_MORE_MAX_PAGES = 8
+        const val LOAD_MORE_MAX_PAGES = 20
         const val MAX_DURABLE_READ_IDS = 5_000
 
         fun Article.passesCacheVisualFilter(contentType: String): Boolean =
