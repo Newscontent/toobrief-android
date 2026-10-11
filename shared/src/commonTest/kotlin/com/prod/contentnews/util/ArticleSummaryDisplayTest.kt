@@ -28,6 +28,14 @@ class ArticleSummaryDisplayTest {
         val cpuArticle = article.copy(summaryOrigin = "cpu_qwen")
         assertEquals(summary, cpuArticle.feedBodyText())
         assertTrue(cpuArticle.isClearTake)
+        val extractive = article.copy(
+            summaryOrigin = "extractive",
+            summary = "Andhra Pradesh tourism is set for a boost as eight Centre-funded projects worth four hundred crore near completion after field reviews by the tourism minister with department officials this week ensuring early delivery.",
+            lede = "Andhra Pradesh tourism is set for a boost.",
+        )
+        assertEquals(extractive.summary, extractive.feedBodyText())
+        assertTrue(extractive.hasFeedReadyBrief())
+        assertEquals(42, MIN_FEED_BRIEF_WORDS)
     }
 
     @Test

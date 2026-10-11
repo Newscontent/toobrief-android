@@ -48,17 +48,23 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             return
         }
         val articleId = data[PushIntents.EXTRA_ARTICLE_ID].orEmpty()
+            .ifBlank { data["article_id"].orEmpty() }
         val notificationId = data[PushIntents.EXTRA_NOTIFICATION_ID].orEmpty()
+            .ifBlank { data["notification_id"].orEmpty() }
         val imageUrl = data["imageUrl"].orEmpty()
+            .ifBlank { data["image_url"].orEmpty() }
         val displayTitle = title.ifBlank { getString(R.string.app_name) }
         if (NewsNotificationRenderer.wasRecentlyPosted(articleId, displayTitle, body)) return
-        // Firebase's callback is short-lived: post text now and persist photo work.
         val renderer = NewsNotificationRenderer(applicationContext)
-        renderer.showBigPictureNotification(displayTitle, body, articleId, notificationId, null)
+        // Prefer a hero bitmap on the first tray post so OEMs that delay WorkManager
+        // still show BigPicture. Worker upgrades/retries if this download misses.
+        val bitmap = if (imageUrl.isNotBlank()) renderer.downloadBitmap(imageUrl) else null
+        renderer.showBigPictureNotification(displayTitle, body, articleId, notificationId, bitmap)
         val input = androidx.work.workDataOf(
             "title" to displayTitle, "body" to body, "articleId" to articleId,
             "notificationId" to notificationId, "imageUrl" to imageUrl,
             "receivedAtMillis" to System.currentTimeMillis(),
+            "imageAlreadyAttached" to (bitmap != null),
         )
         val work = androidx.work.OneTimeWorkRequestBuilder<NewsNotificationWorker>()
             .setInputData(input)
@@ -67,7 +73,8 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         runCatching {
             androidx.work.WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                 "news-notification:${renderer.trayIdFor(articleId, displayTitle, body)}",
-                androidx.work.ExistingWorkPolicy.KEEP, work,
+                // REPLACE so a later push with the same article can refresh the photo.
+                androidx.work.ExistingWorkPolicy.REPLACE, work,
             )
         }.onFailure { Log.w(TAG, "Failed to schedule notification photo", it) }
     }

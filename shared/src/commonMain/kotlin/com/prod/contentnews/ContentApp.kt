@@ -154,6 +154,13 @@ fun ContentApp(
     }
 
     var selectedTab by remember { mutableStateOf(TopLevelRoute.Feed) }
+    // Notification deep links should land on Feed under the article overlay.
+    LaunchedEffect(deepLinkArticleId, preferences.hasCompletedOnboarding) {
+        if (!deepLinkArticleId.isNullOrBlank() && preferences.hasCompletedOnboarding) {
+            selectedTab = TopLevelRoute.Feed
+            overlayArticleId = deepLinkArticleId
+        }
+    }
     val feedCanvas = feedCanvasColor()
     val openOverlay = overlayArticleId
     var requestMindFuel by remember { mutableStateOf(false) }

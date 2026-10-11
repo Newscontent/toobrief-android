@@ -9,7 +9,8 @@ private val hnMetadataPattern = Regex(
 
 const val BRIEF_UPDATING_COPY = "Brief updating…"
 
-const val MIN_FEED_BRIEF_WORDS = 20
+/** Match server FEED_MIN_SUMMARY_WORDS / BART_FEED_WORD_MIN — hide thinner cards. */
+const val MIN_FEED_BRIEF_WORDS = 42
 
 fun Article.isWeakSummary(): Boolean {
     if (isMetadataOnly()) return true
@@ -37,9 +38,9 @@ fun Article.feedBodyText(wordLimit: Int = FEED_SUMMARY_WORD_LIMIT): String {
     if (isMetadataOnly() || isWeakSummary()) {
         return BRIEF_UPDATING_COPY
     }
-    if (summaryOrigin?.trim()?.lowercase() in setOf("blink70", "cpu_qwen")) {
-        // The server validated this whole brief. Do not cut its last sentence or
-        // append older takeaways, tags, or impact text from the publisher excerpt.
+    if (isClearTake) {
+        // Server already enforced the 42–52 word band (Blink70 / CPU / extractive / etc.).
+        // Show that brief as-is — do not strip sentences or prefer a short lede.
         return summary.sanitizeNewsText()
     }
     // Prefer one complete brief. Never glue truncated RSS + fuller copy (that restarts mid-card).

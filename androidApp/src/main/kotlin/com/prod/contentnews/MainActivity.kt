@@ -189,6 +189,18 @@ class MainActivity : ComponentActivity() {
         }
         deepLinkArticleId = intent.articleIdExtra()
             ?: parseShareDeepLink(intent.dataString)?.articleId
+            ?: intent.data?.let { uri ->
+                // toobrief://a/{id} from notification PendingIntent
+                when {
+                    uri.host.equals("a", ignoreCase = true) ||
+                        uri.host.equals("article", ignoreCase = true) ->
+                        uri.lastPathSegment?.trim()?.takeIf { it.isNotEmpty() }
+                    uri.path?.startsWith("/a/") == true ->
+                        uri.path!!.removePrefix("/a/").substringBefore('/').trim()
+                            .takeIf { it.isNotEmpty() }
+                    else -> null
+                }
+            }
             ?: deepLinkArticleId
 
         val referrer = parseShareDeepLink(intent.dataString)?.referrerUserId

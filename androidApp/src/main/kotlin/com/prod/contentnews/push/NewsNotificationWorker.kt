@@ -30,7 +30,8 @@ class NewsNotificationWorker(context: Context, params: WorkerParameters) : Corou
                 )
             }.onFailure { Log.w("NewsNotificationWorker", "Inbox delivery failed", it) }
         }
-        if (imageUrl.isBlank()) return@withContext Result.success()
+        val alreadyAttached = inputData.getBoolean("imageAlreadyAttached", false)
+        if (imageUrl.isBlank() || alreadyAttached) return@withContext Result.success()
         val renderer = NewsNotificationRenderer(applicationContext)
         val trayId = renderer.trayIdFor(articleId, title, body)
         val manager = applicationContext.getSystemService(NotificationManager::class.java)

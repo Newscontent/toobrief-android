@@ -10,11 +10,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.prod.contentnews.BuildConfig
 import com.prod.contentnews.MainActivity
 import com.prod.contentnews.R
 import com.prod.contentnews.util.SafeExternalUrl
@@ -102,9 +104,13 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
     ): PendingIntent {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             action = PushIntents.ACTION_OPEN_ARTICLE
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_NEW_TASK
             if (articleId.isNotBlank()) {
                 putExtra(PushIntents.EXTRA_ARTICLE_ID, articleId)
+                // Explicit deep-link URI survives OEM PendingIntent rewriting better than extras alone.
+                data = Uri.parse("toobrief://a/$articleId")
             }
             if (notificationId.isNotBlank()) {
                 putExtra(PushIntents.EXTRA_NOTIFICATION_ID, notificationId)
@@ -174,7 +180,33 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
     }
 
     fun downloadBitmap(imageUrl: String): Bitmap? {
-        val safeUrl = SafeExternalUrl.sanitizeMedia(imageUrl) ?: return null
+        val candidates = pushImageUrlCandidates(imageUrl)
+        for (candidate in candidates) {
+            decodeRemoteBitmap(candidate)?.let { return it }
+        }
+        return null
+    }
+
+    /** Hosted WebP first; JPEG API proxy as fallback for picky OEM decoders. */
+    private fun pushImageUrlCandidates(imageUrl: String): List<String> {
+        val primary = SafeExternalUrl.sanitizeMedia(imageUrl) ?: return emptyList()
+        val out = linkedSetOf(primary)
+        if (primary.contains(".webp", ignoreCase = true)) {
+            val articleId = Regex("""/heroes/([a-fA-F0-9]{16,})\.webp""")
+                .find(primary)
+                ?.groupValues
+                ?.getOrNull(1)
+            val apiBase = BuildConfig.NEWS_API_BASE_URL.trimEnd('/')
+            if (!articleId.isNullOrBlank() && apiBase.isNotBlank()) {
+                SafeExternalUrl.sanitizeMedia(
+                    "$apiBase/v1/articles/$articleId/image?w=1200&fmt=jpeg",
+                )?.let { out.add(it) }
+            }
+        }
+        return out.toList()
+    }
+
+    private fun decodeRemoteBitmap(safeUrl: String): Bitmap? {
         return runCatching {
             val connection = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000

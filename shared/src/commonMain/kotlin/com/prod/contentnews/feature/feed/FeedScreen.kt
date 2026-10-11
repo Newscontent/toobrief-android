@@ -94,11 +94,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.SingletonImageLoader
@@ -1449,8 +1447,6 @@ fun LumenBriefCard(
         elevation = CardDefaults.cardElevation(defaultElevation = Dimens.CardElevation),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val density = LocalDensity.current
-            val textMeasurer = rememberTextMeasurer()
             val headline = remember(article.headline) { article.headline.toFeedHeadlineDisplay() }
             val brief = remember(article) { article.feedBodyText(wordLimit = FEED_SUMMARY_WORD_LIMIT) }
             val attribution = article.feedAttributionLine()
@@ -1478,23 +1474,9 @@ fun LumenBriefCard(
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.15.sp,
             )
-            val textWidth = with(density) { (maxWidth - Dimens.CardPadding * 2).roundToPx().coerceAtLeast(1) }
-            val textConstraints = Constraints(maxWidth = textWidth)
-            val textHeight = remember(headline, brief, headlineStyle, briefStyle, textWidth, density) { with(density) {
-                (
-                    textMeasurer.measure(headline, headlineStyle, constraints = textConstraints).size.height +
-                        textMeasurer.measure(brief, briefStyle, constraints = textConstraints).size.height
-                    ).toDp()
-            } + 28.dp }
-            val chromeHeight = 44.dp
-            val stackHeight = if (showViralStack) 56.dp else 0.dp
-            val relatedHeight = if (showRelated) 56.dp else 0.dp
-            val footerHeight = 36.dp
-            // Stable for every card on this viewport, independent of story length
-            // and related-content arrival. Crop consistently within the image slot.
-            val heroHeight = minOf(maxWidth * 2f / 3f, maxHeight * 0.34f, 280.dp)
-            val bodyAvailableHeight = (maxHeight - heroHeight - chromeHeight - footerHeight - relatedHeight - stackHeight)
-                .coerceAtLeast(0.dp)
+            // Keep hero smaller so a full 42–52 word brief stays on-screen (not clipped
+            // to the first sentence under the related strip).
+            val heroHeight = minOf(maxWidth * 2f / 3f, maxHeight * 0.28f, 240.dp)
 
 
             Column(modifier = Modifier.fillMaxSize()) {
@@ -1610,7 +1592,9 @@ fun LumenBriefCard(
                             .fillMaxWidth()
                             .padding(horizontal = Dimens.CardPadding)
                             .padding(top = 8.dp, bottom = 8.dp)
-                            .then(if (textHeight > bodyAvailableHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                            // Always scrollable: nested pager often under-reports height and
+                            // used to clip the 2nd sentence of a valid 42–52 word brief.
+                            .verticalScroll(rememberScrollState()),
                     ) {
                         Text(
                             text = headline,
