@@ -100,6 +100,8 @@ adb shell pm verify-app-links --re-verify com.prod.contentnews
 
 ## Notes
 
-- Custom scheme `eyenewz://a/...` already works without Digital Asset Links.  
+- Custom scheme **`toobrief://a/...`** works without Digital Asset Links.  
+- Legacy scheme `eyenewz://a/...` and `*.eyenewz.com` HTTPS hosts remain accepted for one release (compatibility).  
 - HTTPS App Links need this file + matching signing cert.  
-- Share URLs already use `https://toobrief.com/a/{id}?ref=...`.
+- Share URLs already use `https://toobrief.com/a/{id}?ref=...`.  
+- Canonical website hosting (including `.well-known/`) is [toobrief-website](https://github.com/Newscontent/toobrief-website); `docs/website/` here is a reference copy.

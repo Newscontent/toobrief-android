@@ -35,7 +35,7 @@ If the category doesn’t exist, add it to `NewsModels.kt` → `NewsCategory` en
 ### 3. Test locally
 
 ```bash
-cd backend
+cd toobrief-backend   # separate clone — RSS sources live there
 docker compose up -d postgres api
 docker compose logs -f api   # watch ingest on startup
 curl "http://127.0.0.1:8000/v1/feed?pageSize=5"
@@ -51,7 +51,7 @@ See [07-compliance-and-legal.md](07-compliance-and-legal.md) checklist.
 git checkout -b feature/add-example-blog-feed
 git commit -m "Add Example Blog RSS feed."
 git push -u origin feature/add-example-blog-feed
-# PR → merge to main → auto deploy
+# PR on toobrief-backend → merge → deploy via that repo's workflow
 ```
 
 ---

@@ -7,7 +7,7 @@
 | **JDK** | 17+ | Gradle, Android builds |
 | **Android Studio** | Latest stable | Android app development |
 | **Git** | 2.x | Version control |
-| **Docker Desktop** | Latest | Local backend (optional) |
+| **Docker Desktop** | Latest | Local API via **toobrief-backend** (optional) |
 | **GitHub account** | — | Access to `Newscontent/toobrief-android` |
 
 Windows developers: use Android Studio’s embedded JDK for builds. Command-line Gradle needs `JAVA_HOME` pointing at Android Studio’s `jbr` folder if `java` is not on PATH.
@@ -18,14 +18,14 @@ Windows developers: use Android Studio’s embedded JDK for builds. Command-line
 
 ```bash
 git clone https://github.com/Newscontent/toobrief-android.git
-cd trusted-news
+cd toobrief-android
 ```
 
 SSH (if configured):
 
 ```bash
 git clone git@github.com:Newscontent/toobrief-android.git
-cd trusted-news
+cd toobrief-android
 ```
 
 **Default branch:** `main`
@@ -36,7 +36,7 @@ cd trusted-news
 
 ### 1. Open in Android Studio
 
-- **File → Open** → select the repo root (`trusted-news`)
+- **File → Open** → select the repo root (`toobrief-android`)
 - Wait for Gradle sync to finish
 
 ### 2. Build debug APK
@@ -76,32 +76,19 @@ See [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md) for CI signing.
 
 ---
 
-## First-time backend setup (local Docker)
+## Optional — local API ([toobrief-backend](https://github.com/Newscontent/toobrief-backend))
+
+Backend is **not** in this repo. Clone and run the API separately:
 
 ```bash
-cd backend
+git clone https://github.com/Newscontent/toobrief-backend.git
+cd toobrief-backend
 cp .env.example .env
-# Edit POSTGRES_PASSWORD in .env
-```
-
-**API only** (recommended — no port 80 conflict):
-
-```bash
 ./deploy-api-only.sh
-```
-
-**Full stack** (includes optional Caddy HTTPS profile):
-
-```bash
-./deploy.sh
-```
-
-Verify:
-
-```bash
 curl http://127.0.0.1:8000/health
-curl "http://127.0.0.1:8000/v1/feed?pageSize=3"
 ```
+
+Admin: https://api.toobrief.com/admin
 
 ### Point Android emulator at local API
 

@@ -221,7 +221,7 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
     }
 
     companion object {
-        const val TAG = "ContentNewsFCM"
+        const val TAG = "TooBriefFCM"
         const val DEDUP_WINDOW_MS = 5 * 60 * 1000L
         private val recentlyPosted = java.util.concurrent.ConcurrentHashMap<String, Long>()
 

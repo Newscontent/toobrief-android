@@ -18,14 +18,21 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
 .env
+.env.*
+!.env.example
 keystore.properties
 release.keystore
 androidApp/google-services.json
 *.pyc
+.ruff_cache/
 androidApp/release/
+*.handoff
 NEWS_API_KEY.handoff
 ADMIN_PASSWORD.handoff
 admin-ui-dist/
+admin-secrets.env
+*firebase-adminsdk*.json
+*-firebase-adminsdk-*.json
 # Leftover VPS checkout of the old mixed repo — do not re-add
 /backend/
 iosApp/Configuration/Secrets.xcconfig

@@ -1,29 +1,29 @@
 # 03 — Repository Map
 
-Where everything lives in `trusted-news`.
+Where everything lives in `toobrief-android` (GitHub name; older checkouts may still use folder name `trusted-news`).
 
 ---
 
 ## Top-level tree
 
 ```
-trusted-news/
+toobrief-android/
 ├── androidApp/              # Android application module
-├── shared/                    # Kotlin Multiplatform (UI + domain + data)
-├── backend/                   # FastAPI + Docker + deploy scripts
-├── docs/                      # Project & team documentation
-│   ├── team/                  # ← YOU ARE HERE (onboarding pack)
-│   ├── SETUP.md
+├── shared/                  # Kotlin Multiplatform (UI + domain + data)
+├── docs/                    # Project & team documentation
+│   ├── team/                # ← YOU ARE HERE (onboarding pack)
+│   ├── releases/            # Dated ship notes
 │   ├── GITHUB_SECRETS.md
-│   ├── privacy-policy.html
-│   └── terms-of-service.html
-├── iosApp/                    # SwiftUI shell (experimental)
-├── .github/workflows/         # CI/CD
-├── gradle/libs.versions.toml  # Dependency versions
-├── settings.gradle.kts        # Modules: androidApp, shared
+│   └── website/             # Reference copy — canonical site is toobrief-website
+├── iosApp/                  # SwiftUI shell (experimental)
+├── .github/workflows/       # Android CI (backend deploy moved)
+├── gradle/libs.versions.toml
+├── settings.gradle.kts      # Modules: androidApp, shared
 ├── keystore.properties.example
 └── README.md
 ```
+
+Backend API/Docker live in **[toobrief-backend](https://github.com/Newscontent/toobrief-backend)** — not under this tree. A leftover local `backend/` directory (if present) is gitignored; do not re-add it.
 
 ---
 
@@ -77,30 +77,14 @@ trusted-news/
 
 ---
 
-## Backend (`backend/`)
+## Backend (separate repo)
 
-| Path | Purpose |
+| Repo | Purpose |
 |------|---------|
-| `api/main.py` | FastAPI routes |
-| `api/ingest.py` | RSS sources list + ingest job |
-| `api/summarize.py` | 60-word + OG description enrichment |
-| `api/models.py` | SQLAlchemy `ArticleRow` |
-| `api/Dockerfile` | API container image |
-| `api/requirements.txt` | Python dependencies |
-| `docker-compose.yml` | Postgres + API (+ optional Caddy) |
-| `docker-compose.api-only.yml` | No Caddy — use when port 80 is taken |
-| `deploy.sh` / `deploy-api-only.sh` | Manual deploy scripts |
-| `sync-legal-pages.sh` | Copy legal HTML to VPS web root |
-| `nginx-api.conf.example` | Nginx reverse proxy for HTTPS |
-| `.env` | **Gitignored** — secrets on VPS |
-| `.env.example` | Template |
+| [toobrief-backend](https://github.com/Newscontent/toobrief-backend) | FastAPI, ingest, Celery, Docker |
+| [toobrief-admin](https://github.com/Newscontent/toobrief-admin) | Admin SPA at https://api.toobrief.com/admin |
 
-### RSS sources
-
-Edit **`backend/api/ingest.py`** → `FEED_SOURCES` list.  
-After deploy, ingest runs automatically every `INGEST_INTERVAL_MINUTES` (default **10**).
-
-Also update **`shared/.../core/model/LaunchCatalog.kt`** if you add new categories.
+Edit RSS sources and API routes there — not in this Android checkout.
 
 ---
 
@@ -110,7 +94,7 @@ Also update **`shared/.../core/model/LaunchCatalog.kt`** if you add new categori
 |----------|---------|--------|
 | `android-ci.yml` | Push/PR to `main`, `develop` | Tests, lint, debug APK artifact |
 | `android-ci.yml` | Tag `v*` | Release AAB artifact |
-| `deploy-backend.yml` | Push to `main` when `backend/**` changes | SSH deploy to VPS |
+| `deploy-backend.yml` | Manual | **No-op** — deploy moved to toobrief-backend |
 
 ---
 
@@ -121,8 +105,8 @@ Also update **`shared/.../core/model/LaunchCatalog.kt`** if you add new categori
 | `keystore.properties` | Repo root | **No** |
 | `release.keystore` | Repo root | **No** |
 | `google-services.json` | `androidApp/` | **No** |
-| `backend/.env` | `backend/` | **No** |
 | `local.properties` | Repo root | **No** |
+| `*.handoff` | Repo root | **No** |
 | GitHub Actions secrets | GitHub UI | N/A |
 
 See [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md).
@@ -133,12 +117,11 @@ See [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md).
 
 | Resource | Value |
 |----------|-------|
-| VPS IP | `76.13.25.110` |
-| API domain | `api.toobrief.com` |
-| Main site / legal | `toobrief.com` |
-| Repo on VPS | `/opt/trusted-news` (or nested `trusted-news/trusted-news`) |
-| API port (internal) | `8000` |
-| Legal HTML on VPS | `/var/www/trusted-news-legal/` |
+| API domain | `https://api.toobrief.com` |
+| Admin | `https://api.toobrief.com/admin` |
+| Main site / legal | `https://toobrief.com` ([toobrief-website](https://github.com/Newscontent/toobrief-website)) |
+| Backend on VPS | `/opt/toobrief-backend` |
+| Package ID | `com.prod.contentnews` |
 
 ---
 
@@ -147,8 +130,7 @@ See [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md).
 | Doc | Path |
 |-----|------|
 | Team onboarding hub | `docs/team/README.md` |
-| Founder setup | `docs/SETUP.md` |
-| CI secrets | `docs/GITHUB_SECRETS.md` |
-| Privacy policy (source) | `docs/privacy-policy.html` |
-| Terms (source) | `docs/terms-of-service.html` |
-| In-app legal URLs | `SettingsScreen.kt` → `LegalUrls` object |
+| CI secrets (Android) | `docs/GITHUB_SECRETS.md` |
+| App Links | `docs/APP_LINKS_SETUP.md` |
+| Dated release notes | `docs/releases/` |
+| Product map | [toobrief-docs](https://github.com/Newscontent/toobrief-docs) |

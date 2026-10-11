@@ -36,7 +36,7 @@ First login with existing `ADMIN_USERNAME` / `ADMIN_PASSWORD_HASH` bootstraps an
 ## Staging
 
 ```bash
-cd trusted-news/backend
+cd toobrief-backend   # https://github.com/Newscontent/toobrief-backend
 docker compose -f docker-compose.staging.yml up -d --build
 ```
 

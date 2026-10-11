@@ -48,7 +48,7 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
         if (BuildConfig.ENABLE_FIREBASE) {
             runCatching { initializeFirebase() }
                 .onFailure { error ->
-                    android.util.Log.w("ContentNewsApp", "Firebase init skipped", error)
+                    android.util.Log.w("TooBriefApp", "Firebase init skipped", error)
                 }
         }
         appContainer = AppContainer.getInstance(this)
@@ -106,7 +106,7 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
                     .build()
             }
         }.onFailure { error ->
-            android.util.Log.w("ContentNewsApp", "Disk image cache disabled", error)
+            android.util.Log.w("TooBriefApp", "Disk image cache disabled", error)
         }
 
         return builder.build()
