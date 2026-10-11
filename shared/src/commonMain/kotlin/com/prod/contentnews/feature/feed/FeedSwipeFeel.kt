@@ -1,32 +1,37 @@
 package com.prod.contentnews.feature.feed
 
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
 import kotlin.math.absoluteValue
 
 /**
- * Reels-style vertical snap: full-screen pages slide with a firm fling,
- * while the leaving/entering card scales and fades for punch.
+ * Inshorts / Reels-style vertical paging: full-screen pages, hard snap on release.
+ * Keep transforms off the draw path — plain pager translation is the fastest feel.
  */
 
-/** Spark snappy settle — firm lock-in without fighting short Inshorts flicks. */
-val FeedSwipeSnapSpec = spring<Float>(
-    dampingRatio = 1f,
-    // Medium-firm settle: stiff enough to snap cleanly, soft enough that light
-    // up/down flicks are not yanked back to the current card.
-    stiffness = 1400f,
+/** Settle duration after a flick — short enough to feel instant, not a spring bounce. */
+const val FeedSwipeSnapDurationMs = 90
+
+/** Hard lock-in: ~1 frame of ease then done (no soft spring overshoot). */
+val FeedSwipeSnapSpec: AnimationSpec<Float> = tween(
+    durationMillis = FeedSwipeSnapDurationMs,
+    easing = FastOutLinearInEasing,
 )
 
 /**
  * Commit to the next page once drag passes this fraction of page size.
- * Well below the default 0.5 so light Inshorts-style flicks advance reliably.
+ * Aggressive so a short up/down flick advances immediately.
  */
-const val FeedSwipeSnapPositionalThreshold = 0.08f
+const val FeedSwipeSnapPositionalThreshold = 0.05f
+
+/**
+ * Higher friction ends the fling sooner so the 90ms snap starts immediately
+ * instead of coasting across the card.
+ */
+const val FeedSwipeFlingFrictionMultiplier = 2.8f
 
 /** Scale at full page offset (leaving / approaching) — next-brief tease. */
 const val ReelSnapMinScale = 0.90f
@@ -68,11 +73,6 @@ fun reelSnapValues(pageOffset: Float): ReelSnapValues {
     )
 }
 
-/**
- * Apply Reels snap feel on top of the default vertical pager slide.
- * Pager offset for transforms is read inside [graphicsLayer] (draw-phase invalidation);
- * [composed] re-reads for z-order so the nearer page stays on top.
- */
 /** Plain vertical translation avoids scale/fade and composition on every drag frame. */
 @Suppress("UNUSED_PARAMETER")
 fun Modifier.feedSwipeTransform(pagerState: PagerState, page: Int): Modifier = this

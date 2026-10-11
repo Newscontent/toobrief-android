@@ -2,6 +2,7 @@ package com.prod.contentnews.feature.feed
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -187,7 +188,6 @@ fun FeedRoute(
     val feedPages by viewModel.feedPages.collectAsState()
     val speakingArticleId by viewModel.speakingArticleId.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-    val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val isHubFetching by viewModel.isHubFetching.collectAsState()
     val scrollToTopSignal by viewModel.scrollToTopSignal.collectAsState()
@@ -344,12 +344,18 @@ fun FeedRoute(
                 .padding(top = 8.dp),
         )
         PullToRefreshBox(
-            isRefreshing = isRefreshing,
+            // Keep PTR gesture; never show the Material spinner (Inshorts-style silent refresh).
+            isRefreshing = false,
             onRefresh = {
                 viewModel.resetSessionForFreshFeed()
-                viewModel.refresh(scrollToTop = true, announceMessage = true)
+                viewModel.refresh(
+                    scrollToTop = true,
+                    announceMessage = true,
+                    showUserRefreshIndicator = false,
+                )
             },
             enabled = pullToRefreshEnabled,
+            indicator = {},
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -662,7 +668,8 @@ fun FeedRoute(
                             CompositionLocalProvider(LocalCategoryImagePool provides categoryImagePool) {
                                 VerticalPager(
                                     state = pagerState,
-                                    beyondViewportPageCount = if (isVideosTopic(selectedTopic)) 2 else 1,
+                                    // Keep next/prev cards composed so swipe-up feels instant.
+                                    beyondViewportPageCount = 2,
                                     pageSize = PageSize.Fill,
                                     pageSpacing = 0.dp,
                                     // No rubber-band overscroll — it fights Reels-style paging.
@@ -670,6 +677,9 @@ fun FeedRoute(
                                     flingBehavior = PagerDefaults.flingBehavior(
                                         state = pagerState,
                                         pagerSnapDistance = PagerSnapDistance.atMost(1),
+                                        decayAnimationSpec = exponentialDecay(
+                                            frictionMultiplier = FeedSwipeFlingFrictionMultiplier,
+                                        ),
                                         snapAnimationSpec = FeedSwipeSnapSpec,
                                         snapPositionalThreshold = FeedSwipeSnapPositionalThreshold,
                                     ),
@@ -774,8 +784,14 @@ fun FeedRoute(
                                                             onSoundChange = { videoSoundOn = it },
                                                             session = videoSession,
                                                             onNext = { shareScope.launch {
-                                                                if (page < feedPages.lastIndex) pagerState.animateScrollToPage(page + 1)
-                                                                else viewModel.loadMoreIfNeeded(page, articles.size)
+                                                                if (page < feedPages.lastIndex) {
+                                                                    pagerState.animateScrollToPage(
+                                                                        page + 1,
+                                                                        animationSpec = FeedSwipeSnapSpec,
+                                                                    )
+                                                                } else {
+                                                                    viewModel.loadMoreIfNeeded(page, articles.size)
+                                                                }
                                                             } },
                                                             onOpen = {
                                                                 videoSession?.pausePlayback?.invoke()
@@ -1418,11 +1434,7 @@ fun LumenBriefCard(
     val metaSize = if (expandedLayout) 12.sp else 11.sp
     val showViralStack = onViralStackOpen != null &&
         !viralStackTitle.isNullOrBlank()
-    val pageAlpha by animateFloatAsState(
-        targetValue = if (isActive) 1f else 0.92f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-        label = "sparkPageSettle",
-    )
+    // No settle fade — alpha animation after snap makes swipe-up feel laggy.
     val showRelated = !showViralStack &&
         onRelatedOpen != null &&
         (relatedPreview != null || relatedThumbUrls.isNotEmpty())
@@ -1431,8 +1443,7 @@ fun LumenBriefCard(
         onClick = onOpen,
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .alpha(pageAlpha),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = Dimens.CardElevation),
@@ -1705,14 +1716,8 @@ private fun LumenHeroMedia(
     modifier: Modifier = Modifier,
     onHeroUnavailable: (() -> Unit)? = null,
 ) {
-    val heroFade by animateFloatAsState(
-        targetValue = if (isActive) 1f else 0.88f,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f),
-        label = "lumenHeroFade",
-    )
     Box(
-        modifier = modifier
-            .alpha(heroFade),
+        modifier = modifier,
     ) {
         ArticleHeroMedia(
             article = article,
