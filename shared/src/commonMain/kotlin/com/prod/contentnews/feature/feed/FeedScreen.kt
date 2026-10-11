@@ -1455,28 +1455,28 @@ fun LumenBriefCard(
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                // Postcard fill: larger type so a 42–52 word brief occupies the card body.
-                fontSize = if (expandedLayout) 24.sp else 21.sp,
-                lineHeight = if (expandedLayout) 30.sp else 27.sp,
+                // Larger type fills the postcard; pairs with ~50–58 word briefs.
+                fontSize = if (expandedLayout) 26.sp else 23.sp,
+                lineHeight = if (expandedLayout) 32.sp else 29.sp,
                 letterSpacing = (-0.1).sp,
             )
             val briefStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
-                fontSize = if (expandedLayout) 17.5.sp else 16.sp,
-                lineHeight = if (expandedLayout) 26.sp else 24.sp,
+                fontSize = if (expandedLayout) 18.5.sp else 17.sp,
+                lineHeight = if (expandedLayout) 28.sp else 26.sp,
                 letterSpacing = 0.sp,
             )
-            val briefColor = feedCardInk
+            val briefColor = feedCardInk.copy(alpha = 0.82f)
             val attributionStyle = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = sans,
                 fontSize = metaSize,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.15.sp,
             )
-            // Keep hero smaller so a full 42–52 word brief stays on-screen (not clipped
-            // to the first sentence under the related strip).
-            val heroHeight = minOf(maxWidth * 2f / 3f, maxHeight * 0.28f, 240.dp)
+            // Standard 3:2 hero for every card (same formula → same size on a device).
+            // Text column uses weight(1f) so Related briefs strip auto-shrinks the body when present.
+            val heroHeight = minOf(maxWidth * 2f / 3f, maxHeight * 0.38f)
 
 
             Column(modifier = Modifier.fillMaxSize()) {
@@ -1620,19 +1620,26 @@ fun LumenBriefCard(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                if (showRelated && onRelatedOpen != null) {
-                    RelatedBriefsStrip(
-                        preview = relatedPreview,
-                        thumbUrls = relatedThumbUrls,
-                        onOpen = onRelatedOpen,
-                        ink = feedCardInk,
-                        accent = accent,
-                        surface = Color.Black.copy(alpha = 0.28f),
-                        title = relatedBriefsLabel,
-                        fallbackSubtitle = relatedBriefsSubtitle,
-                        modifier = Modifier.padding(horizontal = Dimens.CardPadding),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                // Related slot: show strip when loaded; otherwise reserve height so layout
+                // does not jump when related arrives for this story.
+                when {
+                    showRelated && onRelatedOpen != null -> {
+                        RelatedBriefsStrip(
+                            preview = relatedPreview,
+                            thumbUrls = relatedThumbUrls,
+                            onOpen = onRelatedOpen,
+                            ink = feedCardInk,
+                            accent = accent,
+                            surface = Color.Black.copy(alpha = 0.28f),
+                            title = relatedBriefsLabel,
+                            fallbackSubtitle = relatedBriefsSubtitle,
+                            modifier = Modifier.padding(horizontal = Dimens.CardPadding),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    !showViralStack -> {
+                        Spacer(modifier = Modifier.height(56.dp))
+                    }
                 }
 
                 Row(

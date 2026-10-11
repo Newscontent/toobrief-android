@@ -59,6 +59,7 @@ data class Article(
                 origin == "bart" ||
                 origin == "lumen" ||
                 origin == "gemini" ||
+                origin == "bedrock" ||
                 origin == "cleartake" ||
                 origin == "clear_take" ||
                 origin == "extractive"

@@ -48,13 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.prod.contentnews.AppDependencies
 import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.Article
@@ -63,6 +61,7 @@ import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.Publisher
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.feature.feed.FallbackHeroImage
 import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
@@ -70,9 +69,8 @@ import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
 import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.util.feedSummaryText
-import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.heroImageCandidates
 import com.prod.contentnews.util.heroThumbnailUrl
-import com.prod.contentnews.util.rememberHeroImageRequest
 import com.prod.contentnews.util.relativePublishedTime
 import com.prod.contentnews.util.sanitizeNewsText
 import kotlinx.coroutines.launch
@@ -893,13 +891,7 @@ private fun FeaturedStoryCard(
     onOpen: () -> Unit,
     onSavedChange: () -> Unit,
 ) {
-    val imageModel = article.heroImageModel(apiBaseUrl, widthPx = 720)
-    val imageRequest = rememberHeroImageRequest(
-        imageModel,
-        widthPx = 720,
-        heightPx = 420,
-        placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
-    )
+    val imageCandidates = article.heroImageCandidates(apiBaseUrl, widthPx = 720)
 
     Column(
         modifier = Modifier
@@ -916,22 +908,17 @@ private fun FeaturedStoryCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp),
+                // Match feed postcard ratio (~3:2 of typical phone width).
+                .height(220.dp),
         ) {
-            if (imageRequest != null) {
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = article.headline,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                )
-            }
+            FallbackHeroImage(
+                imageUrls = imageCandidates,
+                contentDescription = article.headline,
+                category = article.category,
+                publisherName = article.publisher.name,
+                modifier = Modifier.fillMaxSize(),
+                placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1026,8 +1013,7 @@ private fun DiscoverStoryRow(
     onOpen: () -> Unit,
     onSavedChange: () -> Unit,
 ) {
-    val imageModel = article.heroImageModel(apiBaseUrl, widthPx = 240)
-    val imageRequest = rememberHeroImageRequest(imageModel, widthPx = 240, heightPx = 240)
+    val thumbCandidates = article.heroImageCandidates(apiBaseUrl, widthPx = 240)
 
     Row(
         modifier = Modifier
@@ -1049,20 +1035,14 @@ private fun DiscoverStoryRow(
                 .size(78.dp)
                 .clip(RoundedCornerShape(12.dp)),
         ) {
-            if (imageRequest != null) {
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = article.headline,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                )
-            }
+            FallbackHeroImage(
+                imageUrls = thumbCandidates,
+                contentDescription = article.headline,
+                category = article.category,
+                publisherName = article.publisher.name,
+                modifier = Modifier.fillMaxSize(),
+                placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
+            )
         }
         Column(
             modifier = Modifier.weight(1f),

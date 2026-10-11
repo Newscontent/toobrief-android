@@ -9,7 +9,10 @@ private val hnMetadataPattern = Regex(
 
 const val BRIEF_UPDATING_COPY = "Brief updating…"
 
-/** Match server FEED_MIN_SUMMARY_WORDS / BART_FEED_WORD_MIN — hide thinner cards. */
+/**
+ * Floor for showing a card. Keep at 42 so already-published Nova/Blink cards
+ * stay visible while the server targets the newer 50–58 band for new rewrites.
+ */
 const val MIN_FEED_BRIEF_WORDS = 42
 
 fun Article.isWeakSummary(): Boolean {
