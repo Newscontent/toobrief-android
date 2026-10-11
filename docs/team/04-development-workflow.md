@@ -83,25 +83,20 @@ Shared module includes `uiToolingPreview` for `@Preview` composables.
 
 ## Backend development tips
 
-### Run API locally without Docker
+API code lives in [toobrief-backend](https://github.com/Newscontent/toobrief-backend) (not this repo).
+
+### Run API locally
 
 ```bash
-cd backend/api
-pip install -r requirements.txt
-export DATABASE_URL=postgresql://news:news@localhost:5432/trusted_news
-uvicorn main:app --reload --port 8000
+cd toobrief-backend   # separate clone
+./deploy-api-only.sh
+# or: docker compose up -d postgres && cd api && uvicorn main:app --reload --port 8000
 ```
 
-(Postgres must be running — easiest via `docker compose up -d postgres`.)
+### Edit RSS / summaries
 
-### Edit RSS sources
-
-`backend/api/ingest.py` → `FEED_SOURCES`.  
+In **toobrief-backend**: `api/ingest.py` (`FEED_SOURCES`), `api/summarize.py`.  
 Restart API or wait for scheduled ingest.
-
-### Edit summary logic
-
-`backend/api/summarize.py` — weak summary detection, OG description fetch.
 
 ---
 

@@ -72,5 +72,5 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         }.onFailure { Log.w(TAG, "Failed to schedule notification photo", it) }
     }
 
-    private companion object { const val TAG = "ContentNewsFCM" }
+    private companion object { const val TAG = "TooBriefFCM" }
 }

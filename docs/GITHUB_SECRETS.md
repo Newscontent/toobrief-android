@@ -1,28 +1,10 @@
-# GitHub Actions secrets for trusted-news
+# GitHub Actions secrets — `toobrief-android`
 
 Add these in **GitHub → Newscontent/toobrief-android → Settings → Secrets and variables → Actions**.
 
-## VPS deploy (`deploy-backend.yml`)
+## Backend VPS deploy — moved
 
-| Secret | Value |
-|--------|-------|
-| `VPS_HOST` | `76.13.25.110` |
-| `VPS_USER` | `root` |
-| `VPS_SSH_KEY` | Private key that can SSH to the VPS as root |
-
-### Generate a deploy key (on your PC)
-
-```bash
-ssh-keygen -t ed25519 -f trusted-news-deploy -N "" -C "github-actions-trusted-news"
-```
-
-1. Add the **public** key to the VPS:
-   ```bash
-   ssh root@76.13.25.110 "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys" < trusted-news-deploy.pub
-   ```
-2. Add the **private** key contents to GitHub secret `VPS_SSH_KEY` (entire file including `BEGIN`/`END` lines).
-
-Test deploy manually: **Actions → Deploy Backend → Run workflow**.
+VPS SSH secrets (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`) and production API deploy belong on **[toobrief-backend](https://github.com/Newscontent/toobrief-backend)**, not this repo. The local `deploy-backend.yml` workflow is a no-op.
 
 ## Android release (`android-ci.yml` on tag `v*`)
 
@@ -37,6 +19,8 @@ Generate keystore once:
 ```bash
 keytool -genkeypair -v -keystore release.keystore -alias trustednews -keyalg RSA -keysize 2048 -validity 10000
 ```
+
+Never commit `release.keystore` or `keystore.properties`.
 
 ## Firebase Crashlytics (optional but recommended for release)
 

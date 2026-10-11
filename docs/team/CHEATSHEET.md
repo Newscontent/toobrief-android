@@ -9,7 +9,7 @@ Repo: `https://github.com/Newscontent/toobrief-android`
 
 ```bash
 git clone https://github.com/Newscontent/toobrief-android.git
-cd trusted-news
+cd toobrief-android
 git checkout main && git pull
 git checkout -b feature/my-change
 git add . && git commit -m "Describe why."
@@ -38,15 +38,19 @@ gradlew.bat :androidApp:lintDebug
 
 ---
 
-## Backend (local Docker)
+## Backend (separate repo)
+
+API code and Docker live in [toobrief-backend](https://github.com/Newscontent/toobrief-backend), not in this checkout.
 
 ```bash
-cd backend
+git clone https://github.com/Newscontent/toobrief-backend.git
+cd toobrief-backend
 cp .env.example .env
 ./deploy-api-only.sh
 curl http://127.0.0.1:8000/health
-curl "http://127.0.0.1:8000/v1/feed?pageSize=5"
 ```
+
+Admin UI: https://api.toobrief.com/admin (alias: https://admin.toobrief.com/admin)
 
 ---
 
@@ -79,14 +83,9 @@ curl "http://127.0.0.1:8000/v1/feed?pageSize=5"
 
 ---
 
-## VPS (manual)
+## VPS / deploy
 
-```bash
-ssh root@76.13.25.110
-cd /opt/trusted-news && git pull origin main
-cd backend && docker compose up -d postgres api
-docker compose logs -f api
-```
+Backend deploy is **not** from this repo. See [toobrief-backend](https://github.com/Newscontent/toobrief-backend) (`workflow_dispatch` deploy). VPS checkout: `/opt/toobrief-backend` (some hosts also use `/opt/trusted-news/toobrief-backend`).
 
 ---
 
@@ -98,7 +97,7 @@ docker compose logs -f api
 | Terms | https://toobrief.com/terms |
 | Takedown | legal@toobrief.com |
 
-**Source files:** `docs/privacy-policy.html`, `docs/terms-of-service.html`
+**Canonical site/legal:** [toobrief-website](https://github.com/Newscontent/toobrief-website) (Frontend-website). Copies under `docs/` in this repo are historical — edit the website repo.
 
 ---
 
@@ -107,23 +106,20 @@ docker compose logs -f api
 | What | Path |
 |------|------|
 | API URL (prod) | `androidApp/build.gradle.kts` |
-| RSS sources | `backend/api/ingest.py` |
-| Summaries | `backend/api/summarize.py` |
-| API routes | `backend/api/main.py` |
+| RSS / API / ingest | [toobrief-backend](https://github.com/Newscontent/toobrief-backend) `api/` |
 | Feed UI | `shared/.../feature/feed/FeedScreen.kt` |
 | Use cases | `shared/.../core/domain/NewsUseCases.kt` |
 | Room DB | `shared/.../androidMain/.../database/` |
 | CI Android | `.github/workflows/android-ci.yml` |
-| CI Deploy | `.github/workflows/deploy-backend.yml` |
 | Team docs | `docs/team/README.md` |
 
 ---
 
 ## GitHub secrets (names only)
 
-`VPS_HOST` · `VPS_USER` · `VPS_SSH_KEY` · `RELEASE_KEYSTORE_BASE64` · `KEYSTORE_PASSWORD` · `KEY_ALIAS` · `KEY_PASSWORD` · `GOOGLE_SERVICES_JSON`
+Android release: `RELEASE_KEYSTORE_BASE64` · `KEYSTORE_PASSWORD` · `KEY_ALIAS` · `KEY_PASSWORD` · `GOOGLE_SERVICES_JSON`
 
-Details: `docs/GITHUB_SECRETS.md`
+Backend VPS secrets live on **toobrief-backend**, not here. Details: `docs/GITHUB_SECRETS.md`
 
 ---
 
@@ -139,4 +135,4 @@ git push origin v1.0.0
 
 ## Emulator → local API
 
-`NEWS_API_BASE_URL` = `http://10.0.2.2:8000` (debug only, do not ship)
+`NEWS_API_BASE_URL` = `http://10.0.2.2:8000` (debug only, do not ship). Run the API from **toobrief-backend**.

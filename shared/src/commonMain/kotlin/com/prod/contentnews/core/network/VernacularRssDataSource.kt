@@ -132,7 +132,7 @@ internal class VernacularRssDataSource(
         withTimeoutOrNull(12_000) {
             runCatching {
                 val response = httpClient.get(url) {
-                    header(HttpHeaders.UserAgent, EYE_NEWZ_BOT_USER_AGENT)
+                    header(HttpHeaders.UserAgent, TOOBRIEF_BOT_USER_AGENT)
                     header(HttpHeaders.Accept, "application/rss+xml, application/xml, text/xml, */*")
                 }
                 if (!response.status.isSuccess()) return@runCatching emptyList()

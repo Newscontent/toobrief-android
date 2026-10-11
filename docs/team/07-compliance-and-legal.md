@@ -41,12 +41,8 @@ Configured per feed in `backend/api/ingest.py` → `FeedSource.license` and `doc
 
 ### Deploy updates to the website
 
-```bash
-cd backend
-./sync-legal-pages.sh
-```
-
-Target on VPS: `/var/www/trusted-news-legal/` (see script for exact paths).
+Canonical legal/marketing pages: [toobrief-website](https://github.com/Newscontent/toobrief-website).  
+Do not use removed backend `sync-legal-pages.sh` paths from this Android repo.
 
 ### In-app links
 

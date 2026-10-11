@@ -12,7 +12,7 @@ You **cannot** compile or run this from Windows. You need a Mac with Apple Silic
 
 ```bash
 git clone https://github.com/Newscontent/toobrief-android.git
-cd trusted-news
+cd toobrief-android
 git checkout main
 chmod +x gradlew
 java -version

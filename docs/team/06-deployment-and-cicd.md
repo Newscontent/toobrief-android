@@ -5,17 +5,17 @@
 ```mermaid
 flowchart LR
     Dev[Developer push to main]
-    GH[GitHub Actions]
-    VPS[VPS Docker]
+    GH[GitHub Actions android-ci]
+    BE[toobrief-backend deploy]
     Users[Android users]
 
-    Dev -->|backend/** changed| GH
-    GH -->|SSH deploy| VPS
     Dev -->|android changes| GH
     GH -->|build APK/AAB| Artifacts[GitHub Artifacts]
-    VPS -->|api.toobrief.com| Users
+    BE -->|api.toobrief.com| Users
     Artifacts -->|Play Store manual upload| Users
 ```
+
+Backend deploys are **owned by** [toobrief-backend](https://github.com/Newscontent/toobrief-backend). This repo’s `deploy-backend.yml` is a no-op stub.
 
 ---
 
@@ -45,68 +45,11 @@ flowchart LR
 
 ---
 
-### Deploy Backend — `.github/workflows/deploy-backend.yml`
+### Deploy Backend — moved
 
-| Trigger | Action |
-|---------|--------|
-| Push to `main`/`master` when `backend/**` changes | Auto deploy |
-| Manual “Run workflow” | Deploy on demand |
+`.github/workflows/deploy-backend.yml` only prints a pointer. Use **Actions → Deploy Backend** on `Newscontent/toobrief-backend` (`workflow_dispatch`), or deploy on the VPS under `/opt/toobrief-backend`.
 
-**What it does on VPS:**
-```bash
-cd /opt/trusted-news   # or nested path — see workflow
-git fetch origin main
-git reset --hard origin/main
-cd backend
-docker compose pull
-docker compose build api
-docker compose up -d postgres api
-# Health check: curl http://127.0.0.1:8000/health
-```
-
-**You do NOT need to run `deploy-api-only.sh` manually** if this workflow succeeds.
-
----
-
-## Manual VPS deploy (fallback)
-
-Use when CI fails or for first-time setup.
-
-```bash
-ssh root@76.13.25.110
-cd /opt/trusted-news
-git pull origin main
-cd backend
-cp .env.example .env   # first time only — set POSTGRES_PASSWORD
-./deploy-api-only.sh
-```
-
-Verify:
-```bash
-curl http://127.0.0.1:8000/health
-```
-
-### HTTPS (api.toobrief.com)
-
-Nginx/Caddy in front of port 8000 — see:
-- `backend/nginx-api.conf.example`
-- `backend/Caddyfile` (optional Docker profile `with-caddy`)
-
-DNS: `api` A record → `76.13.25.110`
-
----
-
-## Deploy legal pages
-
-```bash
-cd backend
-./sync-legal-pages.sh
-```
-
-Copies `docs/privacy-policy.html` and `docs/terms-of-service.html` to VPS web root.  
-Must be served at:
-- https://toobrief.com/privacy
-- https://toobrief.com/terms
+Admin SPA: https://api.toobrief.com/admin
 
 ---
 
@@ -117,7 +60,6 @@ CI builds the AAB; **upload is manual** (or add Fastlane later).
 1. Tag release: `git tag v1.0.0 && git push origin v1.0.0`
 2. Download AAB from **Actions → release-bundle → Artifacts**
 3. Upload to [Google Play Console](https://play.google.com/console)
-4. Complete store listing — see [../SETUP.md](../SETUP.md) §6
 
 | Field | Value |
 |-------|-------|
@@ -126,32 +68,9 @@ CI builds the AAB; **upload is manual** (or add Fastlane later).
 
 ---
 
-## Environment variables (backend)
+## Legal / marketing site
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `POSTGRES_PASSWORD` | `news` | DB password — **change in production** |
-| `INGEST_INTERVAL_MINUTES` | `10` | RSS poll interval |
-| `DATABASE_URL` | set in compose | Postgres connection |
-| `CADDY_EMAIL` | — | Let’s Encrypt (if using Caddy) |
-
-Set in `backend/.env` on VPS (never commit).
-
----
-
-## Rollback
-
-### Backend
-```bash
-ssh root@76.13.25.110
-cd /opt/trusted-news
-git log -3 --oneline
-git reset --hard <previous-commit-sha>
-cd backend && docker compose build api && docker compose up -d api
-```
-
-### Android
-Ship previous Play Store version; users update from Play Store.
+Canonical pages and App Links hosting: [toobrief-website](https://github.com/Newscontent/toobrief-website). Do not treat `docs/*.html` or `docs/website/` in this repo as the live source of truth.
 
 ---
 
@@ -160,14 +79,13 @@ Ship previous Play Store version; users update from Play Store.
 | Check | Command / URL |
 |-------|----------------|
 | API health | `https://api.toobrief.com/health` |
-| Container status | `docker compose ps` on VPS |
-| API logs | `docker compose logs -f api` |
+| Admin | `https://api.toobrief.com/admin` |
 | Crashlytics | Firebase Console (if `google-services.json` configured) |
 
 ---
 
 ## Related
 
-- [../SETUP.md](../SETUP.md) — full founder setup
-- [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md) — secrets
+- [../GITHUB_SECRETS.md](../GITHUB_SECRETS.md) — Android secrets
 - [07-compliance-and-legal.md](07-compliance-and-legal.md)
+- [toobrief-backend](https://github.com/Newscontent/toobrief-backend) — API deploy
