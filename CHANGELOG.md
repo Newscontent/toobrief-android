@@ -5,6 +5,22 @@ Play Store upload is **manual**. GitHub Releases on `v*` tags build a signed AAB
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). Version bumps live in `androidApp/build.gradle.kts`.
 
+## [Unreleased] — 2026-10-11 ClearTake UI + Bedrock cards
+
+### Added
+- Treat `bedrock` (Nova Lite) summaries as ClearTake on the client
+- Discover Spotlight / list use `FallbackHeroImage` (URL retries + publisher/category placeholder — no blank red-line heroes)
+
+### Changed
+- Feed postcard: larger standard **3:2** hero on every card
+- Larger headline (~23sp) and body (~17sp) type to fill blank space under the hero
+- Reserve related-briefs slot height; strip appears when related stories load (layout auto-adjusts)
+- Server briefs moving to **50–58 words** (client still accepts ≥42 so older cards remain visible)
+
+### Notes
+- Rebuild/install APK from `d7a54f4`+ to see layout changes on device
+- Backend Bedrock path already shipping rewritten title + brief
+
 ## [1.6.3] — 2026-09-14
 
 **versionCode:** 13
