@@ -71,6 +71,12 @@ class FeedSwipeFeelTest {
         assertTrue(FeedSwipeSnapPositionalThreshold < 0.5f)
         assertTrue(FeedSwipeSnapPositionalThreshold > 0f)
         // Keep commits easy for light Inshorts-style flicks.
-        assertTrue(FeedSwipeSnapPositionalThreshold <= 0.12f)
+        assertTrue(FeedSwipeSnapPositionalThreshold <= 0.08f)
+    }
+
+    @Test
+    fun snapSettle_isNearInstantTween() {
+        assertTrue(FeedSwipeSnapDurationMs in 60..140)
+        assertTrue(FeedSwipeFlingFrictionMultiplier >= 2f)
     }
 }
