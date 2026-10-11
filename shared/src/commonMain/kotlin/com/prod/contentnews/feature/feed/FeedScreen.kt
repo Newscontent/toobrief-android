@@ -1471,7 +1471,7 @@ fun LumenBriefCard(
                 lineHeight = if (expandedLayout) 26.sp else 24.sp,
                 letterSpacing = 0.sp,
             )
-            val briefColor = feedCardInk.copy(alpha = 0.82f)
+            val briefColor = feedCardInk
             val attributionStyle = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = sans,
                 fontSize = metaSize,

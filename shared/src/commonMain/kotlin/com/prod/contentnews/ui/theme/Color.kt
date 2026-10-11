@@ -48,19 +48,19 @@ val BrandRed = SparkOcean
 val BrandRedSoft = AccentSoft
 val BrandPinkChip = AccentSoft
 
-/** Feed outer canvas — quiet cool gray / near-black ink. */
+/** Feed outer canvas — light paper / true black content plane. */
 val FeedCanvasLight = Color(0xFFF5F6F7)
-val FeedCanvasDark = Color(0xFF121516)
+val FeedCanvasDark = Color(0xFF000000)
 val FeedCardSurface = Color(0xFFFFFFFF)
-val FeedCardSurfaceDark = Color(0xFF1A1E20)
-val FeedCardInk = Color(0xFF1C2428)
-val FeedCardInkDark = Color(0xFFE6EAEC)
-val FeedCardMuted = Color(0xFF667074)
-val FeedCardMutedDark = Color(0xFF9AA3A7)
+val FeedCardSurfaceDark = Color(0xFF0A0A0A)
+val FeedCardInk = Color(0xFF000000)
+val FeedCardInkDark = Color(0xFFFFFFFF)
+val FeedCardMuted = Color(0xFF4A4A4A)
+val FeedCardMutedDark = Color(0xFFB0B0B0)
 val FeedTopicMuted = FeedCardMuted
 val FeedAccent = SparkOcean
-val FeedTapBar = Color(0xFF1E2629)
-val FeedTapBarDark = Color(0xFF1C2225)
+val FeedTapBar = Color(0xFF000000)
+val FeedTapBarDark = Color(0xFF000000)
 
 /** @deprecated Use feedCanvasColor() composable for theme-aware canvas. */
 val FeedCanvas = FeedCanvasDark
