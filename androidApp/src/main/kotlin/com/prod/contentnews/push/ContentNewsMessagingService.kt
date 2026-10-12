@@ -58,7 +58,11 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
         val renderer = NewsNotificationRenderer(applicationContext)
         // Prefer a hero bitmap on the first tray post so OEMs that delay WorkManager
         // still show BigPicture. Worker upgrades/retries if this download misses.
-        val bitmap = if (imageUrl.isNotBlank()) renderer.downloadBitmap(imageUrl) else null
+        val bitmap = when {
+            imageUrl.isNotBlank() || articleId.isNotBlank() ->
+                renderer.downloadBitmap(imageUrl, articleId)
+            else -> null
+        }
         renderer.showBigPictureNotification(displayTitle, body, articleId, notificationId, bitmap)
         val input = androidx.work.workDataOf(
             "title" to displayTitle, "body" to body, "articleId" to articleId,

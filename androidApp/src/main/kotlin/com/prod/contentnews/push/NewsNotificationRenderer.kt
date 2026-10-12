@@ -179,38 +179,42 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
         )
     }
 
-    fun downloadBitmap(imageUrl: String): Bitmap? {
-        val candidates = pushImageUrlCandidates(imageUrl)
+    fun downloadBitmap(imageUrl: String, articleId: String = ""): Bitmap? {
+        val candidates = pushImageUrlCandidates(imageUrl, articleId)
         for (candidate in candidates) {
             decodeRemoteBitmap(candidate)?.let { return it }
         }
+        Log.w(TAG, "No bitmap for push imageUrl=${imageUrl.take(80)} articleId=$articleId")
         return null
     }
 
-    /** Hosted WebP first; JPEG API proxy as fallback for picky OEM decoders. */
-    private fun pushImageUrlCandidates(imageUrl: String): List<String> {
-        val primary = SafeExternalUrl.sanitizeMedia(imageUrl) ?: return emptyList()
-        val out = linkedSetOf(primary)
-        if (primary.contains(".webp", ignoreCase = true)) {
-            val articleId = Regex("""/heroes/([a-fA-F0-9]{16,})\.webp""")
-                .find(primary)
-                ?.groupValues
-                ?.getOrNull(1)
-            val apiBase = BuildConfig.NEWS_API_BASE_URL.trimEnd('/')
-            if (!articleId.isNullOrBlank() && apiBase.isNotBlank()) {
-                SafeExternalUrl.sanitizeMedia(
-                    "$apiBase/v1/articles/$articleId/image?w=1200&fmt=jpeg",
-                )?.let { out.add(it) }
-            }
+    /**
+     * Prefer JPEG from our API (OEM BitmapFactory is flaky on CloudFront WebP),
+     * then hosted hero, then any other fallbacks.
+     */
+    private fun pushImageUrlCandidates(imageUrl: String, articleId: String = ""): List<String> {
+        val out = linkedSetOf<String>()
+        val apiBase = BuildConfig.NEWS_API_BASE_URL.trimEnd('/')
+        val idFromUrl = Regex("""/heroes/([a-fA-F0-9]{16,})\.webp""", RegexOption.IGNORE_CASE)
+            .find(imageUrl)
+            ?.groupValues
+            ?.getOrNull(1)
+            .orEmpty()
+        val id = articleId.trim().ifBlank { idFromUrl }
+        if (id.isNotBlank() && apiBase.isNotBlank()) {
+            SafeExternalUrl.sanitizeMedia(
+                "$apiBase/v1/articles/$id/image?w=1200&fmt=jpeg",
+            )?.let { out.add(it) }
         }
+        SafeExternalUrl.sanitizeMedia(imageUrl)?.let { out.add(it) }
         return out.toList()
     }
 
     private fun decodeRemoteBitmap(safeUrl: String): Bitmap? {
         return runCatching {
             val connection = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 5_000
+                connectTimeout = 8_000
+                readTimeout = 8_000
                 instanceFollowRedirects = true
                 requestMethod = "GET"
                 setRequestProperty(

@@ -31,16 +31,17 @@ class NewsNotificationWorker(context: Context, params: WorkerParameters) : Corou
             }.onFailure { Log.w("NewsNotificationWorker", "Inbox delivery failed", it) }
         }
         val alreadyAttached = inputData.getBoolean("imageAlreadyAttached", false)
-        if (imageUrl.isBlank() || alreadyAttached) return@withContext Result.success()
+        if (alreadyAttached) return@withContext Result.success()
+        if (imageUrl.isBlank() && articleId.isBlank()) return@withContext Result.success()
         val renderer = NewsNotificationRenderer(applicationContext)
         val trayId = renderer.trayIdFor(articleId, title, body)
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         fun stillVisible() = manager?.activeNotifications?.any { it.id == trayId } == true
         // Opening or dismissing a story must never resurrect its notification.
         if (!stillVisible()) return@withContext Result.success()
-        val bitmap = renderer.downloadBitmap(imageUrl)
+        val bitmap = renderer.downloadBitmap(imageUrl, articleId)
         if (bitmap == null) {
-            return@withContext if (runAttemptCount < 2) Result.retry() else Result.success()
+            return@withContext if (runAttemptCount < 3) Result.retry() else Result.success()
         }
         if (stillVisible()) {
             renderer.showBigPictureNotification(title, body, articleId, notificationId, bitmap)
