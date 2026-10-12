@@ -33,7 +33,6 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -94,8 +93,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -666,8 +667,8 @@ fun FeedRoute(
                             CompositionLocalProvider(LocalCategoryImagePool provides categoryImagePool) {
                                 VerticalPager(
                                     state = pagerState,
-                                    // Keep next/prev cards composed so swipe-up feels instant.
-                                    beyondViewportPageCount = 2,
+                                    // One neighbor each side — enough prefetch, less mid-swipe jank.
+                                    beyondViewportPageCount = 1,
                                     pageSize = PageSize.Fill,
                                     pageSpacing = 0.dp,
                                     // No rubber-band overscroll — it fights Reels-style paging.
@@ -1441,30 +1442,33 @@ fun LumenBriefCard(
         onClick = onOpen,
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = Dimens.CardElevation),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val density = LocalDensity.current
+            val textMeasurer = rememberTextMeasurer()
             val headline = remember(article.headline) { article.headline.toFeedHeadlineDisplay() }
             val brief = remember(article) { article.feedBodyText(wordLimit = FEED_SUMMARY_WORD_LIMIT) }
             val attribution = article.feedAttributionLine()
-            // Feed hierarchy: bold white head, soft off-white body, muted meta.
             val sans = MaterialTheme.typography.bodyLarge.fontFamily
+            val headlineMaxLines = 4
+            val titleBodyGap = 8.dp
+            // Inshorts-style: compact title + full brief readable on the card itself.
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                // Larger type fills the postcard; pairs with ~50–58 word briefs.
-                fontSize = if (expandedLayout) 26.sp else 23.sp,
-                lineHeight = if (expandedLayout) 32.sp else 29.sp,
-                letterSpacing = (-0.1).sp,
+                fontSize = if (expandedLayout) 20.sp else 18.sp,
+                lineHeight = if (expandedLayout) 25.sp else 23.sp,
+                letterSpacing = (-0.05).sp,
             )
             val briefStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
-                fontSize = if (expandedLayout) 18.5.sp else 17.sp,
-                lineHeight = if (expandedLayout) 28.sp else 26.sp,
+                fontSize = if (expandedLayout) 15.5.sp else 14.5.sp,
+                lineHeight = if (expandedLayout) 22.sp else 20.5.sp,
                 letterSpacing = 0.sp,
             )
             val briefColor = feedCardInk.copy(alpha = 0.82f)
@@ -1474,10 +1478,42 @@ fun LumenBriefCard(
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.15.sp,
             )
-            // Standard 3:2 hero for every card (same formula → same size on a device).
-            // Text column uses weight(1f) so Related briefs strip auto-shrinks the body when present.
-            val heroHeight = minOf(maxWidth * 2f / 3f, maxHeight * 0.38f)
-
+            val textWidth = with(density) { (maxWidth - Dimens.CardPadding * 2).roundToPx().coerceAtLeast(1) }
+            val textConstraints = Constraints(maxWidth = textWidth)
+            val chromeHeight = 44.dp
+            val stackHeight = if (showViralStack) 64.dp else 0.dp
+            // Only subtract related height when the strip is actually shown.
+            val relatedHeight = if (showRelated) 64.dp else 0.dp
+            val footerHeight = 40.dp
+            // Hero flexes with weight(1f) to eat leftover height (no empty white under footer).
+            val heroMin = minOf(maxWidth * 0.42f, 150.dp)
+            // Budget text assuming a mid-size hero so the brief still fits without scroll.
+            val plannedHero = minOf(maxWidth * 2f / 3f, maxHeight * 0.38f, 300.dp)
+            val bodyAvailableHeight = (
+                maxHeight - plannedHero - chromeHeight - footerHeight - relatedHeight - stackHeight
+                ).coerceAtLeast(0.dp)
+            val textBlockPadding = 16.dp
+            val briefMaxLines = remember(
+                headline,
+                headlineStyle,
+                briefStyle,
+                textWidth,
+                bodyAvailableHeight,
+                density,
+                showRelated,
+            ) {
+                val headlineHeightPx = textMeasurer.measure(
+                    text = headline,
+                    style = headlineStyle,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = headlineMaxLines,
+                    constraints = textConstraints,
+                ).size.height
+                val gapPx = with(density) { (titleBodyGap + textBlockPadding).roundToPx() }
+                val budgetPx = with(density) { bodyAvailableHeight.roundToPx() } - headlineHeightPx - gapPx
+                val linePx = with(density) { briefStyle.lineHeight.roundToPx().coerceAtLeast(1) }
+                (budgetPx / linePx).coerceIn(4, 16)
+            }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 LumenHeroMedia(
@@ -1489,7 +1525,8 @@ fun LumenBriefCard(
                     onHeroUnavailable = onHeroUnavailable,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(heroHeight),
+                        .weight(1f)
+                        .heightIn(min = heroMin),
                 )
 
                 // Publisher + Follow + actions sit below the image.
@@ -1583,29 +1620,28 @@ fun LumenBriefCard(
                     }
                 }
 
-                // Normal cards leave vertical gestures to the pager. Only unusually
-                // long text / accessibility fonts get scrolling inside the text area.
+                // Fixed postcard body — no inner scroll; size to content (no tall empty gap under brief).
                 key(article.id) {
                     Column(
                         modifier = Modifier
-                            .weight(1f)
                             .fillMaxWidth()
                             .padding(horizontal = Dimens.CardPadding)
-                            .padding(top = 8.dp, bottom = 8.dp)
-                            // Always scrollable: nested pager often under-reports height and
-                            // used to clip the 2nd sentence of a valid 42–52 word brief.
-                            .verticalScroll(rememberScrollState()),
+                            .padding(top = 8.dp, bottom = 6.dp),
                     ) {
                         Text(
                             text = headline,
                             style = headlineStyle,
                             color = feedCardInk,
+                            maxLines = headlineMaxLines,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(titleBodyGap))
                         Text(
                             text = brief,
                             style = briefStyle,
                             color = briefColor,
+                            maxLines = briefMaxLines,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1620,33 +1656,27 @@ fun LumenBriefCard(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Related slot: show strip when loaded; otherwise reserve height so layout
-                // does not jump when related arrives for this story.
-                when {
-                    showRelated && onRelatedOpen != null -> {
-                        RelatedBriefsStrip(
-                            preview = relatedPreview,
-                            thumbUrls = relatedThumbUrls,
-                            onOpen = onRelatedOpen,
-                            ink = feedCardInk,
-                            accent = accent,
-                            surface = Color.Black.copy(alpha = 0.28f),
-                            title = relatedBriefsLabel,
-                            fallbackSubtitle = relatedBriefsSubtitle,
-                            modifier = Modifier.padding(horizontal = Dimens.CardPadding),
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                    !showViralStack -> {
-                        Spacer(modifier = Modifier.height(56.dp))
-                    }
+                // Related only when present — do not reserve empty height that steals brief space.
+                if (showRelated && onRelatedOpen != null) {
+                    RelatedBriefsStrip(
+                        preview = relatedPreview,
+                        thumbUrls = relatedThumbUrls,
+                        onOpen = onRelatedOpen,
+                        ink = feedCardInk,
+                        accent = accent,
+                        surface = Color.Black.copy(alpha = 0.28f),
+                        title = relatedBriefsLabel,
+                        fallbackSubtitle = relatedBriefsSubtitle,
+                        modifier = Modifier.padding(horizontal = Dimens.CardPadding),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = Dimens.CardPadding)
-                        .padding(bottom = 12.dp),
+                        .padding(top = 4.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val isJobCard = article.category == NewsCategory.Jobs ||

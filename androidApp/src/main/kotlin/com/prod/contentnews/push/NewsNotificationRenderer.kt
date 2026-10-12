@@ -63,6 +63,11 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
                     .bigLargeIcon(null as Bitmap?)
                     .setBigContentTitle(title)
                     .setSummaryText(displayBody)
+                    .also { pictureStyle ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            pictureStyle.showBigPictureWhenCollapsed(true)
+                        }
+                    }
             } else {
                 NotificationCompat.BigTextStyle()
                     .setBigContentTitle(title)
@@ -88,7 +93,8 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
                 openPendingIntent,
             )
         if (image != null) {
-            builder.setLargeIcon(image)
+            // Square thumb for collapsed tray; full picture shows when expanded.
+            builder.setLargeIcon(squareThumb(image))
         }
         runCatching {
             NotificationManagerCompat.from(this).notify(trayId, builder.build())
@@ -181,40 +187,69 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
 
     fun downloadBitmap(imageUrl: String, articleId: String = ""): Bitmap? {
         val candidates = pushImageUrlCandidates(imageUrl, articleId)
+        if (candidates.isEmpty()) {
+            Log.w(TAG, "No safe image candidates for push (urlBlank=${imageUrl.isBlank()} articleId=$articleId)")
+            return null
+        }
         for (candidate in candidates) {
             decodeRemoteBitmap(candidate)?.let { return it }
         }
-        Log.w(TAG, "No bitmap for push imageUrl=${imageUrl.take(80)} articleId=$articleId")
+        Log.w(TAG, "All ${candidates.size} push image candidates failed")
         return null
     }
 
     /**
      * Prefer JPEG from our API (OEM BitmapFactory is flaky on CloudFront WebP),
-     * then hosted hero, then any other fallbacks.
+     * then hosted hero / payload URL, then CDN fallbacks.
      */
     private fun pushImageUrlCandidates(imageUrl: String, articleId: String = ""): List<String> {
         val out = linkedSetOf<String>()
+        val trimmed = imageUrl.trim()
         val apiBase = BuildConfig.NEWS_API_BASE_URL.trimEnd('/')
-        val idFromUrl = Regex("""/heroes/([a-fA-F0-9]{16,})\.webp""", RegexOption.IGNORE_CASE)
-            .find(imageUrl)
-            ?.groupValues
-            ?.getOrNull(1)
-            .orEmpty()
-        val id = articleId.trim().ifBlank { idFromUrl }
-        if (id.isNotBlank() && apiBase.isNotBlank()) {
+        val heroId = articleId.trim().ifBlank {
+            Regex("""/heroes/([a-fA-F0-9]{16,})\.""", RegexOption.IGNORE_CASE)
+                .find(trimmed)
+                ?.groupValues
+                ?.getOrNull(1)
+                .orEmpty()
+        }.ifBlank {
+            Regex("""/articles/([a-fA-F0-9-]{8,})/image""")
+                .find(trimmed)
+                ?.groupValues
+                ?.getOrNull(1)
+                .orEmpty()
+        }
+        if (heroId.isNotBlank() && apiBase.isNotBlank()) {
             SafeExternalUrl.sanitizeMedia(
-                "$apiBase/v1/articles/$id/image?w=1200&fmt=jpeg",
+                "$apiBase/v1/articles/$heroId/image?w=1200&fmt=jpeg",
+            )?.let { out.add(it) }
+            SafeExternalUrl.sanitizeMedia(
+                "$apiBase/v1/articles/$heroId/image?w=800&fmt=jpeg",
             )?.let { out.add(it) }
         }
-        SafeExternalUrl.sanitizeMedia(imageUrl)?.let { out.add(it) }
+        SafeExternalUrl.sanitizeMedia(trimmed)?.let { out.add(it) }
+        if (trimmed.startsWith("/heroes/") && apiBase.isNotBlank()) {
+            SafeExternalUrl.sanitizeMedia(
+                apiBase.replace("api.", "cdn.").trimEnd('/') + trimmed,
+            )?.let { out.add(it) }
+            SafeExternalUrl.sanitizeMedia("https://cdn.toobrief.com$trimmed")?.let { out.add(it) }
+        }
         return out.toList()
+    }
+
+    private fun squareThumb(source: Bitmap, size: Int = 256): Bitmap {
+        val edge = minOf(source.width, source.height).coerceAtLeast(1)
+        val x = ((source.width - edge) / 2).coerceAtLeast(0)
+        val y = ((source.height - edge) / 2).coerceAtLeast(0)
+        val cropped = Bitmap.createBitmap(source, x, y, edge, edge)
+        return if (edge == size) cropped else Bitmap.createScaledBitmap(cropped, size, size, true)
     }
 
     private fun decodeRemoteBitmap(safeUrl: String): Bitmap? {
         return runCatching {
             val connection = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
-                readTimeout = 8_000
+                readTimeout = 10_000
                 instanceFollowRedirects = true
                 requestMethod = "GET"
                 setRequestProperty(

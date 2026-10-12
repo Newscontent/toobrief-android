@@ -70,13 +70,14 @@ class FeedSwipeFeelTest {
     fun snapPositionalThreshold_isBelowDefaultHalf() {
         assertTrue(FeedSwipeSnapPositionalThreshold < 0.5f)
         assertTrue(FeedSwipeSnapPositionalThreshold > 0f)
-        // Keep commits easy for light Inshorts-style flicks.
-        assertTrue(FeedSwipeSnapPositionalThreshold <= 0.08f)
+        // Easy commits without mid-card hang/dither.
+        assertTrue(FeedSwipeSnapPositionalThreshold in 0.08f..0.20f)
     }
 
     @Test
-    fun snapSettle_isNearInstantTween() {
-        assertTrue(FeedSwipeSnapDurationMs in 60..140)
-        assertTrue(FeedSwipeFlingFrictionMultiplier >= 2f)
+    fun snapSettle_isContinuousWithoutMidHang() {
+        assertTrue(FeedSwipeSnapDurationMs in 100..180)
+        // Friction must stay moderate so flings do not die mid-page.
+        assertTrue(FeedSwipeFlingFrictionMultiplier in 1.2f..2.0f)
     }
 }

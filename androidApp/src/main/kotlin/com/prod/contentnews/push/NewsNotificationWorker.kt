@@ -31,8 +31,11 @@ class NewsNotificationWorker(context: Context, params: WorkerParameters) : Corou
             }.onFailure { Log.w("NewsNotificationWorker", "Inbox delivery failed", it) }
         }
         val alreadyAttached = inputData.getBoolean("imageAlreadyAttached", false)
-        if (alreadyAttached) return@withContext Result.success()
-        if (imageUrl.isBlank() && articleId.isBlank()) return@withContext Result.success()
+        // Retry photo attach when first post had no bitmap — even if imageUrl was blank,
+        // articleId can still resolve via the API image proxy.
+        if (alreadyAttached || (imageUrl.isBlank() && articleId.isBlank())) {
+            return@withContext Result.success()
+        }
         val renderer = NewsNotificationRenderer(applicationContext)
         val trayId = renderer.trayIdFor(articleId, title, body)
         val manager = applicationContext.getSystemService(NotificationManager::class.java)

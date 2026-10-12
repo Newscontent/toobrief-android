@@ -192,6 +192,11 @@ class FeedViewModel(
     private var backgroundVisiblePosition = 0
     private var readingSessionStarted = false
 
+    /**
+     * Cold open only: build the unread queue once when the process starts.
+     * Mid-session / resume must not auto-inject new stories — user pull-to-refresh
+     * or fully closing and reopening the app is how fresh unread arrives.
+     */
     fun startReadingSession() {
         if (readingSessionStarted) return
         readingSessionStarted = true
@@ -210,18 +215,15 @@ class FeedViewModel(
         stopSpeaking()
     }
 
-    /** Ordinary returns start unread; locks, sharing and deferred deep links keep position. */
+    /** Resume keeps the same card — never auto-refresh unread on return from background. */
     fun onAppForeground(allowFreshFeed: Boolean = true) {
-        val freshVisit = visitPolicy.foreground(kotlin.time.Clock.System.now().toEpochMilliseconds(), allowFreshFeed)
+        // Consume timers; ignore fresh-visit so resume never rebuilds the queue.
+        visitPolicy.foreground(
+            kotlin.time.Clock.System.now().toEpochMilliseconds(),
+            allowFreshFeed = false,
+        )
         val previous = backgroundVisibleArticleId
         backgroundVisibleArticleId = null
-        if (freshVisit && readingSessionStarted) {
-            resetSessionForFreshFeed()
-            _scrollToTopSignal.value += 1
-            refresh(scrollToTop = true, showUserRefreshIndicator = false,
-                announceMessage = false, allowInitialSkeleton = false)
-            return
-        }
         previous?.let { onVisibleArticleChanged(it, backgroundVisiblePosition) }
     }
 
@@ -355,24 +357,8 @@ class FeedViewModel(
                     if (hasLocalForTopic) {
                         val paintMs = kotlin.time.Clock.System.now().toEpochMilliseconds() - switchStartedAt
                         println("feed.hub_switch topic=$resolvedTopic paint_ms=$paintMs local=${localForTopic.size}")
-                        delay(32)
-                        viewModelScope.launch {
-                            if (warmKey(resolvedTopic, prefs.language) !in warmedHubs) runCatching {
-                                refreshNews(
-                                    feedQueryForTopic(resolvedTopic).copy(
-                                        replaceLocalFeed = false,
-                                        maxUnseenPages = 1,
-                                        skipRemoteSync = true,
-                                        skipRssOverlay = true,
-                                    ),
-                                )
-                            }
-                            if (filterArticlesByTopic(allArticles.value, resolvedTopic, prefs).isNotEmpty()) {
-                                warmedHubs += warmKey(resolvedTopic, prefs.language)
-                            }
-                            // Defer neighbor warm so Videos first-clip bandwidth wins.
-                            scheduleWarmAdjacentHubs(resolvedTopic)
-                        }
+                        // Paint cached stories only — do not merge new remote items mid-session.
+                        warmedHubs += warmKey(resolvedTopic, prefs.language)
                         if (localForTopic.size in 1..15) {
                             loadMoreIfNeeded(currentIndex = 0, storyCount = localForTopic.size)
                         }
@@ -434,13 +420,9 @@ class FeedViewModel(
     }
 
     fun refreshIfStale(maxAgeMillis: Long = STALE_FEED_MILLIS) {
-        // Do not silently rebuild the queue while the reader is mid-session —
-        // unlocking the phone must land on the same story. Prefer pull-to-refresh.
-        if (readingSessionStarted && previousVisibleArticleId != null) return
-        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        if (now - lastRefreshEpochMillis >= maxAgeMillis) {
-            refresh(scrollToTop = false, showUserRefreshIndicator = false, announceMessage = false)
-        }
+        // Never auto-refresh while the app is open. Fresh unread arrives on cold start
+        // (startReadingSession) or explicit pull-to-refresh only.
+        return
     }
 
     fun clearRefreshMessage() {

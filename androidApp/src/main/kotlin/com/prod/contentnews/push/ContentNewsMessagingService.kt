@@ -53,15 +53,18 @@ class ContentNewsMessagingService : FirebaseMessagingService() {
             .ifBlank { data["notification_id"].orEmpty() }
         val imageUrl = data["imageUrl"].orEmpty()
             .ifBlank { data["image_url"].orEmpty() }
+            .ifBlank { data["image"].orEmpty() }
+            .ifBlank { data["picture"].orEmpty() }
+            .ifBlank { data["heroImageUrl"].orEmpty() }
+            .ifBlank { message.notification?.imageUrl?.toString().orEmpty() }
         val displayTitle = title.ifBlank { getString(R.string.app_name) }
         if (NewsNotificationRenderer.wasRecentlyPosted(articleId, displayTitle, body)) return
         val renderer = NewsNotificationRenderer(applicationContext)
         // Prefer a hero bitmap on the first tray post so OEMs that delay WorkManager
-        // still show BigPicture. Worker upgrades/retries if this download misses.
-        val bitmap = when {
-            imageUrl.isNotBlank() || articleId.isNotBlank() ->
-                renderer.downloadBitmap(imageUrl, articleId)
-            else -> null
+        // still show BigPicture. Falls back to /v1/articles/{id}/image when URL is missing.
+        val bitmap = renderer.downloadBitmap(imageUrl, articleId)
+        if (bitmap == null) {
+            Log.w(TAG, "Push without image bitmap articleId=$articleId urlBlank=${imageUrl.isBlank()}")
         }
         renderer.showBigPictureNotification(displayTitle, body, articleId, notificationId, bitmap)
         val input = androidx.work.workDataOf(

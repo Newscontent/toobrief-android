@@ -48,10 +48,10 @@ val BrandRed = SparkOcean
 val BrandRedSoft = AccentSoft
 val BrandPinkChip = AccentSoft
 
-/** Feed outer canvas — light paper / true black content plane. */
+/** Feed outer canvas — quiet paper / true black (avoid pure-white AI landing look). */
 val FeedCanvasLight = Color(0xFFF5F6F7)
 val FeedCanvasDark = Color(0xFF000000)
-val FeedCardSurface = Color(0xFFFFFFFF)
+val FeedCardSurface = Color(0xFFFAFAFA)
 val FeedCardSurfaceDark = Color(0xFF0A0A0A)
 val FeedCardInk = Color(0xFF000000)
 val FeedCardInkDark = Color(0xFFFFFFFF)

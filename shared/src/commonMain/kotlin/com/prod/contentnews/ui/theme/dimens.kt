@@ -16,6 +16,6 @@ object Dimens {
     val TopicCellMinHeight = 72.dp
     val SectionSpacing = 12.dp
     val CardPadding = 18.dp
-    /** Soft tactile lift for Spark brief cards. */
-    val CardElevation = 2.dp
+    /** Flat cards — no soft “AI drop shadow” lift. */
+    val CardElevation = 0.dp
 }
