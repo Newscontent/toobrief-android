@@ -8,6 +8,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). Version bumps l
 ## [Unreleased] — 2026-10-11 ClearTake UI + Bedrock cards
 
 ### Added
+- First-six language picker (en, hi, ta, te, mr, bn); English-only launch gate removed
 - Treat `bedrock` (Nova Lite) summaries as ClearTake on the client
 - Discover Spotlight / list use `FallbackHeroImage` (URL retries + publisher/category placeholder — no blank red-line heroes)
 

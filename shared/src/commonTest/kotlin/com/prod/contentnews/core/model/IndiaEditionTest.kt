@@ -11,10 +11,10 @@ class IndiaEditionTest {
     }
 
     @Test
-    fun offersEnglishForProductionLaunch() {
+    fun offersFirstSixLanguagesForProductionLaunch() {
         assertEquals(
-            setOf("en"),
-            AppLanguage.launchLanguages.map { it.languageTag }.toSet(),
+            listOf("en", "hi", "ta", "te", "mr", "bn"),
+            AppLanguage.launchLanguages.map { it.languageTag },
         )
         assertEquals(AppLanguage.launchLanguages, CountryPacks.forRegion(NewsRegion.India).languages)
     }
