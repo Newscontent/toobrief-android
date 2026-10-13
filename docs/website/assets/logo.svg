@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="TooBrief">
-  <rect width="192" height="192" fill="#f20411"/>
-  <text x="96" y="118" text-anchor="middle" font-family="Arial Black, Helvetica Neue, Arial, sans-serif" font-size="72" font-weight="900" fill="#FFFFFF" letter-spacing="-2">TOB</text>
+  <rect width="192" height="192" fill="#f2020f"/>
+  <text x="96.0" y="119" text-anchor="middle"
+        font-family="Arial Black, Helvetica Neue, Arial, sans-serif"
+        font-size="73" font-weight="900" fill="#FFFFFF" letter-spacing="-2">TOB</text>
 </svg>
