@@ -128,6 +128,7 @@ import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.localization.localizedName
 import com.prod.contentnews.core.localization.stripLabelLocalized
 import com.prod.contentnews.ui.components.FeedCardSkeleton
+import com.prod.contentnews.ui.components.TobMark
 import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
@@ -1295,87 +1296,123 @@ private fun SharePostcardCard(
     modifier: Modifier = Modifier,
 ) {
     val postcardRequest = rememberHeroImageRequest(postcard.imageUrl)
+    val ink = feedCardInkColor()
+    val muted = feedCardMutedColor()
+    val accent = feedAccentColor()
+    val body = postcard.shareText.lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .take(4)
+        .joinToString(" ")
+        .ifBlank { "Short news that teaches you something — share with a friend." }
     Card(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = Dimens.CardOuterMargin, vertical = 6.dp),
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
         // No shadow while paging — elevation paints every frame and feels like hang.
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (postcardRequest != null) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top hero — same visual weight as Inshorts story cards.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.42f),
+            ) {
                 AsyncImage(
-                    model = postcardRequest,
-                    contentDescription = postcard.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                AsyncImage(
-                    model = postcard.imageUrl,
+                    model = postcardRequest ?: postcard.imageUrl,
                     contentDescription = postcard.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.25f),
-                                Color.Black.copy(alpha = 0.78f),
-                            ),
-                        ),
-                    ),
-            )
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                    .weight(0.58f)
+                    .padding(horizontal = Dimens.CardPadding)
+                    .padding(top = 12.dp, bottom = 16.dp),
             ) {
-                Text(
-                    text = "TooBrief",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TobMark(size = 22.dp, cornerRadius = 6.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "TooBrief",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = ink,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = postcard.ctaLabel.ifBlank { "Share" },
+                            tint = ink,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = postcard.title.ifBlank { "TooBrief" },
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        color = Color.White,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = ink,
                         fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        lineHeight = 25.sp,
+                        letterSpacing = (-0.15).sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = postcard.shareText.lineSequence().take(2).joinToString(" ").ifBlank {
-                        "Short news that teaches you something — share with a friend."
-                    },
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color.White.copy(alpha = 0.9f),
+                    text = body,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        color = ink.copy(alpha = 0.68f),
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 15.5.sp,
+                        lineHeight = 23.sp,
+                        letterSpacing = 0.1.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
-                    maxLines = 2,
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "Share a brief that teaches something",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = muted.copy(alpha = 0.9f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = onShare,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = feedAccentColor(),
+                        containerColor = accent,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = RoundedCornerShape(Dimens.CardRadius),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
                     Text(
                         text = postcard.ctaLabel.ifBlank { "Share on WhatsApp" },
@@ -1453,7 +1490,7 @@ fun LumenBriefCard(
         onClick = onOpen,
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = Dimens.CardOuterMargin, vertical = 6.dp),
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
         // Flat during swipe — Material elevation shadows stall mid-fling on many OEMs.
@@ -1466,15 +1503,15 @@ fun LumenBriefCard(
             val brief = remember(article) { article.feedBodyText(wordLimit = FEED_SUMMARY_WORD_LIMIT) }
             val attribution = article.feedAttributionLine()
             val sans = MaterialTheme.typography.bodyLarge.fontFamily
-            val headlineMaxLines = 4
-            val titleBodyGap = 4.dp
-            // Pulse: glanceable bold title + readable brief — tight vertical metrics.
+            val headlineMaxLines = 3
+            // Inshorts-like air between bold title and charcoal body.
+            val titleBodyGap = 10.dp
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (expandedLayout) 22.sp else 20.sp,
-                lineHeight = if (expandedLayout) 26.sp else 24.sp,
-                letterSpacing = (-0.1).sp,
+                fontSize = if (expandedLayout) 21.sp else 20.sp,
+                lineHeight = if (expandedLayout) 27.sp else 25.sp,
+                letterSpacing = (-0.15).sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = LineHeightStyle(
                     alignment = LineHeightStyle.Alignment.Center,
@@ -1484,37 +1521,39 @@ fun LumenBriefCard(
             val briefStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
-                fontSize = if (expandedLayout) 16.sp else 15.sp,
-                lineHeight = if (expandedLayout) 22.sp else 20.5.sp,
-                letterSpacing = 0.sp,
+                fontSize = if (expandedLayout) 16.sp else 15.5.sp,
+                // ~1.5× leading — readable paragraph rhythm like Inshorts.
+                lineHeight = if (expandedLayout) 24.sp else 23.sp,
+                letterSpacing = 0.1.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = LineHeightStyle(
                     alignment = LineHeightStyle.Alignment.Center,
                     trim = LineHeightStyle.Trim.Both,
                 ),
             )
-            val briefColor = feedCardInk.copy(alpha = 0.88f)
+            // Soft charcoal — high contrast title, easier long-read body.
+            val briefColor = feedCardInk.copy(alpha = 0.68f)
             val attributionStyle = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = sans,
                 fontSize = metaSize,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.15.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = 0.1.sp,
             )
             val textWidth = with(density) { (maxWidth - Dimens.CardPadding * 2).roundToPx().coerceAtLeast(1) }
             val textConstraints = Constraints(maxWidth = textWidth)
-            val chromeHeight = 44.dp
+            val chromeHeight = 48.dp
             val stackHeight = if (showViralStack) 64.dp else 0.dp
             // Only subtract related height when the strip is actually shown.
             val relatedHeight = if (showRelated) 64.dp else 0.dp
-            val footerHeight = 40.dp
+            val footerHeight = 36.dp
             // Hero flexes with weight(1f) to eat leftover height (no empty white under footer).
-            val heroMin = minOf(maxWidth * 0.42f, 150.dp)
+            val heroMin = minOf(maxWidth * 0.40f, 148.dp)
             // Budget text assuming a mid-size hero so the brief still fits without scroll.
-            val plannedHero = minOf(maxWidth * 2f / 3f, maxHeight * 0.38f, 300.dp)
+            val plannedHero = minOf(maxWidth * 2f / 3f, maxHeight * 0.40f, 300.dp)
             val bodyAvailableHeight = (
                 maxHeight - plannedHero - chromeHeight - footerHeight - relatedHeight - stackHeight
                 ).coerceAtLeast(0.dp)
-            val textBlockPadding = 6.dp
+            val textBlockPadding = 8.dp
             val briefMaxLines = remember(
                 headline,
                 headlineStyle,
@@ -1551,11 +1590,11 @@ fun LumenBriefCard(
                         .heightIn(min = heroMin),
                 )
 
-                // Publisher + Follow + actions sit below the image.
+                // Publisher + Follow + actions sit below the image (Inshorts chrome row).
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 0.dp),
+                        .padding(start = Dimens.CardPadding, end = 6.dp, top = 10.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -1642,13 +1681,13 @@ fun LumenBriefCard(
                     }
                 }
 
-                // Fixed postcard body — tight title↔brief rhythm (no airy gaps).
+                // Postcard body — bold title, charcoal brief, generous leading.
                 key(article.id) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = Dimens.CardPadding)
-                            .padding(top = 2.dp, bottom = 4.dp),
+                            .padding(top = 6.dp, bottom = 8.dp),
                     ) {
                         Text(
                             text = headline,
@@ -1698,7 +1737,7 @@ fun LumenBriefCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = Dimens.CardPadding)
-                        .padding(top = 4.dp, bottom = 12.dp),
+                        .padding(top = 2.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val isJobCard = article.category == NewsCategory.Jobs ||
@@ -1738,7 +1777,8 @@ fun LumenBriefCard(
                     Text(
                         text = attribution,
                         style = attributionStyle,
-                        color = muted,
+                        // Light meta line like Inshorts time | author | source.
+                        color = muted.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),

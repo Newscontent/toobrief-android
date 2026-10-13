@@ -433,7 +433,7 @@ private fun RouteGlyph(route: TopLevelRoute, selected: Boolean) {
             TopLevelRoute.Profile -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
         },
         contentDescription = null,
-        modifier = Modifier.size(24.dp),
+        modifier = Modifier.size(22.dp),
     )
 }
 
