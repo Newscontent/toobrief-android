@@ -71,13 +71,13 @@ class FeedSwipeFeelTest {
         assertTrue(FeedSwipeSnapPositionalThreshold < 0.5f)
         assertTrue(FeedSwipeSnapPositionalThreshold > 0f)
         // Easy commits without mid-card hang/dither.
-        assertTrue(FeedSwipeSnapPositionalThreshold in 0.08f..0.20f)
+        assertTrue(FeedSwipeSnapPositionalThreshold in 0.08f..0.18f)
     }
 
     @Test
     fun snapSettle_isContinuousWithoutMidHang() {
-        assertTrue(FeedSwipeSnapDurationMs in 100..180)
-        // Friction must stay moderate so flings do not die mid-page.
-        assertTrue(FeedSwipeFlingFrictionMultiplier in 1.2f..2.0f)
+        assertTrue(FeedSwipeSnapDurationMs in 90..160)
+        // Friction must stay low so flings do not die mid-page before snap.
+        assertTrue(FeedSwipeFlingFrictionMultiplier in 1.1f..1.45f)
     }
 }

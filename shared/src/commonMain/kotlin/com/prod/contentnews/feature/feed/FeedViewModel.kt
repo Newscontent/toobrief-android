@@ -1244,9 +1244,9 @@ class FeedViewModel(
     }
 
     private var relatedJob: Job? = null
+    /** Warm cache only — never observed by Compose (avoids feed recomposition storms). */
     private val relatedCache = linkedMapOf<String, List<Article>>()
-    private val _relatedByArticleId = MutableStateFlow<Map<String, List<Article>>>(emptyMap())
-    val relatedByArticleId = _relatedByArticleId.asStateFlow()
+    private val relatedInFlight = mutableSetOf<String>()
 
     fun loadRelatedArticles(articleId: String, setVisible: Boolean = true) {
         val id = articleId.trim()
@@ -1255,7 +1255,6 @@ class FeedViewModel(
             val prefs = preferencesRepository.preferences.first()
             val key = "$id:${prefs.language.languageTag}"
             relatedCache[key]?.let { cached ->
-                _relatedByArticleId.value = _relatedByArticleId.value + (id to cached)
                 if (setVisible) {
                     _relatedForArticleId.value = id
                     _relatedArticles.value = cached
@@ -1263,10 +1262,29 @@ class FeedViewModel(
                 }
                 return@launch
             }
+            if (!relatedInFlight.add(key)) {
+                // Prefetch already running — visible settle waits for that fill instead of a duplicate call.
+                if (!setVisible) return@launch
+                _relatedForArticleId.value = id
+                _relatedLoading.value = false
+                var spins = 0
+                while (relatedCache[key] == null && key in relatedInFlight && spins < 80) {
+                    kotlinx.coroutines.delay(40)
+                    spins++
+                }
+                relatedCache[key]?.let { cached ->
+                    if (_relatedForArticleId.value == id) {
+                        _relatedArticles.value = cached
+                        _relatedLoading.value = false
+                    }
+                    return@launch
+                }
+                if (!relatedInFlight.add(key)) return@launch
+            }
             if (setVisible) {
                 _relatedForArticleId.value = id
                 // Keep previous related on screen until this article's fetch lands — no empty pop.
-                _relatedLoading.value = _relatedByArticleId.value[id].isNullOrEmpty()
+                _relatedLoading.value = false
             }
             try {
                 val related = (remoteDataSource?.fetchRelatedArticles(
@@ -1277,7 +1295,7 @@ class FeedViewModel(
                     relatedCache[key] = it
                     while (relatedCache.size > 48) relatedCache.remove(relatedCache.keys.first())
                 }
-                _relatedByArticleId.value = _relatedByArticleId.value + (id to related)
+                // Prefetch warms [relatedCache] only — do not publish UI state for off-screen cards.
                 if (setVisible && _relatedForArticleId.value == id) {
                     _relatedArticles.value = related
                 }
@@ -1286,18 +1304,18 @@ class FeedViewModel(
             } catch (_: Exception) {
                 // Optional recommendations must never interrupt reading.
             } finally {
+                relatedInFlight.remove(key)
                 if (setVisible && _relatedForArticleId.value == id) _relatedLoading.value = false
             }
         }
     }
 
-    /** Prefetch related for upcoming pager pages so the rail is ready before settle. */
+    /** Prefetch related for the next pager page into [relatedCache] (no Compose invalidation). */
     fun prefetchRelatedArticles(articleIds: List<String>) {
         articleIds.forEach { id ->
             val trimmed = id.trim()
-            if (trimmed.isNotEmpty() && _relatedByArticleId.value[trimmed] == null) {
-                loadRelatedArticles(trimmed, setVisible = false)
-            }
+            if (trimmed.isEmpty()) return@forEach
+            loadRelatedArticles(trimmed, setVisible = false)
         }
     }
 
@@ -1316,7 +1334,7 @@ class FeedViewModel(
         _relatedForArticleId.value = null
         _relatedArticles.value = emptyList()
         _relatedLoading.value = false
-        // Keep relatedByArticleId cache warm across hub switches.
+        // Keep relatedCache warm across hub switches.
     }
 
     fun loadStoryStack(articleId: String) {

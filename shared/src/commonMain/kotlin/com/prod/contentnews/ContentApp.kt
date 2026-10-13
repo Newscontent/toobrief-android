@@ -219,13 +219,14 @@ fun ContentApp(
                     )
                 }
             } else {
-                val navContainer = MaterialTheme.colorScheme.surface
+                val onFeed = selectedTab == TopLevelRoute.Feed
+                val navContainer = if (onFeed) feedCanvas else MaterialTheme.colorScheme.surface
                 val navContent = MaterialTheme.colorScheme.onSurface
-                val navMuted = MaterialTheme.colorScheme.onSurfaceVariant
+                val navMuted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                 val navAccent = feedAccentColor()
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    containerColor = if (selectedTab == TopLevelRoute.Feed) {
+                    containerColor = if (onFeed) {
                         feedCanvas
                     } else {
                         MaterialTheme.colorScheme.background
@@ -235,10 +236,11 @@ fun ContentApp(
                         NavigationBar(
                             modifier = Modifier
                                 .windowInsetsPadding(WindowInsets.navigationBars)
-                                .height(64.dp),
+                                .height(68.dp),
                             windowInsets = WindowInsets(0.dp),
                             containerColor = navContainer,
                             contentColor = navContent,
+                            tonalElevation = 0.dp,
                         ) {
                             TopLevelRoute.entries.forEach { route ->
                                 val selected = selectedTab == route
@@ -250,7 +252,8 @@ fun ContentApp(
                                             route.label(appStrings),
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontSize = 11.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                letterSpacing = 0.2.sp,
                                             ),
                                         )
                                     },
@@ -390,18 +393,22 @@ private fun AppNavigationRail(
     appStrings: AppStrings,
 ) {
     NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = feedCanvasColor(),
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         TopLevelRoute.entries.forEach { route ->
+            val selected = selectedTab == route
             NavigationRailItem(
-                selected = selectedTab == route,
+                selected = selected,
                 onClick = { onSelectedTab(route) },
-                icon = { RouteGlyph(route, selectedTab == route) },
+                icon = { RouteGlyph(route, selected) },
                 label = {
                     Text(
                         route.label(appStrings),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
@@ -426,7 +433,7 @@ private fun RouteGlyph(route: TopLevelRoute, selected: Boolean) {
             TopLevelRoute.Profile -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
         },
         contentDescription = null,
-        modifier = Modifier.size(22.dp),
+        modifier = Modifier.size(24.dp),
     )
 }
 

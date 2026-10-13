@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +32,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.prod.contentnews.ui.theme.TobMarkRed
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardInkColor
@@ -42,11 +40,8 @@ import com.prod.contentnews.ui.theme.sparkRewardColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Launcher / splash mark red — matches mipmap ic_launcher background. */
-private val TooBriefLogoRed = TobMarkRed
-
 /**
- * Spark Startup Ignition: TOB tile charges (scale), wordmark rises, Charge→Citron progress.
+ * Pulse Startup Ignition: TOB tile charges (scale), wordmark rises, Ocean→Citron progress.
  */
 @Composable
 fun StartupLoadingScreen(
@@ -110,22 +105,22 @@ fun StartupLoadingScreen(
                     scaleY = markScale.value
                 },
             ) {
-                TooBriefMark()
+                TobMark(size = 72.dp, cornerRadius = 16.dp)
             }
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = "TooBrief",
                 color = ink,
                 style = MaterialTheme.typography.headlineMedium,
-                fontSize = 36.sp,
+                fontSize = 38.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.sp,
+                letterSpacing = (-0.2).sp,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Brief. Clear. Local.",
                 color = muted,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
             )
             Spacer(modifier = Modifier.height(28.dp))
             IgnitionProgress(
@@ -134,30 +129,10 @@ fun StartupLoadingScreen(
                 tip = citron,
                 track = muted.copy(alpha = 0.22f),
                 modifier = Modifier
-                    .width(160.dp)
-                    .height(3.dp),
+                    .width(168.dp)
+                    .height(4.dp),
             )
         }
-    }
-}
-
-/** Matches the Play/home launcher mark: red tile + white TOB. */
-@Composable
-private fun TooBriefMark() {
-    Box(
-        modifier = Modifier
-            .size(64.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(TooBriefLogoRed),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = "TOB",
-            color = Color.White,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-        )
     }
 }
 

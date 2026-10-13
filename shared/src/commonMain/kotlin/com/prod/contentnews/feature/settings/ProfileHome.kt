@@ -72,6 +72,7 @@ import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.model.displayNameForFollowedPublisher
+import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.emberProgressVisual
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
@@ -90,7 +91,7 @@ internal enum class ProfileDestination {
     Legal,
 }
 
-private val ProfilePanelRadius = RoundedCornerShape(18.dp)
+private val ProfilePanelRadius = RoundedCornerShape(Dimens.CardRadius)
 private val ProfileChipRadius = RoundedCornerShape(12.dp)
 
 @Composable
@@ -238,13 +239,13 @@ internal fun ProfileHomeContent(
                     text = "TooBrief",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = ink.copy(alpha = 0.35f),
-                    letterSpacing = 0.5.sp,
+                    color = ink.copy(alpha = 0.42f),
+                    letterSpacing = 0.4.sp,
                 )
                 Text(
                     text = "Brief. Clear. Local.",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = muted.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted.copy(alpha = 0.85f),
                 )
             }
         }

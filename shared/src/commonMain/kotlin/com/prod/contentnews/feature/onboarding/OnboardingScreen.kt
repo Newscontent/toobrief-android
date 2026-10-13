@@ -48,6 +48,7 @@ import com.prod.contentnews.core.localization.LocalizedStrings
 import com.prod.contentnews.core.model.AppLanguage
 import com.prod.contentnews.core.model.InterestCard
 import com.prod.contentnews.core.model.UserNewsPreferences
+import com.prod.contentnews.platform.rememberNotificationPermissionRequester
 import com.prod.contentnews.ui.components.CityPicker
 import com.prod.contentnews.ui.components.InterestCardGrid
 import com.prod.contentnews.ui.theme.Dimens
@@ -55,6 +56,11 @@ import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
+
+private enum class OnboardingPhase {
+    Welcome,
+    Setup,
+}
 
 private enum class OnboardingStep {
     Language,
@@ -76,6 +82,7 @@ fun OnboardingRoute(
     }
     val preferences by viewModel.preferences.collectAsState(initial = UserNewsPreferences())
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
+    var phase by remember { mutableStateOf(OnboardingPhase.Welcome) }
     var step by remember { mutableStateOf(OnboardingStep.Language) }
     var selectedInterests by remember {
         mutableStateOf(
@@ -93,9 +100,21 @@ fun OnboardingRoute(
         viewModel.completeOnboarding(interests, city)
         onComplete()
     }
+    val requestNotifications = rememberNotificationPermissionRequester { granted ->
+        viewModel.setNotificationsEnabled(granted)
+    }
     val canvas = feedCanvasColor()
     val ink = feedCardInkColor()
     val muted = feedCardMutedColor()
+
+    if (phase == OnboardingPhase.Welcome) {
+        WelcomeIntroScreen(
+            onFinished = { phase = OnboardingPhase.Setup },
+            onRequestNotifications = requestNotifications,
+            modifier = modifier,
+        )
+        return
+    }
 
     Column(
         modifier = modifier
@@ -104,9 +123,9 @@ fun OnboardingRoute(
     ) {
         Text(
             text = "TooBrief",
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = ink,
-            modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal, vertical = 14.dp),
         )
         StepTheatre(
             current = step.ordinal + 1,
@@ -240,7 +259,7 @@ private fun PrimaryCta(
         ),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -317,20 +336,22 @@ private fun LanguageRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = OnboardingRowMin)
+            .clip(RoundedCornerShape(Dimens.ChipRadius))
+            .background(if (selected) accent.copy(alpha = 0.12f) else Color.Transparent)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = language.nativeName,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = ink,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (selected) accent else ink,
             )
             Text(
                 text = language.displayName,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = muted,
             )
         }
@@ -339,7 +360,7 @@ private fun LanguageRow(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
     }

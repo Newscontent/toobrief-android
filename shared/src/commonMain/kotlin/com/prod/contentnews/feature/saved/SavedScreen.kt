@@ -43,6 +43,7 @@ import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
+import com.prod.contentnews.ui.theme.feedCardSurfaceColor
 import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.rememberHeroImageRequest
@@ -119,14 +120,18 @@ private fun SavedArticleRow(
         placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )
 
+    val surface = feedCardSurfaceColor()
+    val ink = feedCardInkColor()
+    val muted = feedCardMutedColor()
+    val accent = feedAccentColor()
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
         shape = RoundedCornerShape(Dimens.CardRadius),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = surface),
         elevation = CardDefaults.cardElevation(defaultElevation = Dimens.CardElevation),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -135,7 +140,7 @@ private fun SavedArticleRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(76.dp)
                     .clip(RoundedCornerShape(Dimens.ChipRadius)),
             ) {
                 if (imageRequest != null) {
@@ -159,22 +164,23 @@ private fun SavedArticleRow(
             ) {
                 Text(
                     text = article.headline.sanitizeNewsText(),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = ink,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "${article.publisher.name} · ${article.relativePublishedTime()}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = muted,
                 )
             }
             IconButton(onClick = onRemove) {
                 Icon(
                     Icons.Filled.Bookmark,
                     contentDescription = "Remove bookmark",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = accent,
                 )
             }
         }

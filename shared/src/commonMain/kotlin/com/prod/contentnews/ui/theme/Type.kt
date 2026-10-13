@@ -18,6 +18,7 @@ import com.prod.contentnews.shared.generated.resources.newsreader_regular
 import com.prod.contentnews.shared.generated.resources.newsreader_semibold
 import org.jetbrains.compose.resources.Font
 
+/** @deprecated Pulse uses Manrope everywhere; kept for binary compatibility. */
 @Composable
 fun lumenSerifFamily(): FontFamily = FontFamily(
     Font(Res.font.newsreader_regular, weight = FontWeight.Normal),
@@ -34,45 +35,47 @@ fun lumenSansFamily(): FontFamily = FontFamily(
     Font(Res.font.manrope_bold, weight = FontWeight.Bold),
 )
 
-/** Spark System typography — Manrope UI/feed; Newsreader long-form only. */
+/** Pulse typography — Manrope for all roles (one standard family across the app). */
 @Composable
 fun sparkTypography(scale: Float = 1f): Typography = lumenTypography(scale)
 
 /** @deprecated Prefer [sparkTypography]. */
 @Composable
 fun lumenTypography(scale: Float = 1f): Typography {
-    val serif = lumenSerifFamily()
     val sans = lumenSansFamily()
-    return remember(serif, sans, scale) {
+    return remember(sans, scale) {
         val s = scale.coerceIn(0.85f, 1.4f)
         Typography(
             headlineMedium = TextStyle(
-                fontFamily = serif,
+                fontFamily = sans,
                 fontWeight = FontWeight.Bold,
                 fontSize = (28 * s).sp,
                 lineHeight = (34 * s).sp,
+                letterSpacing = (-0.2).sp,
             ),
             headlineSmall = TextStyle(
-                fontFamily = serif,
+                fontFamily = sans,
                 fontWeight = FontWeight.Bold,
                 fontSize = (24 * s).sp,
                 lineHeight = (30 * s).sp,
+                letterSpacing = (-0.15).sp,
             ),
             titleLarge = TextStyle(
-                fontFamily = serif,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = sans,
+                fontWeight = FontWeight.Bold,
                 fontSize = (22 * s).sp,
                 lineHeight = (28 * s).sp,
+                letterSpacing = (-0.1).sp,
             ),
             titleMedium = TextStyle(
                 fontFamily = sans,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = (17 * s).sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = (18 * s).sp,
                 lineHeight = (24 * s).sp,
             ),
             titleSmall = TextStyle(
                 fontFamily = sans,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = (14 * s).sp,
                 lineHeight = (20 * s).sp,
             ),
@@ -86,8 +89,8 @@ fun lumenTypography(scale: Float = 1f): Typography {
             bodyMedium = TextStyle(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
-                fontSize = (14 * s).sp,
-                lineHeight = (21 * s).sp,
+                fontSize = (15 * s).sp,
+                lineHeight = (22 * s).sp,
                 letterSpacing = 0.sp,
             ),
             bodySmall = TextStyle(
@@ -134,14 +137,14 @@ val Typography = Typography(
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
         lineHeight = 24.sp,
     ),
     bodyLarge = TextStyle(
@@ -154,8 +157,8 @@ val Typography = Typography(
     bodyMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
         letterSpacing = 0.sp,
     ),
 )
@@ -166,8 +169,8 @@ fun scaledTypography(scale: Float): Typography {
         headlineMedium = Typography.headlineMedium.copy(fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp),
         headlineSmall = Typography.headlineSmall.copy(fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp),
         titleLarge = Typography.titleLarge.copy(fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp),
-        titleMedium = Typography.titleMedium.copy(fontSize = (17 * scale).sp, lineHeight = (24 * scale).sp),
+        titleMedium = Typography.titleMedium.copy(fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp),
         bodyLarge = Typography.bodyLarge.copy(fontSize = (16.5f * scale).sp, lineHeight = (25 * scale).sp),
-        bodyMedium = Typography.bodyMedium.copy(fontSize = (14 * scale).sp, lineHeight = (21 * scale).sp),
+        bodyMedium = Typography.bodyMedium.copy(fontSize = (15 * scale).sp, lineHeight = (22 * scale).sp),
     )
 }

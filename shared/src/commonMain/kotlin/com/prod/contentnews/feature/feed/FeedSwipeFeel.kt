@@ -1,7 +1,7 @@
 package com.prod.contentnews.feature.feed
 
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.Modifier
@@ -11,30 +11,30 @@ import kotlin.math.absoluteValue
  * Inshorts / Reels-style vertical paging: full-screen pages, continuous snap on release.
  * Keep transforms off the draw path — plain pager translation is the fastest feel.
  *
- * Avoid ultra-high fling friction: it kills velocity mid-card and feels like a hang
- * before the snap finishes.
+ * Hang mid-swipe usually means fling friction killed velocity before the page
+ * boundary, then snap started late. Keep friction low and snap take-over fast.
  */
 
-/** Continuous settle — long enough to bridge mid-page without a pause. */
-const val FeedSwipeSnapDurationMs = 140
+/** Brief settle — starts immediately (LinearOutSlowIn) so there is no dead pause. */
+const val FeedSwipeSnapDurationMs = 120
 
-/** Smooth lock-in (no abrupt stop mid-swipe). */
+/** Fast take-over after release / fling end (no FastOut slow start). */
 val FeedSwipeSnapSpec: AnimationSpec<Float> = tween(
     durationMillis = FeedSwipeSnapDurationMs,
-    easing = FastOutSlowInEasing,
+    easing = LinearOutSlowInEasing,
 )
 
 /**
  * Commit once drag passes this fraction of page size.
- * Low enough for light flicks, high enough to avoid mid-card dither.
+ * Low enough for light flicks; avoids dither without waiting for mid-card stop.
  */
-const val FeedSwipeSnapPositionalThreshold = 0.12f
+const val FeedSwipeSnapPositionalThreshold = 0.10f
 
 /**
- * Moderate friction keeps fling momentum through the middle of the card
- * so the snap takes over without a dead hang.
+ * Low friction keeps fling alive through the middle of the card so snap
+ * inherits momentum instead of a hang-then-snap.
  */
-const val FeedSwipeFlingFrictionMultiplier = 1.55f
+const val FeedSwipeFlingFrictionMultiplier = 1.25f
 
 /** Scale at full page offset (leaving / approaching) — next-brief tease. */
 const val ReelSnapMinScale = 0.90f

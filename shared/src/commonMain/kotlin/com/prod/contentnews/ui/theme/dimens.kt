@@ -5,8 +5,8 @@ import androidx.compose.ui.unit.dp
 object Dimens {
     val ScreenHorizontal = 16.dp
     val ScreenHorizontalWide = 20.dp
-    /** Spark story card — premium paper radius. */
-    val CardRadius = 24.dp
+    /** Pulse story card — tight photo-led radius. */
+    val CardRadius = 12.dp
     val CardOuterMargin = 12.dp
     val ChipRadius = 10.dp
     val FieldRadius = 10.dp
@@ -16,6 +16,6 @@ object Dimens {
     val TopicCellMinHeight = 72.dp
     val SectionSpacing = 12.dp
     val CardPadding = 18.dp
-    /** Flat cards — no soft “AI drop shadow” lift. */
-    val CardElevation = 0.dp
+    /** Soft lift on story surfaces only — not decorative chrome cards. */
+    val CardElevation = 2.dp
 }

@@ -92,8 +92,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -127,6 +129,7 @@ import com.prod.contentnews.core.localization.localizedName
 import com.prod.contentnews.core.localization.stripLabelLocalized
 import com.prod.contentnews.ui.components.FeedCardSkeleton
 import com.prod.contentnews.ui.theme.Dimens
+import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.BriefSparkBurst
@@ -214,7 +217,6 @@ fun FeedRoute(
     val sharePromptArticleId by viewModel.sharePromptArticleId.collectAsState()
     val relatedArticles by viewModel.relatedArticles.collectAsState()
     val relatedForArticleId by viewModel.relatedForArticleId.collectAsState()
-    val relatedByArticleId by viewModel.relatedByArticleId.collectAsState()
     val stackArticles by viewModel.stackArticles.collectAsState()
     val stackForArticleId by viewModel.stackForArticleId.collectAsState()
     val stackDeckTitle by viewModel.stackDeckTitle.collectAsState()
@@ -506,31 +508,38 @@ fun FeedRoute(
                         }
 
                         val visiblePageKey = feedPages.getOrNull(pagerState.settledPage)?.stableKey()
+                        // Track visibility immediately; defer network-heavy related/stack until
+                        // the pager is idle so swipe frames stay free of settle jank.
                         LaunchedEffect(pagerState.settledPage, visiblePageKey) {
                             val page = feedPages.getOrNull(pagerState.settledPage)
                             viewModel.onVisiblePageChanged(page, pagerState.settledPage)
-                            val story = (page as? FeedPage.Story)?.article
-                            if (story != null) {
-                                if (story.isViralStack) {
-                                    viewModel.loadStoryStack(story.id)
-                                } else {
-                                    viewModel.clearStackArticles()
-                                    viewModel.loadRelatedArticles(story.id)
+                        }
+                        LaunchedEffect(pagerState.settledPage, visiblePageKey, feedPages.size) {
+                            snapshotFlow { pagerState.isScrollInProgress }
+                                .collect { scrolling ->
+                                    if (scrolling) return@collect
+                                    val page = feedPages.getOrNull(pagerState.settledPage)
+                                    val story = (page as? FeedPage.Story)?.article
+                                    if (story != null) {
+                                        if (story.isViralStack) {
+                                            viewModel.loadStoryStack(story.id)
+                                        } else {
+                                            viewModel.clearStackArticles()
+                                            viewModel.loadRelatedArticles(story.id)
+                                        }
+                                    }
+                                    // Warm only the next story — current is loaded above.
+                                    val nextStory = (feedPages.getOrNull(pagerState.settledPage + 1) as? FeedPage.Story)
+                                        ?.article
+                                        ?.takeIf { !it.isViralStack }
+                                    if (nextStory != null) {
+                                        viewModel.prefetchRelatedArticles(listOf(nextStory.id))
+                                    }
                                 }
-                            }
                         }
                         LaunchedEffect(pagerState.settledPage, articles.size) {
+                            if (pagerState.isScrollInProgress) return@LaunchedEffect
                             viewModel.loadMoreIfNeeded(pagerState.settledPage, articles.size)
-                        }
-                        LaunchedEffect(pagerState.settledPage, feedPages.size) {
-                            val ids = buildList {
-                                for (offset in 0..2) {
-                                    val idx = pagerState.settledPage + offset
-                                    val story = (feedPages.getOrNull(idx) as? FeedPage.Story)?.article
-                                    if (story != null && !story.isViralStack) add(story.id)
-                                }
-                            }
-                            viewModel.prefetchRelatedArticles(ids)
                         }
 
                         val haptic = LocalHapticFeedback.current
@@ -703,9 +712,9 @@ fun FeedRoute(
                                                         ) {
                                                             Text(
                                                                 text = if (loadError) "You're offline or the feed is unavailable" else "You're caught up",
-                                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                                style = MaterialTheme.typography.titleLarge.copy(
                                                                     color = feedCardInkColor(),
-                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    fontWeight = FontWeight.Bold,
                                                                 ),
                                                                 textAlign = TextAlign.Center,
                                                             )
@@ -713,13 +722,20 @@ fun FeedRoute(
                                                             Text(
                                                                 text = if (loadError) "More stories couldn't load. Check your connection and retry."
                                                                     else "These are all the available stories in this category. Refresh for new briefs or explore another category.",
-                                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                                style = MaterialTheme.typography.bodyLarge.copy(
                                                                     color = feedCardMutedColor(),
                                                                 ),
                                                                 textAlign = TextAlign.Center,
                                                             )
+                                                            Spacer(modifier = Modifier.height(16.dp))
                                                             TextButton(onClick = { viewModel.refresh(scrollToTop = true) }) {
-                                                                Text("Refresh")
+                                                                Text(
+                                                                    "Refresh",
+                                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = feedAccent,
+                                                                    ),
+                                                                )
                                                             }
                                                         }
                                                     }
@@ -825,14 +841,11 @@ fun FeedRoute(
                                                             expandedLayout = expandedLayout,
                                                             feedCardSurface = feedCardSurface,
                                                             feedCardInk = feedCardInk,
-                                                            relatedPreview = (
-                                                                relatedByArticleId[article.id]
-                                                                    ?: relatedArticles.takeIf { relatedForArticleId == article.id }
-                                                                )?.firstOrNull(),
-                                                            relatedThumbUrls = (
-                                                                relatedByArticleId[article.id]
-                                                                    ?: relatedArticles.takeIf { relatedForArticleId == article.id }
-                                                                )
+                                                            relatedPreview = relatedArticles
+                                                                .takeIf { relatedForArticleId == article.id }
+                                                                ?.firstOrNull(),
+                                                            relatedThumbUrls = relatedArticles
+                                                                .takeIf { relatedForArticleId == article.id }
                                                                 ?.mapNotNull { related ->
                                                                     related.thumbnailUrl
                                                                         ?: related.imageUrl
@@ -868,10 +881,8 @@ fun FeedRoute(
                                                             },
                                                             onRelatedOpen = if (
                                                                 !article.isViralStack &&
-                                                                (
-                                                                    !relatedByArticleId[article.id].isNullOrEmpty() ||
-                                                                        (relatedForArticleId == article.id && relatedArticles.isNotEmpty())
-                                                                )
+                                                                relatedForArticleId == article.id &&
+                                                                relatedArticles.isNotEmpty()
                                                             ) {
                                                                 {
                                                                     viewModel.openRelatedDeck(article.id)
@@ -1208,6 +1219,7 @@ private fun FeedTopicStrip(
     language: com.prod.contentnews.core.model.AppLanguage = com.prod.contentnews.core.model.AppLanguage.English,
 ) {
     val accent = feedAccentColor()
+    val soft = accentSoftColor()
     val muted = feedCardMutedColor()
     val ink = feedCardInkColor()
     Row(
@@ -1215,8 +1227,8 @@ private fun FeedTopicStrip(
             .fillMaxWidth()
             .background(feedCanvasColor())
             .horizontalScroll(scrollState)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         topics.forEach { topic ->
@@ -1230,35 +1242,33 @@ private fun FeedTopicStrip(
                 }
                 val isMindFuel = topic == FeedHub.DailyRitual.displayName
                 val underlineWidth by animateDpAsState(
-                    targetValue = if (selected) 24.dp else 0.dp,
+                    targetValue = if (selected) 28.dp else 0.dp,
                     animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
                     label = "hubUnderline",
                 )
                 val labelWeight by animateFloatAsState(
                     targetValue = if (selected) 1f else 0f,
-                    animationSpec = tween(180),
+                    animationSpec = tween(160),
                     label = "hubLabelWeight",
                 )
                 Column(
                     modifier = Modifier
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .heightIn(min = Dimens.MinTouch)
+                        .clip(RoundedCornerShape(Dimens.ChipRadius))
+                        .background(if (selected) soft else Color.Transparent)
                         .clickable { onTopicSelected(topic) }
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         text = if (isMindFuel) "Mind Fuel" else stripLabelLocalized(topic, language),
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) {
-                                if (isMindFuel) accent else ink
-                            } else {
-                                muted
-                            },
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) accent else muted,
                             fontSize = if (expandedLayout) 14.sp else 13.sp,
-                            letterSpacing = (0.1f + labelWeight * 0.15f).sp,
+                            letterSpacing = (0.1f + labelWeight * 0.12f).sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
@@ -1267,7 +1277,7 @@ private fun FeedTopicStrip(
                     Spacer(modifier = Modifier.height(2.dp))
                     Box(
                         modifier = Modifier
-                            .height(2.5.dp)
+                            .height(3.dp)
                             .width(underlineWidth)
                             .background(if (selected) accent else Color.Transparent, RoundedCornerShape(2.dp)),
                     )
@@ -1289,6 +1299,7 @@ private fun SharePostcardCard(
         modifier = modifier.fillMaxSize(),
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
+        // No shadow while paging — elevation paints every frame and feels like hang.
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1445,7 +1456,8 @@ fun LumenBriefCard(
             .padding(horizontal = 10.dp, vertical = 4.dp),
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = feedCardSurface),
-        elevation = CardDefaults.cardElevation(defaultElevation = Dimens.CardElevation),
+        // Flat during swipe — Material elevation shadows stall mid-fling on many OEMs.
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val density = LocalDensity.current
@@ -1455,23 +1467,33 @@ fun LumenBriefCard(
             val attribution = article.feedAttributionLine()
             val sans = MaterialTheme.typography.bodyLarge.fontFamily
             val headlineMaxLines = 4
-            val titleBodyGap = 8.dp
-            // Inshorts-style: compact title + full brief readable on the card itself.
+            val titleBodyGap = 4.dp
+            // Pulse: glanceable bold title + readable brief — tight vertical metrics.
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (expandedLayout) 20.sp else 18.sp,
-                lineHeight = if (expandedLayout) 25.sp else 23.sp,
-                letterSpacing = (-0.05).sp,
+                fontSize = if (expandedLayout) 22.sp else 20.sp,
+                lineHeight = if (expandedLayout) 26.sp else 24.sp,
+                letterSpacing = (-0.1).sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
             )
             val briefStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
-                fontSize = if (expandedLayout) 15.5.sp else 14.5.sp,
+                fontSize = if (expandedLayout) 16.sp else 15.sp,
                 lineHeight = if (expandedLayout) 22.sp else 20.5.sp,
                 letterSpacing = 0.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
             )
-            val briefColor = feedCardInk.copy(alpha = 0.82f)
+            val briefColor = feedCardInk.copy(alpha = 0.88f)
             val attributionStyle = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = sans,
                 fontSize = metaSize,
@@ -1492,7 +1514,7 @@ fun LumenBriefCard(
             val bodyAvailableHeight = (
                 maxHeight - plannedHero - chromeHeight - footerHeight - relatedHeight - stackHeight
                 ).coerceAtLeast(0.dp)
-            val textBlockPadding = 16.dp
+            val textBlockPadding = 6.dp
             val briefMaxLines = remember(
                 headline,
                 headlineStyle,
@@ -1533,7 +1555,7 @@ fun LumenBriefCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 0.dp),
+                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 0.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -1620,13 +1642,13 @@ fun LumenBriefCard(
                     }
                 }
 
-                // Fixed postcard body — no inner scroll; size to content (no tall empty gap under brief).
+                // Fixed postcard body — tight title↔brief rhythm (no airy gaps).
                 key(article.id) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = Dimens.CardPadding)
-                            .padding(top = 8.dp, bottom = 6.dp),
+                            .padding(top = 2.dp, bottom = 4.dp),
                     ) {
                         Text(
                             text = headline,
@@ -1692,10 +1714,10 @@ fun LumenBriefCard(
                             else -> article.category.displayName.uppercase()
                         },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(Dimens.ChipRadius))
                             .background(
                                 if (isJobCard) accent.copy(alpha = 0.18f) else accent.copy(alpha = 0.12f),
-                                RoundedCornerShape(8.dp),
+                                RoundedCornerShape(Dimens.ChipRadius),
                             )
                             .then(
                                 if (onTuneTopics != null) {

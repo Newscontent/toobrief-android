@@ -91,8 +91,8 @@ private val MindFuelMosaic = listOf(
 )
 
 private const val SEARCH_PAGE_SIZE = 13
-private val DiscoverPanelRadius = RoundedCornerShape(18.dp)
-private val DiscoverChipRadius = RoundedCornerShape(12.dp)
+private val DiscoverPanelRadius = RoundedCornerShape(Dimens.CardRadius)
+private val DiscoverChipRadius = RoundedCornerShape(Dimens.ChipRadius)
 
 @Composable
 fun SearchRoute(
@@ -529,7 +529,7 @@ private fun DiscoverHeroHeader(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(Dimens.CardRadius))
                     .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -548,8 +548,8 @@ private fun DiscoverHeroHeader(
                     color = ink,
                 )
                 Text(
-                    text = "Search, explore lanes, and find your next brief",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "Search lanes, sources, and your next brief",
+                    style = MaterialTheme.typography.bodyLarge,
                     color = muted,
                 )
             }
@@ -591,12 +591,12 @@ private fun DiscoverSearchField(
             onSearch = { onSearch() },
         ),
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(Dimens.FieldRadius),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = cardSurface,
             unfocusedContainerColor = cardSurface,
             focusedBorderColor = accent,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
             cursorColor = accent,
         ),
     )

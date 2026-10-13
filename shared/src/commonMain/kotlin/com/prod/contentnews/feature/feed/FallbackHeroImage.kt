@@ -52,6 +52,7 @@ fun FallbackHeroImage(
     } else {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
     }
+    // Skip nested thumb decode while the full hero loads — one Coil request is enough for swipe FPS.
     val thumbRequest = rememberHeroImageRequest(
         imageUrl = placeholderUrl?.takeIf { it != imageUrl },
         widthPx = (heroWidthPx / 2).coerceAtLeast(240),
@@ -72,19 +73,20 @@ fun FallbackHeroImage(
         model = imageRequest,
         contentDescription = contentDescription,
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
-        // Crop fills the hero box edge-to-edge; Fit left letterbox bars above/below.
-        contentScale = ContentScale.Crop,
+        // Fit keeps full graphics (incl. on-image text) visible — Crop was clipping
+        // left/right on wide mobiles and TV-style lower-thirds.
+        contentScale = ContentScale.Fit,
+        alignment = Alignment.Center,
         loading = {
-            // Always paint a surface under the progressive thumb so a cold
-            // proxy does not leave a pure-white blank hero (detail uses a
-            // simpler AsyncImage path and does not hit this slot).
             Box(modifier = Modifier.fillMaxSize().background(loadingColor)) {
+                // Only paint a tiny progressive thumb when it is a distinct URL.
                 if (thumbRequest != null) {
                     AsyncImage(
                         model = thumbRequest,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.Center,
                     )
                 }
             }
