@@ -35,7 +35,7 @@ fun lumenSansFamily(): FontFamily = FontFamily(
     Font(Res.font.manrope_bold, weight = FontWeight.Bold),
 )
 
-/** Pulse typography — Manrope for all roles (one standard family across the app). */
+/** Editorial type: expressive Newsreader headings, compact Manrope controls and body. */
 @Composable
 fun sparkTypography(scale: Float = 1f): Typography = lumenTypography(scale)
 
@@ -43,25 +43,26 @@ fun sparkTypography(scale: Float = 1f): Typography = lumenTypography(scale)
 @Composable
 fun lumenTypography(scale: Float = 1f): Typography {
     val sans = lumenSansFamily()
-    return remember(sans, scale) {
+    val editorial = lumenSerifFamily()
+    return remember(sans, editorial, scale) {
         val s = scale.coerceIn(0.85f, 1.4f)
         Typography(
             headlineMedium = TextStyle(
-                fontFamily = sans,
+                fontFamily = editorial,
                 fontWeight = FontWeight.Bold,
                 fontSize = (28 * s).sp,
                 lineHeight = (34 * s).sp,
                 letterSpacing = (-0.2).sp,
             ),
             headlineSmall = TextStyle(
-                fontFamily = sans,
+                fontFamily = editorial,
                 fontWeight = FontWeight.Bold,
                 fontSize = (24 * s).sp,
                 lineHeight = (30 * s).sp,
                 letterSpacing = (-0.15).sp,
             ),
             titleLarge = TextStyle(
-                fontFamily = sans,
+                fontFamily = editorial,
                 fontWeight = FontWeight.Bold,
                 fontSize = (22 * s).sp,
                 lineHeight = (28 * s).sp,

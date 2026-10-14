@@ -351,9 +351,9 @@ private fun ProfileHeroHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "TooBrief",
+                    text = "YOUR READING SPACE",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = accent,
                     modifier = Modifier.weight(1f),
                 )
@@ -368,14 +368,14 @@ private fun ProfileHeroHeader(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProfileAvatar(authUser = authUser, accent = accent, size = 84.dp)
+                ProfileAvatar(authUser = authUser, accent = accent, size = 72.dp)
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp),

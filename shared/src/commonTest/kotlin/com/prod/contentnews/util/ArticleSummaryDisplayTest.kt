@@ -28,9 +28,13 @@ class ArticleSummaryDisplayTest {
         val cpuArticle = article.copy(summaryOrigin = "cpu_qwen")
         assertEquals(summary, cpuArticle.feedBodyText())
         assertTrue(cpuArticle.isClearTake)
+        // The postcard retains long briefs of every origin, without stale metadata.
+        assertEquals(summary, article.copy(summaryOrigin = "bart").postcardBriefText())
+        assertEquals(summary, article.postcardBriefText())
+
         val extractive = article.copy(
             summaryOrigin = "extractive",
-            summary = "Andhra Pradesh tourism is set for a boost as eight Centre-funded projects worth four hundred crore near completion after field reviews by the tourism minister with department officials this week ensuring early delivery.",
+            summary = "Andhra Pradesh tourism is set for a boost as eight Centre-funded projects worth four hundred crore near completion after field reviews by the tourism minister with department officials this week ensuring early delivery, while officials track construction milestones and publish regular updates on outstanding work.",
             lede = "Andhra Pradesh tourism is set for a boost.",
         )
         assertEquals(extractive.summary, extractive.feedBodyText())

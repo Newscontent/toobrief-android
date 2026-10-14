@@ -1,6 +1,7 @@
 package com.prod.contentnews.feature.article
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.ui.components.ArticleTrustPanel
 import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.feedAccentColor
+import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.util.SafeExternalUrl
 import com.prod.contentnews.util.absolutePublishedDate
 import com.prod.contentnews.util.feedSummaryText
@@ -92,6 +94,7 @@ fun ArticleRoute(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(feedCanvasColor())
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -198,32 +201,36 @@ fun ArticleRoute(
                     .widthIn(max = 760.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .height(240.dp)
+                    .height(228.dp)
                     .clip(RoundedCornerShape(Dimens.CardRadius)),
                 contentScale = ContentScale.Crop,
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        Column(modifier = Modifier.widthIn(max = 680.dp).padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Column(modifier = Modifier.widthIn(max = 680.dp).padding(horizontal = 22.dp, vertical = 18.dp)) {
             Text(
-                text = currentArticle.category.displayName,
-                style = MaterialTheme.typography.labelLarge,
+                text = currentArticle.category.displayName.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
                 color = feedAccentColor(),
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(feedAccentColor().copy(alpha = 0.12f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = currentArticle.headline.sanitizeNewsText(),
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.onSurface,
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             currentArticle.feedSummaryText()?.let { summaryText ->
                 Text(
                     text = summaryText,
-                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
-                    color = colors.onSurface.copy(alpha = 0.88f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurface,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }

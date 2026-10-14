@@ -520,27 +520,22 @@ private fun DiscoverHeroHeader(
                 ),
             )
             .padding(horizontal = Dimens.ScreenHorizontal)
-            .padding(top = 14.dp, bottom = 8.dp),
+            .padding(top = 22.dp, bottom = 10.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(Dimens.CardRadius))
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Icon(
-                    Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(26.dp),
+                Text(
+                    text = "EXPLORE WHAT MATTERS",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
                 )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Discover",
                     style = MaterialTheme.typography.headlineMedium,
@@ -548,9 +543,23 @@ private fun DiscoverHeroHeader(
                     color = ink,
                 )
                 Text(
-                    text = "Search lanes, sources, and your next brief",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "Find the story behind the headline",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = muted,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -591,7 +600,7 @@ private fun DiscoverSearchField(
             onSearch = { onSearch() },
         ),
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.FieldRadius),
+        shape = RoundedCornerShape(20.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = cardSurface,
             unfocusedContainerColor = cardSurface,

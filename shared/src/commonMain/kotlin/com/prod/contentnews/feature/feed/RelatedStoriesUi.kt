@@ -71,16 +71,16 @@ fun RelatedBriefsStrip(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(14.dp),
-        color = surface.copy(alpha = surface.alpha.coerceIn(0.22f, 0.48f)),
+        shape = RoundedCornerShape(12.dp),
+        color = surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, ink.copy(alpha = 0.18f)),
+        border = BorderStroke(1.dp, ink.copy(alpha = 0.10f)),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
@@ -90,7 +90,7 @@ fun RelatedBriefsStrip(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
                             .background(accent.copy(alpha = 0.15f)),
                     )
@@ -102,7 +102,7 @@ fun RelatedBriefsStrip(
                     text = preview?.headline?.toFeedHeadlineDisplay() ?: fallbackSubtitle,
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = ink, fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp, lineHeight = 18.sp,
+                        fontSize = 12.sp, lineHeight = 16.sp,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -110,7 +110,7 @@ fun RelatedBriefsStrip(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        color = ink.copy(alpha = 0.65f), fontSize = 11.sp,
+                        color = ink.copy(alpha = 0.65f), fontSize = 10.sp,
                     ),
                 )
             }
@@ -132,8 +132,8 @@ fun RelatedStoriesDeck(
     onOpenBrief: (String) -> Unit,
     ink: Color = Color.White,
     accent: Color,
-    cardSurface: Color = Color(0xFF12181F),
-    scrim: Color = Color(0xE612181F),
+    cardSurface: Color = com.prod.contentnews.ui.theme.FeedCardSurfaceDark,
+    scrim: Color = Color(0xE6140F10),
     deckTitle: String = "Related Stories",
 ) {
     if (articles.isEmpty()) return

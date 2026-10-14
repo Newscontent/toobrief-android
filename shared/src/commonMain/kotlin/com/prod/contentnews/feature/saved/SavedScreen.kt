@@ -66,6 +66,7 @@ fun SavedRoute(
     val canvas = feedCanvasColor()
     val ink = feedCardInkColor()
     val muted = feedCardMutedColor()
+    val accent = feedAccentColor()
 
     Column(
         modifier = modifier
@@ -74,23 +75,30 @@ fun SavedRoute(
             .padding(horizontal = Dimens.ScreenHorizontal),
     ) {
         Text(
-            text = "Saved",
+            text = "YOUR LIBRARY",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            modifier = Modifier.padding(top = 22.dp, bottom = 4.dp),
+        )
+        Text(
+            text = "Saved stories",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = ink,
-            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+            modifier = Modifier.padding(bottom = 4.dp),
         )
         Text(
             text = if (articles.isEmpty()) "Build your learning shelf" else "${articles.size} briefs ready to revisit",
             style = MaterialTheme.typography.bodyMedium,
             color = muted,
-            modifier = Modifier.padding(bottom = 12.dp),
+            modifier = Modifier.padding(bottom = 18.dp),
         )
         if (articles.isEmpty()) {
             EmptySavedState(modifier = Modifier.fillMaxSize())
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(articles, key = { article -> article.id }) { article ->
@@ -131,17 +139,17 @@ private fun SavedArticleRow(
         shape = RoundedCornerShape(Dimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = surface),
         elevation = CardDefaults.cardElevation(defaultElevation = Dimens.CardElevation),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(76.dp)
-                    .clip(RoundedCornerShape(Dimens.ChipRadius)),
+                    .size(92.dp)
+                    .clip(RoundedCornerShape(14.dp)),
             ) {
                 if (imageRequest != null) {
                     AsyncImage(
@@ -160,18 +168,25 @@ private fun SavedArticleRow(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
+                    text = article.category.displayName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    maxLines = 1,
+                )
+                Text(
                     text = article.headline.sanitizeNewsText(),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = ink,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${article.publisher.name} · ${article.relativePublishedTime()}",
+                    text = "${article.publisher.name}  ·  ${article.relativePublishedTime()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = muted,
                 )
@@ -197,7 +212,11 @@ private fun EmptySavedState(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Dimens.CardRadius))
+                .background(feedCardSurfaceColor())
+                .padding(horizontal = 28.dp, vertical = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

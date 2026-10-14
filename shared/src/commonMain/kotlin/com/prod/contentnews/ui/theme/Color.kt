@@ -19,14 +19,11 @@ val DangerRed = Color(0xFFB42318)
 val DangerRedDark = Color(0xFFF97066)
 val AlertRed40 = DangerRed
 
-/**
- * Pulse System — Ocean Ink primary, mist canvas, Citron win accents only.
- * TOB launcher mark stays [TobMarkRed]; never use red for hubs/nav/CTAs.
- */
-val SparkOcean = Color(0xFF0B6E99)
-val SparkOceanDark = Color(0xFF5EC4E8)
-val AccentSoft = Color(0xFFE0F2FA)
-val AccentSoftDark = Color(0xFF0F3040)
+/** Editorial coral: warm reading surfaces, lively actions and restrained reward color. */
+val SparkOcean = Color(0xFFB43F2E)
+val SparkOceanDark = Color(0xFFFF927C)
+val AccentSoft = Color(0xFFFFE6DC)
+val AccentSoftDark = Color(0xFF442820)
 
 /** Launcher / splash TOB tile only — not product chrome. */
 val TobMarkRed = Color(0xFFE30613)
@@ -37,8 +34,8 @@ val ChargeRed = SparkOcean
 val ChargeRedDark = SparkOceanDark
 
 /** Win / streak / learned only — not primary chrome. */
-val SparkCitron = Color(0xFFC6F135)
-val SparkCitronDark = Color(0xFFA8C92E)
+val SparkCitron = Color(0xFFF2B84B)
+val SparkCitronDark = Color(0xFFFFCA69)
 
 /** @deprecated Use SparkOcean / FeedAccent. Kept for gradual migration. */
 val SignalTeal = SparkOcean
@@ -50,18 +47,18 @@ val BrandRedSoft = AccentSoft
 val BrandPinkChip = AccentSoft
 
 /** Feed outer canvas — mist paper / soft black (not flat pure white). */
-val FeedCanvasLight = Color(0xFFEEF1F6)
-val FeedCanvasDark = Color(0xFF0C0E12)
+val FeedCanvasLight = Color(0xFFFFF6F1)
+val FeedCanvasDark = Color(0xFF140F10)
 val FeedCardSurface = Color(0xFFFFFFFF)
-val FeedCardSurfaceDark = Color(0xFF14181F)
-val FeedCardInk = Color(0xFF12151C)
-val FeedCardInkDark = Color(0xFFF2F4F7)
-val FeedCardMuted = Color(0xFF5C6570)
-val FeedCardMutedDark = Color(0xFFA0A8B4)
+val FeedCardSurfaceDark = Color(0xFF21191A)
+val FeedCardInk = Color(0xFF271B19)
+val FeedCardInkDark = Color(0xFFFFF5F0)
+val FeedCardMuted = Color(0xFF695B57)
+val FeedCardMutedDark = Color(0xFFB9AAA5)
 val FeedTopicMuted = FeedCardMuted
 val FeedAccent = SparkOcean
-val FeedTapBar = Color(0xFF12151C)
-val FeedTapBarDark = Color(0xFF0C0E12)
+val FeedTapBar = FeedCardInk
+val FeedTapBarDark = FeedCanvasDark
 
 /** @deprecated Use feedCanvasColor() composable for theme-aware canvas. */
 val FeedCanvas = FeedCanvasDark

@@ -6,11 +6,11 @@ object Dimens {
     val ScreenHorizontal = 16.dp
     val ScreenHorizontalWide = 20.dp
     /** Soft radius — Inshorts-like full-bleed postcard feel. */
-    val CardRadius = 14.dp
+    val CardRadius = 20.dp
     /** Slim side inset so the story card reads wider on phone. */
-    val CardOuterMargin = 6.dp
-    val ChipRadius = 10.dp
-    val FieldRadius = 10.dp
+    val CardOuterMargin = 8.dp
+    val ChipRadius = 14.dp
+    val FieldRadius = 16.dp
     val MinTouch = 48.dp
     val IconButton = 48.dp
     val HubRailMinHeight = 44.dp

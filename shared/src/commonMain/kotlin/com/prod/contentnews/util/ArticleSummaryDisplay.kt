@@ -226,3 +226,7 @@ private fun normalizedWords(text: String): List<String> =
 
 private fun countWords(text: String): Int =
     text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+
+/** The postcard shows the actual whole brief, without a second word cap or metadata padding. */
+fun Article.postcardBriefText(): String =
+    if (isWeakSummary()) feedBodyText() else summary.sanitizeNewsText()

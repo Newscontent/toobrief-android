@@ -34,18 +34,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.prod.contentnews.shared.generated.resources.Res
-import com.prod.contentnews.shared.generated.resources.onboarding_pulse_1
-import com.prod.contentnews.shared.generated.resources.onboarding_pulse_2
+import com.prod.contentnews.shared.generated.resources.onboarding_editorial_1
+import com.prod.contentnews.shared.generated.resources.onboarding_editorial_2
 import com.prod.contentnews.ui.components.TobMark
 import com.prod.contentnews.ui.theme.Dimens
 import com.prod.contentnews.ui.theme.SparkOcean
+import com.prod.contentnews.ui.theme.FeedCanvasDark
+import com.prod.contentnews.ui.theme.FeedCardMutedDark
 import com.prod.contentnews.ui.theme.feedAccentColor
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
-private val IntroBg = Color(0xFF0C0E12)
-private val IntroMuted = Color(0xFFA0A8B4)
+private val IntroBg = FeedCanvasDark
+private val IntroMuted = FeedCardMutedDark
 private val IntroPill = RoundedCornerShape(999.dp)
 
 private data class WelcomePage(
@@ -58,13 +60,13 @@ private data class WelcomePage(
 /** Two original TooBrief intro pages — not a competitor clone. */
 private val WelcomePages = listOf(
     WelcomePage(
-        image = Res.drawable.onboarding_pulse_1,
+        image = Res.drawable.onboarding_editorial_1,
         title = "News that fits in a minute",
         body = "TooBrief picks the stories that matter and turns them into clear, short briefs.",
         cta = "Next",
     ),
     WelcomePage(
-        image = Res.drawable.onboarding_pulse_2,
+        image = Res.drawable.onboarding_editorial_2,
         title = "Swipe up. Stay sharp.",
         body = "One story per screen. Swipe for the next brief — no clutter, no doomscroll chrome.",
         cta = "Get started",

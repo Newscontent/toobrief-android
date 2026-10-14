@@ -1,7 +1,14 @@
 package com.prod.contentnews
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -26,16 +33,17 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -221,8 +230,7 @@ fun ContentApp(
             } else {
                 val onFeed = selectedTab == TopLevelRoute.Feed
                 val navContainer = if (onFeed) feedCanvas else MaterialTheme.colorScheme.surface
-                val navContent = MaterialTheme.colorScheme.onSurface
-                val navMuted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                val navMuted = MaterialTheme.colorScheme.onSurfaceVariant
                 val navAccent = feedAccentColor()
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -233,39 +241,47 @@ fun ContentApp(
                     },
                     contentWindowInsets = WindowInsets.statusBars,
                     bottomBar = {
-                        NavigationBar(
-                            modifier = Modifier
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                                .height(68.dp),
-                            windowInsets = WindowInsets(0.dp),
-                            containerColor = navContainer,
-                            contentColor = navContent,
-                            tonalElevation = 0.dp,
-                        ) {
-                            TopLevelRoute.entries.forEach { route ->
-                                val selected = selectedTab == route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { selectedTab = route },
-                                    label = {
-                                        Text(
-                                            route.label(appStrings),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 11.sp,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                letterSpacing = 0.2.sp,
-                                            ),
-                                        )
-                                    },
-                                    icon = { RouteGlyph(route, selected) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = navAccent,
-                                        selectedTextColor = navAccent,
-                                        unselectedIconColor = navMuted,
-                                        unselectedTextColor = navMuted,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    ),
-                                )
+                        Surface(color = navContainer, tonalElevation = 0.dp) {
+                            Column {
+                                HorizontalDivider(color = navMuted.copy(alpha = 0.12f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .windowInsetsPadding(WindowInsets.navigationBars)
+                                        .selectableGroup(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TopLevelRoute.entries.forEach { route ->
+                                        val selected = selectedTab == route
+                                        val color = if (selected) navAccent else navMuted
+                                        Column(
+                                            modifier = Modifier.weight(1f)
+                                                .selectable(selected = selected, role = Role.Tab) { selectedTab = route }
+                                                .heightIn(min = 54.dp)
+                                                .padding(vertical = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.background(
+                                                    if (selected) navAccent.copy(alpha = 0.15f) else Color.Transparent,
+                                                    RoundedCornerShape(14.dp),
+                                                ).padding(horizontal = 16.dp, vertical = 3.dp),
+                                            ) {
+                                                CompositionLocalProvider(LocalContentColor provides color) {
+                                                    RouteGlyph(route, selected)
+                                                }
+                                            }
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                route.label(appStrings), color = color,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 10.sp, lineHeight = 12.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     },

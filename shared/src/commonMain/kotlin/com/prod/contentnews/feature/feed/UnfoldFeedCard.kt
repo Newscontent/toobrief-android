@@ -33,6 +33,8 @@ import coil3.compose.AsyncImage
 import com.prod.contentnews.core.model.SharePostcard
 import com.prod.contentnews.core.model.UnfoldSlide
 import com.prod.contentnews.ui.theme.feedAccentColor
+import com.prod.contentnews.ui.theme.FeedCardSurfaceDark
+import com.prod.contentnews.ui.theme.SparkOceanDark
 
 /**
  * Multi-slide Unfold interstitial — horizontal swipe inside the vertical feed.
@@ -42,8 +44,8 @@ fun UnfoldFeedCard(
     postcard: SharePostcard,
     modifier: Modifier = Modifier,
     ink: Color = Color.White,
-    accent: Color = feedAccentColor(),
-    cardSurface: Color = Color(0xFF101820),
+    accent: Color = SparkOceanDark,
+    cardSurface: Color = FeedCardSurfaceDark,
 ) {
     val slides = postcard.slides
     if (slides.isEmpty()) return
@@ -51,7 +53,7 @@ fun UnfoldFeedCard(
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = cardSurface,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -154,7 +156,7 @@ private fun UnfoldSlidePage(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color(0xFF0F766E), Color(0xFF101820)),
+                            colors = listOf(Color(0xFF4A2A25), FeedCardSurfaceDark),
                         ),
                     ),
             )

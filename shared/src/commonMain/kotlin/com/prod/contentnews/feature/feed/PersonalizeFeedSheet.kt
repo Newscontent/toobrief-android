@@ -146,7 +146,7 @@ fun PersonalizeFeedSheet(
                     Spacer(modifier = Modifier.size(8.dp))
                     VoteChip(
                         selected = vote == PersonalizeVote.NotInterested,
-                        accent = Color(0xFF9E9E9E),
+                        accent = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = {
                             votes[card.label] = if (vote == PersonalizeVote.NotInterested) {
                                 PersonalizeVote.None
@@ -195,11 +195,11 @@ private fun VoteChip(
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit,
 ) {
-    val bg = if (selected) accent.copy(alpha = 0.22f) else Color(0xFFE8E8E8)
-    val tint = if (selected) accent else Color(0xFF757575)
+    val bg = if (selected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant
+    val tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(bg)
             .clickable(onClick = onClick),
