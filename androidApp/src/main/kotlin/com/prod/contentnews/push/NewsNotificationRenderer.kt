@@ -277,9 +277,8 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-                    val options = BitmapFactory.Options()
-                    while (maxOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 1200) {
-                        options.inSampleSize *= 2
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = notificationImageSampleSize(bounds.outWidth, bounds.outHeight)
                     }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                 }
