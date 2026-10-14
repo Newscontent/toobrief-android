@@ -34,3 +34,11 @@ The light and dark color-scheme test checks at least 4.5:1 contrast for primary 
 Final build: `:shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:assembleDebug` completed successfully in 2m 16s. Shared tests: 154 passed; Android app tests: 4 passed; zero failures or skips. `git diff --check` passed. Debug APK is `androidApp/build/outputs/apk/debug/androidApp-debug.apk`, version 1.6.20 (30), 35,691,472 bytes, SHA-256 `bc080d1d13d9f2634dbdcf496f377dacc00088bd9405b37f50bbfeea85100588`. Build log: `/tmp/toobrief-full-ui-verified-20261014.log`. This debug APK is not signed with the Play release key and cannot update a Play installation.
 
 There is no attached Android device or emulator. Final review still needs a small and midrange phone in light/dark mode, large fonts, screen reader focus, category swipes, video controls, onboarding transitions and release signing. The current Play release is unchanged until a signed update is published.
+
+## Screenshot review refinement — 14 October 2026
+
+The follow-up review showed unused white space between the related row and the story footer, plus overly rounded category/navigation controls. The postcard now wraps its actual story content up to the available page height. Its footer follows the brief and related row directly, and the image can take more free space when the brief is short. Long stories still scroll inside the same card without clipping their title or summary.
+
+The category rail is a plain text tab row with a small underline, and the bottom navigation has plain icons and labels with a 48dp minimum touch height plus Android's required system navigation inset. Follow and category controls are text actions. Related stories use a thin divider and small square thumbnails. No user action or data route was removed.
+
+Verification: 155 shared Android host tests and 4 Android app unit tests passed; `:androidApp:assembleDebug` succeeded. Build log: `/tmp/toobrief-ui-refinement-20261014.log`. No connected phone or emulator was available for visual or gesture testing. The Play release still needs signing and rollout.

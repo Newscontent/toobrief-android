@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1232,8 +1233,8 @@ private fun FeedTopicStrip(
             .background(feedCanvasColor())
             .horizontalScroll(scrollState)
             .selectableGroup()
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         topics.forEach { topic ->
@@ -1250,10 +1251,8 @@ private fun FeedTopicStrip(
                     modifier = Modifier
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .heightIn(min = Dimens.MinTouch)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) accent else muted.copy(alpha = 0.09f))
                         .selectable(selected = selected, role = Role.Tab) { onTopicSelected(topic) }
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                        .padding(horizontal = 6.dp, vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1261,13 +1260,20 @@ private fun FeedTopicStrip(
                         text = if (isMindFuel) "Mind Fuel" else stripLabelLocalized(topic, language),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else muted,
+                            color = if (selected) accent else muted,
                             fontSize = if (expandedLayout) 14.sp else 13.sp,
                             letterSpacing = 0.1.sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(if (selected) 24.dp else 0.dp)
+                            .height(2.dp)
+                            .background(accent, RoundedCornerShape(1.dp)),
                     )
                 }
             }
@@ -1473,17 +1479,11 @@ fun LumenBriefCard(
         onRelatedOpen != null &&
         (relatedPreview != null || relatedThumbUrls.isNotEmpty())
 
-    Card(
-        onClick = onOpen,
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = Dimens.CardOuterMargin, vertical = 6.dp),
-        shape = RoundedCornerShape(Dimens.CardRadius),
-        colors = CardDefaults.cardColors(containerColor = feedCardSurface),
-        // Flat during swipe — Material elevation shadows stall mid-fling on many OEMs.
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val density = LocalDensity.current
             val textMeasurer = rememberTextMeasurer()
             val headline = remember(article.headline) { article.headline.toFeedHeadlineDisplay() }
@@ -1534,8 +1534,8 @@ fun LumenBriefCard(
                 val briefPx = textMeasurer.measure(brief, briefStyle, constraints = textConstraints).size.height
                 with(density) { (titlePx + briefPx).toDp() } + titleBodyGap
             }
-            val chromeHeight = 48.dp + 24.dp + 36.dp +
-                (if (showRelated) 54.dp else 0.dp) + (if (showViralStack) 72.dp else 0.dp)
+            val chromeHeight = 48.dp + 16.dp + 30.dp +
+                (if (showRelated) 50.dp else 0.dp) + (if (showViralStack) 72.dp else 0.dp)
             val heroHeight = postcardHeroHeight(
                 cardHeight = maxHeight.value,
                 cardWidth = maxWidth.value,
@@ -1544,10 +1544,15 @@ fun LumenBriefCard(
             // Usually the whole postcard fits. Small screens and large accessibility
             // fonts can scroll this same card normally, without a separate detail view.
             val cardScroll = rememberScrollState()
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(cardScroll),
-                verticalArrangement = Arrangement.SpaceBetween,
+            Card(
+                onClick = onOpen,
+                modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight),
+                shape = RoundedCornerShape(Dimens.CardRadius),
+                colors = CardDefaults.cardColors(containerColor = feedCardSurface),
+                // Flat during swipe — shadows stall mid-fling on many OEMs.
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
+                Column(modifier = Modifier.fillMaxWidth().verticalScroll(cardScroll)) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     LumenHeroMedia(
                         article = article,
@@ -1580,22 +1585,19 @@ fun LumenBriefCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (onFollowPublisherChange != null) {
-                            Text(
-                                text = if (isFollowingPublisher) followingLabel else followLabel,
-                                modifier = Modifier
-                                    .padding(end = 4.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(
-                                        if (isFollowingPublisher) accent else accent.copy(alpha = 0.12f),
-                                    )
-                                    .clickable { onFollowPublisherChange(!isFollowingPublisher) }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = if (isFollowingPublisher) MaterialTheme.colorScheme.onPrimary else accent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                ),
-                            )
+                            TextButton(
+                                onClick = { onFollowPublisherChange(!isFollowingPublisher) },
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                            ) {
+                                Text(
+                                    text = if (isFollowingPublisher) followingLabel else followLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                    ),
+                                    color = accent,
+                                )
+                            }
                         }
                         if (isLearned) {
                             BriefSparkBurst(
@@ -1692,7 +1694,6 @@ fun LumenBriefCard(
                             onOpen = onRelatedOpen,
                             ink = feedCardInk,
                             accent = accent,
-                            surface = accent.copy(alpha = 0.06f),
                             title = relatedBriefsLabel,
                             fallbackSubtitle = relatedBriefsSubtitle,
                             modifier = Modifier.padding(horizontal = Dimens.CardPadding),
@@ -1722,11 +1723,6 @@ fun LumenBriefCard(
                             else -> article.category.displayName.uppercase()
                         },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Dimens.ChipRadius))
-                            .background(
-                                if (isJobCard) accent.copy(alpha = 0.18f) else accent.copy(alpha = 0.12f),
-                                RoundedCornerShape(Dimens.ChipRadius),
-                            )
                             .then(
                                 if (onTuneTopics != null) {
                                     Modifier.clickable(onClick = onTuneTopics)
@@ -1734,7 +1730,7 @@ fun LumenBriefCard(
                                     Modifier
                                 },
                             )
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = accent,
                             fontWeight = FontWeight.SemiBold,

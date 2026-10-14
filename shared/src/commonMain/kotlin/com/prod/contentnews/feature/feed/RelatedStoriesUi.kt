@@ -1,6 +1,5 @@
 package com.prod.contentnews.feature.feed
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -27,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,9 +50,7 @@ import com.prod.contentnews.util.heroImageModel
 import com.prod.contentnews.util.relativePublishedTime
 import com.prod.contentnews.util.toFeedHeadlineDisplay
 
-/**
- * Compact bottom entry to Related Stories — TooBrief original (teal paper strip).
- */
+/** A quiet related-story row beneath the brief. */
 @Composable
 fun RelatedBriefsStrip(
     preview: Article?,
@@ -61,37 +58,32 @@ fun RelatedBriefsStrip(
     onOpen: () -> Unit,
     ink: Color,
     accent: Color,
-    surface: Color,
     modifier: Modifier = Modifier,
     title: String = "Related briefs",
     fallbackSubtitle: String = "Same story, other angles",
 ) {
     if (preview == null && thumbUrls.isEmpty()) return
-    Surface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen),
-        shape = RoundedCornerShape(12.dp),
-        color = surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, ink.copy(alpha = 0.10f)),
     ) {
+        HorizontalDivider(color = ink.copy(alpha = 0.12f))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 2.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-                thumbUrls.take(3).forEach { url ->
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                thumbUrls.take(2).forEach { url ->
                     AsyncImage(
                         model = url,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(28.dp)
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(6.dp))
                             .background(accent.copy(alpha = 0.15f)),
                     )
                 }
