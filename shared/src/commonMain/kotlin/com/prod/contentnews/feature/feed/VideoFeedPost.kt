@@ -74,7 +74,7 @@ fun VideoFeedPost(
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
                     TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Read brief", color = SparkOceanDark)
+                        Text("Details", color = SparkOceanDark)
                     }
                     IconButton(onClick = { onSoundChange(!soundOn) }, modifier = Modifier.size(48.dp)) {
                         Icon(if (soundOn) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,

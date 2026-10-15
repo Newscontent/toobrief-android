@@ -292,11 +292,8 @@ enum class FeedHub(
         const val FOR_YOU_LABEL = TRENDING_LABEL
         const val VIDEOS_LABEL = "Videos"
 
-        /**
-         * Hide the Videos hub in the category strip until the Shorts experience
-         * is ready. Flip to true to surface it again — inventory code stays intact.
-         */
-        const val VIDEOS_HUB_ENABLED = false
+        /** Verified publisher Shorts have a dedicated top-level feed. */
+        const val VIDEOS_HUB_ENABLED = true
 
         /** Student promo lane: AI models, labs, papers-as-briefs. */
         const val TRENDING_AI_LABEL = "Trending AI"
@@ -330,8 +327,8 @@ enum class FeedHub(
         /** Fixed primary strip: Trending + Mind Fuel (+ Videos when enabled) + Trending AI + hubs. */
         val primaryStripLabels: List<String> = buildList {
             add(TRENDING_LABEL)
-            add(DailyRitual.displayName)
             if (VIDEOS_HUB_ENABLED) add(VIDEOS_LABEL)
+            add(DailyRitual.displayName)
             add(TRENDING_AI_LABEL)
             addAll(mediastackStripLabels)
         }
