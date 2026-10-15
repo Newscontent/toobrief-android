@@ -49,11 +49,6 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
             notificationId = notificationId,
             requestCode = requestCode,
         )
-        val bookmarkPendingIntent = bookmarkPendingIntent(
-            articleId = articleId,
-            trayId = trayId,
-            requestCode = requestCode + 1,
-        )
         // Hide tray body when it just restates the title (truncated/punctuated).
         val displayBody = distinctTrayBody(title, body)
         val style =
@@ -62,8 +57,8 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
                     .bigPicture(image)
                     .bigLargeIcon(null as Bitmap?)
                     .setBigContentTitle(title)
-                    .setSummaryText(displayBody)
                     .also { pictureStyle ->
+                        if (displayBody.isNotBlank()) pictureStyle.setSummaryText(displayBody)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             pictureStyle.showBigPictureWhenCollapsed(true)
                         }
@@ -82,16 +77,6 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .addAction(
-                0,
-                getString(R.string.notification_action_bookmark),
-                bookmarkPendingIntent,
-            )
-            .addAction(
-                0,
-                getString(R.string.notification_action_open),
-                openPendingIntent,
-            )
         if (image != null) {
             // Square thumb for collapsed tray; full picture shows when expanded.
             builder.setLargeIcon(squareThumb(image))
@@ -126,24 +111,6 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
             this,
             requestCode,
             openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun bookmarkPendingIntent(
-        articleId: String,
-        trayId: Int,
-        requestCode: Int,
-    ): PendingIntent {
-        val intent = Intent(this, NotificationActionReceiver::class.java).apply {
-            action = PushIntents.ACTION_BOOKMARK_ARTICLE
-            putExtra(PushIntents.EXTRA_ARTICLE_ID, articleId)
-            putExtra(PushIntents.EXTRA_TRAY_ID, trayId)
-        }
-        return PendingIntent.getBroadcast(
-            this,
-            requestCode,
-            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
@@ -221,10 +188,10 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
         }
         if (heroId.isNotBlank() && apiBase.isNotBlank()) {
             SafeExternalUrl.sanitizeMedia(
-                "$apiBase/v1/articles/$heroId/image?w=1200&fmt=jpeg",
+                "$apiBase/v1/articles/$heroId/image?w=800&fmt=jpeg",
             )?.let { out.add(it) }
             SafeExternalUrl.sanitizeMedia(
-                "$apiBase/v1/articles/$heroId/image?w=800&fmt=jpeg",
+                "$apiBase/v1/articles/$heroId/image?w=1200&fmt=jpeg",
             )?.let { out.add(it) }
         }
         SafeExternalUrl.sanitizeMedia(trimmed)?.let { out.add(it) }
@@ -276,11 +243,17 @@ internal class NewsNotificationRenderer(context: Context) : ContextWrapper(conte
                     val bytes = output.toByteArray()
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        Log.w(TAG, "Push image response is not a decodable bitmap")
+                        return@runCatching null
+                    }
                     val options = BitmapFactory.Options().apply {
                         inSampleSize = notificationImageSampleSize(bounds.outWidth, bounds.outHeight)
+                        inPreferredConfig = Bitmap.Config.RGB_565
                     }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options).also {
+                        if (it == null) Log.w(TAG, "Push image bitmap decoding failed")
+                    }
                 }
             } finally {
                 connection.disconnect()
