@@ -135,6 +135,10 @@ import com.prod.contentnews.core.localization.stripLabelLocalized
 import com.prod.contentnews.ui.components.FeedCardSkeleton
 import com.prod.contentnews.ui.components.TobMark
 import com.prod.contentnews.ui.theme.Dimens
+import com.prod.contentnews.ui.theme.FeedCardInk
+import com.prod.contentnews.ui.theme.FeedCardMuted
+import com.prod.contentnews.ui.theme.FeedCardSurface
+import com.prod.contentnews.ui.theme.FeedAccent
 import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
@@ -846,8 +850,6 @@ fun FeedRoute(
                                                             onToggleSpeak = { viewModel.toggleSpeak(article) },
                                                             onShare = openShare,
                                                             expandedLayout = expandedLayout,
-                                                            feedCardSurface = feedCardSurface,
-                                                            feedCardInk = feedCardInk,
                                                             relatedPreview = relatedArticles
                                                                 .takeIf { relatedForArticleId == article.id }
                                                                 ?.firstOrNull(),
@@ -1445,8 +1447,6 @@ fun LumenBriefCard(
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
     expandedLayout: Boolean = false,
-    feedCardSurface: Color = feedCardSurfaceColor(),
-    feedCardInk: Color = feedCardInkColor(),
     isLearned: Boolean = false,
     onHeroUnavailable: (() -> Unit)? = null,
     isSpeaking: Boolean = false,
@@ -1467,8 +1467,11 @@ fun LumenBriefCard(
     viralStackThumbUrls: List<String> = emptyList(),
     onViralStackOpen: (() -> Unit)? = null,
 ) {
-    val accent = feedAccentColor()
-    val muted = feedCardMutedColor()
+    // Story postcards retain the same white reading surface in both app themes.
+    val feedCardSurface = FeedCardSurface
+    val feedCardInk = FeedCardInk
+    val accent = FeedAccent
+    val muted = FeedCardMuted
     val reward = sparkRewardColor()
     val reduceMotion = LocalSparkReduceMotion.current
     val metaSize = if (expandedLayout) 12.sp else 11.sp
