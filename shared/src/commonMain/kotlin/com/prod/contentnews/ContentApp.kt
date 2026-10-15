@@ -24,12 +24,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -62,7 +60,6 @@ import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.feature.article.ArticleRoute
 import com.prod.contentnews.feature.feed.FeedRoute
 import com.prod.contentnews.feature.onboarding.OnboardingRoute
-import com.prod.contentnews.feature.saved.SavedRoute
 import com.prod.contentnews.feature.search.SearchRoute
 import com.prod.contentnews.feature.settings.SettingsRoute
 import com.prod.contentnews.ui.components.StartupLoadingScreen
@@ -340,7 +337,7 @@ private fun RouteHost(
         } else {
             Modifier.fillMaxSize()
         }
-        // Feed/Profile dispose when left (stops video/TTS). Discover/Saved stay composed for scroll/query.
+        // Feed/Profile dispose when left (stops video/TTS). Discover keeps its scroll/query.
         if (selectedTab == TopLevelRoute.Feed) {
             FeedRoute(
                 dependencies = dependencies,
@@ -354,13 +351,6 @@ private fun RouteHost(
         }
         TabKeepAlive(visible = selectedTab == TopLevelRoute.Discover) {
             SearchRoute(
-                dependencies = dependencies,
-                onOpenArticle = onOpenArticle,
-                modifier = contentModifier,
-            )
-        }
-        TabKeepAlive(visible = selectedTab == TopLevelRoute.Saved) {
-            SavedRoute(
                 dependencies = dependencies,
                 onOpenArticle = onOpenArticle,
                 modifier = contentModifier,
@@ -436,7 +426,6 @@ private fun RouteGlyph(route: TopLevelRoute, selected: Boolean) {
         imageVector = when (route) {
             TopLevelRoute.Feed -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
             TopLevelRoute.Discover -> Icons.Filled.Search
-            TopLevelRoute.Saved -> if (selected) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
             TopLevelRoute.Profile -> if (selected) Icons.Filled.Person else Icons.Outlined.PersonOutline
         },
         contentDescription = null,
@@ -449,14 +438,12 @@ private enum class TopLevelRoute(
 ) {
     Feed(760.dp),
     Discover(1040.dp),
-    Saved(920.dp),
     Profile(920.dp);
 
     fun label(strings: AppStrings): String =
         when (this) {
             Feed -> strings.feed
             Discover -> strings.discover
-            Saved -> strings.saved
             Profile -> strings.profile
         }
 }

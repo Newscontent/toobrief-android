@@ -84,6 +84,7 @@ import com.prod.contentnews.core.model.NewsRegion
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.feature.feedback.FeedbackHomeRoute
+import com.prod.contentnews.feature.saved.SavedRoute
 import com.prod.contentnews.platform.openAppStoreListing
 import com.prod.contentnews.ui.components.CityPicker
 import com.prod.contentnews.ui.components.InterestCardGrid
@@ -113,6 +114,7 @@ fun SettingsRoute(
     var showNotificationInbox by remember { mutableStateOf(false) }
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showFeedback by remember { mutableStateOf(false) }
+    var showSaved by remember { mutableStateOf(false) }
     var subScreen by remember { mutableStateOf<ProfileSubScreen?>(null) }
     var returnToOptions by remember { mutableStateOf(false) }
     val popSubScreen: () -> Unit = {
@@ -125,12 +127,13 @@ fun SettingsRoute(
     }
 
     val nestedOpen =
-        showNotificationSettings || showNotificationInbox || showFeedback || subScreen != null
+        showNotificationSettings || showNotificationInbox || showFeedback || showSaved || subScreen != null
     com.prod.contentnews.PlatformBackHandler(enabled = nestedOpen) {
         when {
             showNotificationSettings -> showNotificationSettings = false
             showNotificationInbox -> showNotificationInbox = false
             showFeedback -> showFeedback = false
+            showSaved -> showSaved = false
             else -> popSubScreen()
         }
     }
@@ -139,6 +142,15 @@ fun SettingsRoute(
         FeedbackHomeRoute(
             repository = dependencies.feedbackRepository,
             onBack = { showFeedback = false },
+            modifier = modifier,
+        )
+        return
+    }
+    if (showSaved) {
+        SavedRoute(
+            dependencies = dependencies,
+            onOpenArticle = onOpenArticle,
+            onBack = { showSaved = false },
             modifier = modifier,
         )
         return
@@ -360,6 +372,7 @@ fun SettingsRoute(
                 onOpenSettingsOverview = { subScreen = ProfileSubScreen.Options },
                 onVideoWifiOnly = viewModel::setVideoWifiOnly,
                 onOpenMindFuel = onOpenMindFuel,
+                onOpenSaved = { showSaved = true },
                 onUnfollowPublisher = { id -> viewModel.setPublisherFollowed(id, false) },
                 onManageInterests = { subScreen = ProfileSubScreen.Feed },
                 onDeleteAccount = { complete ->

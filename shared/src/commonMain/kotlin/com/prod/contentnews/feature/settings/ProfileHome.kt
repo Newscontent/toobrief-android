@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -111,6 +112,7 @@ internal fun ProfileHomeContent(
     onOpenSettingsOverview: () -> Unit,
     onVideoWifiOnly: (Boolean) -> Unit,
     onOpenMindFuel: () -> Unit,
+    onOpenSaved: () -> Unit,
     onUnfollowPublisher: (String) -> Unit,
     onManageInterests: () -> Unit,
     onDeleteAccount: (((com.prod.contentnews.core.auth.AuthResult) -> Unit) -> Unit)? = null,
@@ -159,6 +161,23 @@ internal fun ProfileHomeContent(
                     ink = ink,
                     muted = muted,
                     cardSurface = cardSurface,
+                )
+            }
+
+            ProfileGroupedPanel(
+                title = "Your library",
+                muted = muted,
+                cardSurface = cardSurface,
+            ) {
+                ProfileValueRow(
+                    icon = Icons.Filled.Bookmark,
+                    title = "Saved stories",
+                    value = "Revisit the briefs you kept",
+                    onClick = onOpenSaved,
+                    accent = accent,
+                    ink = ink,
+                    muted = muted,
+                    showDivider = false,
                 )
             }
 

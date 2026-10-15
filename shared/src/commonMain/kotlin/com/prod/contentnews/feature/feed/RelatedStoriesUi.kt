@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,8 +47,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.util.SafeExternalUrl
-import com.prod.contentnews.util.feedBodyText
 import com.prod.contentnews.util.heroImageModel
+import com.prod.contentnews.util.postcardBriefText
 import com.prod.contentnews.util.relativePublishedTime
 import com.prod.contentnews.util.toFeedHeadlineDisplay
 
@@ -139,30 +141,36 @@ fun RelatedStoriesDeck(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrim)
-                .clickable(onClick = onDismiss),
+                .background(scrim),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 28.dp, bottom = 20.dp)
-                    .clickable(enabled = false, onClick = {}),
+                    .padding(top = 20.dp, bottom = 16.dp),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = deckTitle,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = ink,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 18.sp,
-                        ),
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "MORE ON THIS STORY",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                            ),
+                        )
+                        Text(
+                            text = deckTitle,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                color = ink,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -173,13 +181,16 @@ fun RelatedStoriesDeck(
                 }
                 HorizontalPager(
                     state = pagerState,
-                    contentPadding = PaddingValues(horizontal = 28.dp),
-                    pageSpacing = 12.dp,
+                    key = { page -> articles[page].id },
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    pageSpacing = 10.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
                 ) { page ->
                     val article = articles[page]
+                    val originalUrl = SafeExternalUrl.sanitizeBrowsable(article.originalUrl)
                     RelatedStoryPostcard(
                         article = article,
                         indexLabel = "${page + 1} / ${articles.size}",
@@ -188,12 +199,35 @@ fun RelatedStoriesDeck(
                         accent = accent,
                         cardSurface = cardSurface,
                         onOpenBrief = { onOpenBrief(article.id) },
-                        onReadOriginal = {
-                            SafeExternalUrl.sanitizeBrowsable(article.originalUrl)?.let { url ->
-                                uriHandler.openUri(url)
-                            }
-                        },
+                        onReadOriginal = originalUrl?.let { url -> { uriHandler.openUri(url) } },
                     )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (articles.size > 1) "Swipe for another angle" else "One related brief",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = ink.copy(alpha = 0.72f),
+                        ),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        articles.take(8).indices.forEach { index ->
+                            Box(
+                                modifier = Modifier
+                                    .width(if (pagerState.currentPage == index) 18.dp else 6.dp)
+                                    .height(6.dp)
+                                    .background(
+                                        if (pagerState.currentPage == index) accent else ink.copy(alpha = 0.32f),
+                                        RoundedCornerShape(6.dp),
+                                    ),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -209,12 +243,12 @@ private fun RelatedStoryPostcard(
     accent: Color,
     cardSurface: Color,
     onOpenBrief: () -> Unit,
-    onReadOriginal: () -> Unit,
+    onReadOriginal: (() -> Unit)?,
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.92f),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(20.dp),
         color = cardSurface,
     ) {
@@ -222,7 +256,7 @@ private fun RelatedStoryPostcard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.42f),
+                    .fillMaxHeight(0.38f),
             ) {
                 AsyncImage(
                     model = article.heroImageModel(apiBaseUrl),
@@ -255,43 +289,52 @@ private fun RelatedStoryPostcard(
             }
             Column(
                 modifier = Modifier
-                    .weight(0.58f)
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 Text(
-                    text = article.headline.toFeedHeadlineDisplay(),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        color = ink,
+                    text = "ANOTHER ANGLE  ·  $indexLabel",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = accent,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        lineHeight = 26.sp,
+                        letterSpacing = 0.7.sp,
                     ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "${article.publisher.name} · ${article.relativePublishedTime()}",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = ink.copy(alpha = 0.65f),
-                        fontSize = 12.sp,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = article.feedBodyText(wordLimit = 55),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = ink.copy(alpha = 0.9f),
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                    ),
-                    maxLines = 7,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = article.headline.toFeedHeadlineDisplay(),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            color = ink,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            lineHeight = 26.sp,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "${article.publisher.name} · ${article.relativePublishedTime()}",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = ink.copy(alpha = 0.65f),
+                            fontSize = 12.sp,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = article.postcardBriefText(),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = ink.copy(alpha = 0.9f),
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                        ),
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = onOpenBrief,
@@ -302,19 +345,21 @@ private fun RelatedStoryPostcard(
                     ),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Open brief", fontWeight = FontWeight.SemiBold)
+                    Text("Open full brief", fontWeight = FontWeight.SemiBold)
                 }
-                Text(
-                    text = "Read original →",
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .align(Alignment.CenterHorizontally)
-                        .clickable(onClick = onReadOriginal),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = accent,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
+                if (onReadOriginal != null) {
+                    Text(
+                        text = "Read original source ↗",
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .clickable(onClick = onReadOriginal),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = accent,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    )
+                }
             }
         }
     }

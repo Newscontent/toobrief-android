@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +55,7 @@ import com.prod.contentnews.util.sanitizeNewsText
 fun SavedRoute(
     dependencies: AppDependencies,
     onOpenArticle: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: SavedViewModel = viewModel {
@@ -74,6 +76,11 @@ fun SavedRoute(
             .background(canvas)
             .padding(horizontal = Dimens.ScreenHorizontal),
     ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to profile")
+            }
+        }
         Text(
             text = "YOUR LIBRARY",
             style = MaterialTheme.typography.labelSmall,

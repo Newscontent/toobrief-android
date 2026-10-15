@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -129,7 +130,7 @@ fun SearchRoute(
     val canShowMore = results.size > visibleCount
     val nowMillis = remember { kotlin.time.Clock.System.now().toEpochMilliseconds() }
     val breakingStories = remember(results) { results.take(5) }
-    val magazineHero = breakingStories.firstOrNull()
+    val spotlightArticle = breakingStories.firstOrNull()
     val latestStories = remember(breakingStories) { breakingStories.drop(1) }
     val todayStories = remember(results, nowMillis, breakingStories) {
         val used = breakingStories.map { it.id }.toHashSet()
@@ -211,7 +212,7 @@ fun SearchRoute(
         }
 
         if (query.isBlank() && selectedDiscover == null) {
-            if (magazineHero != null) {
+            if (spotlightArticle != null) {
                 item {
                     Column(
                         modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal),
@@ -225,15 +226,15 @@ fun SearchRoute(
                             accent = accent,
                         )
                         FeaturedStoryCard(
-                            article = magazineHero,
+                            article = spotlightArticle,
                             apiBaseUrl = dependencies.apiBaseUrl,
                             cardSurface = cardSurface,
                             ink = ink,
                             muted = muted,
                             accent = accent,
-                            onOpen = { openFromSection("breaking", magazineHero.id) },
+                            onOpen = { openFromSection("breaking", spotlightArticle.id) },
                             onSavedChange = {
-                                viewModel.setSaved(magazineHero.id, !magazineHero.isSaved)
+                                viewModel.setSaved(spotlightArticle.id, !spotlightArticle.isSaved)
                             },
                         )
                     }
@@ -927,6 +928,7 @@ private fun FeaturedStoryCard(
                 publisherName = article.publisher.name,
                 modifier = Modifier.fillMaxSize(),
                 placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
+                contentScale = ContentScale.Crop,
             )
             Box(
                 modifier = Modifier
@@ -1051,6 +1053,7 @@ private fun DiscoverStoryRow(
                 publisherName = article.publisher.name,
                 modifier = Modifier.fillMaxSize(),
                 placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
+                contentScale = ContentScale.Crop,
             )
         }
         Column(
