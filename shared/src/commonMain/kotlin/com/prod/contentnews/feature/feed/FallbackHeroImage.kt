@@ -37,6 +37,7 @@ fun FallbackHeroImage(
     modifier: Modifier = Modifier,
     @Suppress("UNUSED_PARAMETER") onHeroUnavailable: (() -> Unit)? = null,
     placeholderUrl: String? = null,
+    contentScale: ContentScale = ContentScale.Fit,
 ) {
     var candidateIndex by remember(imageUrls) { mutableIntStateOf(0) }
     val imageUrl = imageUrls.getOrNull(candidateIndex)
@@ -73,9 +74,7 @@ fun FallbackHeroImage(
         model = imageRequest,
         contentDescription = contentDescription,
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
-        // Fit keeps full graphics (incl. on-image text) visible — Crop was clipping
-        // left/right on wide mobiles and TV-style lower-thirds.
-        contentScale = ContentScale.Fit,
+        contentScale = contentScale,
         alignment = Alignment.Center,
         loading = {
             Box(modifier = Modifier.fillMaxSize().background(loadingColor)) {
@@ -85,7 +84,7 @@ fun FallbackHeroImage(
                         model = thumbRequest,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
+                        contentScale = contentScale,
                         alignment = Alignment.Center,
                     )
                 }

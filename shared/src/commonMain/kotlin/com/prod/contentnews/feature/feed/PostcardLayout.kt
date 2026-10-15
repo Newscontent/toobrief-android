@@ -1,7 +1,8 @@
 package com.prod.contentnews.feature.feed
 
 /** Let the photograph use free space while keeping the complete brief on the card. */
-internal fun postcardHeroHeight(cardHeight: Float, cardWidth: Float, storyHeight: Float): Float {
-    val preferred = minOf(cardWidth * 0.75f, cardHeight * 0.55f, 320f)
-    return minOf(preferred, cardHeight - storyHeight).coerceAtLeast(104f)
+internal fun postcardHeroHeight(cardHeight: Float, @Suppress("UNUSED_PARAMETER") cardWidth: Float, storyHeight: Float): Float {
+    // Use the space left by the complete brief instead of capping every image
+    // at a fixed height and leaving an empty strip beneath short stories.
+    return (cardHeight - storyHeight).coerceAtLeast(104f)
 }

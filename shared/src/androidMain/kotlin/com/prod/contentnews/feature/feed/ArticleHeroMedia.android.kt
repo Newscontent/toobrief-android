@@ -3,6 +3,7 @@ package com.prod.contentnews.feature.feed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
@@ -62,6 +63,7 @@ actual fun ArticleHeroMedia(
             category = article.category,
             publisherName = article.publisher.name,
             modifier = modifier,
+            contentScale = ContentScale.Crop,
         )
         return
     }
@@ -88,6 +90,7 @@ actual fun ArticleHeroMedia(
                     category = article.category,
                     publisherName = article.publisher.name,
                     modifier = modifier,
+                    contentScale = ContentScale.Crop,
                     onHeroUnavailable = onHeroUnavailable,
                     placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
                 )
@@ -110,6 +113,7 @@ actual fun ArticleHeroMedia(
         category = article.category,
         publisherName = article.publisher.name,
         modifier = modifier,
+        contentScale = ContentScale.Crop,
         onHeroUnavailable = onHeroUnavailable,
         placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )

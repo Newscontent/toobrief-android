@@ -1546,7 +1546,7 @@ fun LumenBriefCard(
             val cardScroll = rememberScrollState()
             Card(
                 onClick = onOpen,
-                modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight),
+                modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(Dimens.CardRadius),
                 colors = CardDefaults.cardColors(containerColor = feedCardSurface),
                 // Flat during swipe — shadows stall mid-fling on many OEMs.

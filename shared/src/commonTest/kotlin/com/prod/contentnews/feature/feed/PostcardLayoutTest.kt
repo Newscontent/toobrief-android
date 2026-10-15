@@ -8,13 +8,13 @@ class PostcardLayoutTest {
     @Test fun ordinaryPhoneKeepsCoverAndCompleteStoryWithinCard() {
         val hero = postcardHeroHeight(640f, 393f, 370f)
         assertEquals(270f, hero)
-        assertTrue(hero + 370f <= 640f)
+        assertEquals(640f, hero + 370f)
     }
 
     @Test fun shorterStoryGetsAFullerCoverInsteadOfAnEmptyFooterGap() {
         val hero = postcardHeroHeight(640f, 393f, 270f)
-        assertTrue(hero > 280f)
-        assertTrue(hero + 270f <= 640f)
+        assertEquals(370f, hero)
+        assertEquals(640f, hero + 270f)
     }
 
     @Test fun longerBriefTakesSpaceFromPhotoBeforeRequiringScroll() {

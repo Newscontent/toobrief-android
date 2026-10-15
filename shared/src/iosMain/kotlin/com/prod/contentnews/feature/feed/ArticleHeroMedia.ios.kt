@@ -85,6 +85,7 @@ actual fun ArticleHeroMedia(
             category = article.category,
             publisherName = article.publisher.name,
             modifier = modifier,
+            contentScale = ContentScale.Crop,
         )
         return
     }
@@ -110,6 +111,7 @@ actual fun ArticleHeroMedia(
                     category = article.category,
                     publisherName = article.publisher.name,
                     modifier = modifier,
+                    contentScale = ContentScale.Crop,
                 )
             }
             return
@@ -130,6 +132,7 @@ actual fun ArticleHeroMedia(
         category = article.category,
         publisherName = article.publisher.name,
         modifier = modifier,
+        contentScale = ContentScale.Crop,
         onHeroUnavailable = onHeroUnavailable,
         placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )
