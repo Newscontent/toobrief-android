@@ -28,7 +28,7 @@ class FeedTopicFilterTest {
         assertEquals(FeedHub.primaryStripLabels, labels)
         assertTrue(FeedHub.TRENDING_LABEL in labels)
         assertTrue(FeedHub.DailyRitual.displayName in labels)
-        assertFalse(FeedHub.VIDEOS_LABEL in labels)
+        assertTrue(FeedHub.VIDEOS_LABEL in labels)
         assertTrue(FeedHub.TRENDING_AI_LABEL in labels)
         assertTrue(FeedHub.ExamAndCurrentAffairs.displayName in labels)
         assertTrue(FeedHub.JobsAndCareers.displayName in labels)

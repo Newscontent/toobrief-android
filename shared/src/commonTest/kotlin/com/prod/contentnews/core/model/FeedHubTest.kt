@@ -13,6 +13,7 @@ class FeedHubTest {
         assertEquals(
             listOf(
                 FeedHub.TRENDING_LABEL,
+                FeedHub.VIDEOS_LABEL,
                 FeedHub.DailyRitual.displayName,
                 FeedHub.TRENDING_AI_LABEL,
                 FeedHub.ExamAndCurrentAffairs.displayName,
@@ -24,8 +25,8 @@ class FeedHubTest {
             ),
             labels,
         )
-        assertFalse(FeedHub.VIDEOS_HUB_ENABLED)
-        assertFalse("Videos" in labels)
+        assertTrue(FeedHub.VIDEOS_HUB_ENABLED)
+        assertTrue("Videos" in labels)
         assertTrue(FeedHub.TRENDING_AI_LABEL in labels)
         assertTrue("Jobs" in labels)
         assertTrue("Exam & Current Affairs" in labels)
@@ -69,6 +70,6 @@ class FeedHubTest {
         )
         assertFalse("More" in labels)
         assertEquals(FeedHub.primaryStripLabels.size, labels.size)
-        assertFalse(FeedHub.VIDEOS_LABEL in labels)
+        assertTrue(FeedHub.VIDEOS_LABEL in labels)
     }
 }
