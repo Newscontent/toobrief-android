@@ -28,7 +28,7 @@ val FeedSwipeSnapSpec: AnimationSpec<Float> = tween(
  * Commit once drag passes this fraction of page size.
  * Low enough for light flicks; avoids dither without waiting for mid-card stop.
  */
-const val FeedSwipeSnapPositionalThreshold = 0.10f
+const val FeedSwipeSnapPositionalThreshold = 0.05f
 
 /**
  * Low friction keeps fling alive through the middle of the card so snap

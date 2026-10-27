@@ -1,8 +1,5 @@
 package com.prod.contentnews.feature.feed
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -28,9 +25,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -87,7 +83,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -240,8 +235,6 @@ fun FeedRoute(
     var showRegionSheet by remember { mutableStateOf(false) }
     var showRelatedDeck by remember { mutableStateOf(false) }
     var showStackDeck by remember { mutableStateOf(false) }
-    // Match iOS: pull-to-refresh only on the first card so it never fights vertical paging.
-    var pullToRefreshEnabled by remember { mutableStateOf(true) }
     val regionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val requestCoarseLocation = com.prod.contentnews.platform.rememberCoarseLocationRequester { city, state ->
         viewModel.applyResolvedCity(city, state)
@@ -366,7 +359,6 @@ fun FeedRoute(
                     showUserRefreshIndicator = false,
                 )
             },
-            enabled = pullToRefreshEnabled,
             indicator = {},
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -503,20 +495,6 @@ fun FeedRoute(
                         // Soft "caught up" is inlined in feedPages — keep paging stories after it.
                         val extraPages = 0
                         val pagerState = rememberPagerState(pageCount = { feedPages.size + extraPages })
-
-                        LaunchedEffect(pagerState) {
-                            snapshotFlow {
-                                // First card at rest (or pulling down): allow refresh.
-                                // Any upward page progress disables PTR so swipe-next stays free.
-                                pagerState.currentPage == 0 &&
-                                    pagerState.currentPageOffsetFraction >= -0.001f
-                            }.collect { onFirstCard ->
-                                pullToRefreshEnabled = onFirstCard
-                            }
-                        }
-                        DisposableEffect(Unit) {
-                            onDispose { pullToRefreshEnabled = true }
-                        }
 
                         val visiblePageKey = feedPages.getOrNull(pagerState.settledPage)?.stableKey()
                         // Track visibility immediately; defer network-heavy related/stack until
@@ -695,11 +673,6 @@ fun FeedRoute(
                                     overscrollEffect = null,
                                     flingBehavior = PagerDefaults.flingBehavior(
                                         state = pagerState,
-                                        pagerSnapDistance = PagerSnapDistance.atMost(1),
-                                        decayAnimationSpec = exponentialDecay(
-                                            frictionMultiplier = FeedSwipeFlingFrictionMultiplier,
-                                        ),
-                                        snapAnimationSpec = FeedSwipeSnapSpec,
                                         snapPositionalThreshold = FeedSwipeSnapPositionalThreshold,
                                     ),
                                     key = { page ->
@@ -710,7 +683,6 @@ fun FeedRoute(
                                     val pageModifier = Modifier
                                         .fillMaxSize()
                                         .background(feedCanvas)
-                                        .feedSwipeTransform(pagerState, page)
                                     when (val feedPage = feedPages.getOrNull(page)) {
                                                 is FeedPage.CaughtUp -> {
                                                     Box(
@@ -811,10 +783,7 @@ fun FeedRoute(
                                                             session = videoSession,
                                                             onNext = { shareScope.launch {
                                                                 if (page < feedPages.lastIndex) {
-                                                                    pagerState.animateScrollToPage(
-                                                                        page + 1,
-                                                                        animationSpec = FeedSwipeSnapSpec,
-                                                                    )
+                                                                    pagerState.scrollToPage(page + 1)
                                                                 } else {
                                                                     viewModel.loadMoreIfNeeded(page, articles.size)
                                                                 }
@@ -1235,8 +1204,8 @@ private fun FeedTopicStrip(
             .background(feedCanvasColor())
             .horizontalScroll(scrollState)
             .selectableGroup()
-            .padding(horizontal = 12.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         topics.forEach { topic ->
@@ -1254,7 +1223,12 @@ private fun FeedTopicStrip(
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .heightIn(min = Dimens.MinTouch)
                         .selectable(selected = selected, role = Role.Tab) { onTopicSelected(topic) }
-                        .padding(horizontal = 6.dp, vertical = 7.dp),
+                        .padding(vertical = 4.dp)
+                        .background(
+                            if (selected) accentSoftColor() else Color.Transparent,
+                            RoundedCornerShape(24.dp),
+                        )
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1269,13 +1243,6 @@ private fun FeedTopicStrip(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(if (selected) 24.dp else 0.dp)
-                            .height(2.dp)
-                            .background(accent, RoundedCornerShape(1.dp)),
                     )
                 }
             }
