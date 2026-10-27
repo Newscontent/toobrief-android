@@ -195,8 +195,9 @@ class RoomArticleRepository(
 
         val isVideoHub = query.contentType == "video"
         val softPages = query.maxUnseenPages.coerceIn(1, UNSEEN_REFRESH_MAX_PAGES)
-        // Inshorts-style: pull a deep unread stack (not just 3 pages / ~60 cards).
-        val targetUnseen = (FEED_PAGE_SIZE * softPages).coerceAtMost(1_200)
+        // Stop once there is a useful reading stack. maxPages still allows us to
+        // search deeply through already-read pages; pagination fills the rest later.
+        val targetUnseen = FEED_PAGE_SIZE * minOf(softPages, 3)
         val unseen = collectUnseenArticles(
             preferences = preferences,
             deviceId = deviceId,
@@ -405,7 +406,6 @@ class RoomArticleRepository(
                 val key = article.dedupeKey()
                 if (!collectedKeys.add(key)) continue
                 collected.add(article)
-                if (collected.size >= targetCount) break
             }
             if (cursor.isNullOrBlank()) break
         }

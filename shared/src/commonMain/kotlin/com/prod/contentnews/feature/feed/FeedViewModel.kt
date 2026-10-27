@@ -1401,7 +1401,7 @@ class FeedViewModel(
         /** Walk enough remote pages on PTR/open so unread inventory isn't capped at ~1 card. */
         const val HARD_REFRESH_MAX_UNSEEN_PAGES = 50
         const val FILL_UNREAD_MAX_ATTEMPTS = 2
-        const val SOFT_CONTINUE_COOLDOWN_MS = 8_000L
+        const val SOFT_CONTINUE_COOLDOWN_MS = 60_000L
 
         /** Strip hubs users tap most — warm these first for fast paint. */
         val PRIORITY_WARM_HUBS: List<String> = buildList {

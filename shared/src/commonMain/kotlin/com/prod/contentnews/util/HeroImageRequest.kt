@@ -1,6 +1,7 @@
 package com.prod.contentnews.util
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
@@ -40,33 +41,35 @@ fun rememberHeroImageRequest(
 ): ImageRequest? {
     if (imageUrl.isNullOrBlank()) return null
     val context = LocalPlatformContext.current
-    val builder = ImageRequest.Builder(context)
-        .data(imageUrl)
-        .size(Size(widthPx, heightPx))
-        .crossfade(120)
+    return remember(context, imageUrl, widthPx, heightPx, placeholderUrl) {
+        val builder = ImageRequest.Builder(context)
+            .data(imageUrl)
+            .size(Size(widthPx, heightPx))
+            .crossfade(120)
 
-    val referer = refererForImageUrl(imageUrl)
-    if (referer != null) {
-        val headers = NetworkHeaders.Builder()
-            .set("Referer", referer)
-            .set("Origin", referer.trimEnd('/'))
-            .set(
-                "Accept",
-                "image/avif,image/webp,image/apng,image/jpeg,image/png,image/*,*/*;q=0.8",
-            )
-            .build()
-        builder.httpHeaders(headers)
-    }
+        val referer = refererForImageUrl(imageUrl)
+        if (referer != null) {
+            val headers = NetworkHeaders.Builder()
+                .set("Referer", referer)
+                .set("Origin", referer.trimEnd('/'))
+                .set(
+                    "Accept",
+                    "image/avif,image/webp,image/apng,image/jpeg,image/png,image/*,*/*;q=0.8",
+                )
+                .build()
+            builder.httpHeaders(headers)
+        }
 
-    val thumb = placeholderUrl?.takeIf {
-        it.isNotBlank() && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
+        val thumb = placeholderUrl?.takeIf {
+            it.isNotBlank() && it != imageUrl && !isPlaceholderOrGenericImageUrl(it)
+        }
+        if (thumb != null) {
+            // Progressive: show cached/low-res thumb while full hero downloads.
+            builder.placeholderMemoryCacheKey(thumb)
+            builder.memoryCacheKey(imageUrl)
+        }
+        builder.build()
     }
-    if (thumb != null) {
-        // Progressive: show cached/low-res thumb while full hero downloads.
-        builder.placeholderMemoryCacheKey(thumb)
-        builder.memoryCacheKey(imageUrl)
-    }
-    return builder.build()
 }
 
 /**

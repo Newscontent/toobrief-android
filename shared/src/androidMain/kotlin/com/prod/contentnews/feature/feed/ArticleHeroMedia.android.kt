@@ -1,21 +1,14 @@
 package com.prod.contentnews.feature.feed
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import coil3.network.NetworkHeaders
-import coil3.network.httpHeaders
-import coil3.request.ImageRequest
-import coil3.size.Size
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.util.LocalCategoryImagePool
 import com.prod.contentnews.util.heroImageCandidatesWithRelated
 import com.prod.contentnews.util.heroThumbnailUrl
 import com.prod.contentnews.util.isYouTubeVideoUrl
 import com.prod.contentnews.util.playbackVideoUrl
-import com.prod.contentnews.util.refererForImageUrl
 import com.prod.contentnews.util.rememberHeroImageWidthPx
 
 @Composable
@@ -29,8 +22,6 @@ actual fun ArticleHeroMedia(
     modifier: Modifier,
     onHeroUnavailable: (() -> Unit)?,
 ) {
-    val context = LocalContext.current
-    val imageLoader = coil3.SingletonImageLoader.get(context)
     val heroWidthPx = rememberHeroImageWidthPx()
     val categoryPool = LocalCategoryImagePool.current
     val imageCandidates = article.heroImageCandidatesWithRelated(
@@ -38,23 +29,6 @@ actual fun ArticleHeroMedia(
         relatedByCategory = categoryPool,
         widthPx = heroWidthPx,
     )
-
-    LaunchedEffect(isActive, imageCandidates.firstOrNull()) {
-        if (!isActive) return@LaunchedEffect
-        val primary = imageCandidates.firstOrNull() ?: return@LaunchedEffect
-        val req = ImageRequest.Builder(context)
-            .data(primary)
-            .size(Size(heroWidthPx, heroWidthPx * 2 / 3))
-        refererForImageUrl(primary)?.let { referer ->
-            req.httpHeaders(
-                NetworkHeaders.Builder()
-                    .set("Referer", referer)
-                    .set("Origin", referer.trimEnd('/'))
-                    .build(),
-            )
-        }
-        imageLoader.enqueue(req.build())
-    }
 
     if (imageCandidates.isEmpty() && article.mediaType != "video") {
         FallbackHeroImage(
