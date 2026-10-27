@@ -132,7 +132,7 @@ actual fun ArticleHeroMedia(
         category = article.category,
         publisherName = article.publisher.name,
         modifier = modifier,
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         onHeroUnavailable = onHeroUnavailable,
         placeholderUrl = article.heroThumbnailUrl(apiBaseUrl),
     )

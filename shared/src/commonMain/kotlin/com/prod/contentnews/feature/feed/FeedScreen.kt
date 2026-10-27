@@ -1,5 +1,6 @@
 package com.prod.contentnews.feature.feed
 
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -673,6 +675,11 @@ fun FeedRoute(
                                     overscrollEffect = null,
                                     flingBehavior = PagerDefaults.flingBehavior(
                                         state = pagerState,
+                                        pagerSnapDistance = PagerSnapDistance.atMost(1),
+                                        decayAnimationSpec = exponentialDecay(
+                                            frictionMultiplier = FeedSwipeFlingFrictionMultiplier,
+                                        ),
+                                        snapAnimationSpec = FeedSwipeSnapSpec,
                                         snapPositionalThreshold = FeedSwipeSnapPositionalThreshold,
                                     ),
                                     key = { page ->
@@ -1204,7 +1211,7 @@ private fun FeedTopicStrip(
             .background(feedCanvasColor())
             .horizontalScroll(scrollState)
             .selectableGroup()
-            .padding(horizontal = 16.dp, vertical = 5.dp),
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1223,12 +1230,12 @@ private fun FeedTopicStrip(
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .heightIn(min = Dimens.MinTouch)
                         .selectable(selected = selected, role = Role.Tab) { onTopicSelected(topic) }
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = 2.dp)
                         .background(
                             if (selected) accentSoftColor() else Color.Transparent,
                             RoundedCornerShape(24.dp),
                         )
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1522,8 +1529,8 @@ fun LumenBriefCard(
                 // Flat during swipe — shadows stall mid-fling on many OEMs.
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
-                Column(modifier = Modifier.fillMaxWidth().verticalScroll(cardScroll)) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(cardScroll)) {
                     LumenHeroMedia(
                         article = article,
                         imageModel = imageModel,
@@ -1676,8 +1683,9 @@ fun LumenBriefCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 36.dp)
                         .padding(horizontal = Dimens.CardPadding)
-                        .padding(top = 2.dp, bottom = 8.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val isJobCard = article.category == NewsCategory.Jobs ||

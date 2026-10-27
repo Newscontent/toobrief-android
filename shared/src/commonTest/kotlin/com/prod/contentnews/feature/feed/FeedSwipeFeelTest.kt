@@ -76,8 +76,8 @@ class FeedSwipeFeelTest {
 
     @Test
     fun snapSettle_isContinuousWithoutMidHang() {
-        assertTrue(FeedSwipeSnapDurationMs in 90..160)
+        assertTrue(FeedSwipeSnapDurationMs in 80..120)
         // Friction must stay low so flings do not die mid-page before snap.
-        assertTrue(FeedSwipeFlingFrictionMultiplier in 1.1f..1.45f)
+        assertTrue(FeedSwipeFlingFrictionMultiplier in 1.5f..2.0f)
     }
 }

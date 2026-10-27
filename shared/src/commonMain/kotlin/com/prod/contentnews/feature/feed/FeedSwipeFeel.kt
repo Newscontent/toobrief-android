@@ -11,12 +11,11 @@ import kotlin.math.absoluteValue
  * Inshorts / Reels-style vertical paging: full-screen pages, continuous snap on release.
  * Keep transforms off the draw path — plain pager translation is the fastest feel.
  *
- * Hang mid-swipe usually means fling friction killed velocity before the page
- * boundary, then snap started late. Keep friction low and snap take-over fast.
+ * Settle quickly after release and keep each gesture to one full story.
  */
 
-/** Brief settle — starts immediately (LinearOutSlowIn) so there is no dead pause. */
-const val FeedSwipeSnapDurationMs = 120
+/** Brief settle so the next or previous story fills the screen promptly. */
+const val FeedSwipeSnapDurationMs = 90
 
 /** Fast take-over after release / fling end (no FastOut slow start). */
 val FeedSwipeSnapSpec: AnimationSpec<Float> = tween(
@@ -30,11 +29,8 @@ val FeedSwipeSnapSpec: AnimationSpec<Float> = tween(
  */
 const val FeedSwipeSnapPositionalThreshold = 0.05f
 
-/**
- * Low friction keeps fling alive through the middle of the card so snap
- * inherits momentum instead of a hang-then-snap.
- */
-const val FeedSwipeFlingFrictionMultiplier = 1.25f
+/** Shorter fling decay hands control to the snap sooner. */
+const val FeedSwipeFlingFrictionMultiplier = 1.75f
 
 /** Scale at full page offset (leaving / approaching) — next-brief tease. */
 const val ReelSnapMinScale = 0.90f

@@ -5,16 +5,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class PostcardLayoutTest {
-    @Test fun ordinaryPhoneKeepsCoverAndCompleteStoryWithinCard() {
+    @Test fun ordinaryPhoneCapsHeroAtLandscapeSize() {
         val hero = postcardHeroHeight(640f, 393f, 370f)
-        assertEquals(270f, hero)
-        assertEquals(640f, hero + 370f)
+        assertEquals(393f * 0.58f, hero, 0.01f)
     }
 
-    @Test fun shorterStoryGetsAFullerCoverInsteadOfAnEmptyFooterGap() {
+    @Test fun shorterStoryUsesTheSameStandardHeroSize() {
         val hero = postcardHeroHeight(640f, 393f, 270f)
-        assertEquals(370f, hero)
-        assertEquals(640f, hero + 270f)
+        assertEquals(393f * 0.58f, hero, 0.01f)
     }
 
     @Test fun longerBriefTakesSpaceFromPhotoBeforeRequiringScroll() {

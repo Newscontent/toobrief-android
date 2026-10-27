@@ -253,8 +253,8 @@ fun ContentApp(
                                         Column(
                                             modifier = Modifier.weight(1f)
                                                 .selectable(selected = selected, role = Role.Tab) { selectedTab = route }
-                                                .heightIn(min = 64.dp)
-                                                .padding(vertical = 5.dp),
+                                                .heightIn(min = 48.dp)
+                                                .padding(vertical = 2.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center,
                                         ) {
@@ -262,7 +262,7 @@ fun ContentApp(
                                                 modifier = Modifier.background(
                                                     if (selected) accentSoftColor() else androidx.compose.ui.graphics.Color.Transparent,
                                                     RoundedCornerShape(16.dp),
-                                                ).padding(horizontal = 18.dp, vertical = 4.dp),
+                                                ).padding(horizontal = 18.dp, vertical = 2.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 CompositionLocalProvider(LocalContentColor provides color) {
