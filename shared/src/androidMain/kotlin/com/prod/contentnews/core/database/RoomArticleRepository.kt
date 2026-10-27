@@ -197,7 +197,7 @@ class RoomArticleRepository(
         val softPages = query.maxUnseenPages.coerceIn(1, UNSEEN_REFRESH_MAX_PAGES)
         // Stop once there is a useful reading stack. maxPages still allows us to
         // search deeply through already-read pages; pagination fills the rest later.
-        val targetUnseen = FEED_PAGE_SIZE * minOf(softPages, 3)
+        val targetUnseen = FEED_PAGE_SIZE
         val unseen = collectUnseenArticles(
             preferences = preferences,
             deviceId = deviceId,

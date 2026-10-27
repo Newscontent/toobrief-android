@@ -267,4 +267,5 @@ enum class ContentLicense {
     LicensedSummary,
     PublicDomain,
     PublisherApi,
+    YouTubeEmbed,
 }

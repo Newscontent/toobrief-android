@@ -73,7 +73,7 @@ fun BackendArticleDto.asExternalModel(): Article {
 internal fun ContentLicense.toClientRightsDetail(): String =
     when (this) {
         ContentLicense.LicensedSummary, ContentLicense.RssTeaser -> "RssTeaser"
-        ContentLicense.MetadataOnly -> "MetadataOnly"
+        ContentLicense.MetadataOnly, ContentLicense.YouTubeEmbed -> "MetadataOnly"
         ContentLicense.PublicDomain -> "PublicDomain"
         ContentLicense.PublisherApi -> "PublisherApi"
     }
