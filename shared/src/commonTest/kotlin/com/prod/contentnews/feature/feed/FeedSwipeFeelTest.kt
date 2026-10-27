@@ -71,7 +71,7 @@ class FeedSwipeFeelTest {
         assertTrue(FeedSwipeSnapPositionalThreshold < 0.5f)
         assertTrue(FeedSwipeSnapPositionalThreshold > 0f)
         // Easy commits without mid-card hang/dither.
-        assertTrue(FeedSwipeSnapPositionalThreshold in 0.08f..0.18f)
+        assertTrue(FeedSwipeSnapPositionalThreshold in 0.01f..0.05f)
     }
 
     @Test

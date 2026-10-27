@@ -3,6 +3,7 @@ package com.prod.contentnews
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ import com.prod.contentnews.feature.search.SearchRoute
 import com.prod.contentnews.feature.settings.SettingsRoute
 import com.prod.contentnews.ui.components.StartupLoadingScreen
 import com.prod.contentnews.ui.theme.ContentTheme
+import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.rememberContentLayout
@@ -251,15 +253,23 @@ fun ContentApp(
                                         Column(
                                             modifier = Modifier.weight(1f)
                                                 .selectable(selected = selected, role = Role.Tab) { selectedTab = route }
-                                                .heightIn(min = 48.dp)
-                                                .padding(vertical = 2.dp),
+                                                .heightIn(min = 64.dp)
+                                                .padding(vertical = 5.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center,
                                         ) {
-                                            CompositionLocalProvider(LocalContentColor provides color) {
-                                                RouteGlyph(route, selected)
+                                            Box(
+                                                modifier = Modifier.background(
+                                                    if (selected) accentSoftColor() else androidx.compose.ui.graphics.Color.Transparent,
+                                                    RoundedCornerShape(16.dp),
+                                                ).padding(horizontal = 18.dp, vertical = 4.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                CompositionLocalProvider(LocalContentColor provides color) {
+                                                    RouteGlyph(route, selected)
+                                                }
                                             }
-                                            Spacer(Modifier.height(1.dp))
+                                            Spacer(Modifier.height(2.dp))
                                             Text(
                                                 route.label(appStrings), color = color,
                                                 style = MaterialTheme.typography.labelSmall.copy(
