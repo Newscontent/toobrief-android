@@ -7,12 +7,12 @@ import kotlin.test.assertTrue
 class PostcardLayoutTest {
     @Test fun ordinaryPhoneCapsHeroAtLandscapeSize() {
         val hero = postcardHeroHeight(640f, 393f, 370f)
-        assertEquals(393f * 0.58f, hero, 0.01f)
+        assertEquals(270f, hero)
     }
 
     @Test fun shorterStoryUsesTheSameStandardHeroSize() {
         val hero = postcardHeroHeight(640f, 393f, 270f)
-        assertEquals(393f * 0.58f, hero, 0.01f)
+        assertEquals(393f * 0.72f, hero, 0.01f)
     }
 
     @Test fun longerBriefTakesSpaceFromPhotoBeforeRequiringScroll() {

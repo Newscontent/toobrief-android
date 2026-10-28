@@ -136,7 +136,6 @@ import com.prod.contentnews.ui.theme.FeedCardInk
 import com.prod.contentnews.ui.theme.FeedCardMuted
 import com.prod.contentnews.ui.theme.FeedCardSurface
 import com.prod.contentnews.ui.theme.FeedAccent
-import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.BriefSparkBurst
@@ -1203,7 +1202,7 @@ private fun FeedTopicStrip(
     expandedLayout: Boolean = false,
     language: com.prod.contentnews.core.model.AppLanguage = com.prod.contentnews.core.model.AppLanguage.English,
 ) {
-    val accent = feedAccentColor()
+    val selectedInk = feedCardInkColor()
     val muted = feedCardMutedColor()
     Row(
         modifier = modifier
@@ -1230,11 +1229,6 @@ private fun FeedTopicStrip(
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .heightIn(min = Dimens.MinTouch)
                         .selectable(selected = selected, role = Role.Tab) { onTopicSelected(topic) }
-                        .padding(vertical = 2.dp)
-                        .background(
-                            if (selected) accentSoftColor() else Color.Transparent,
-                            RoundedCornerShape(24.dp),
-                        )
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -1243,13 +1237,23 @@ private fun FeedTopicStrip(
                         text = if (isMindFuel) "Mind Fuel" else stripLabelLocalized(topic, language),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) accent else muted,
+                            color = if (selected) selectedInk else muted,
                             fontSize = if (expandedLayout) 14.sp else 13.sp,
                             letterSpacing = 0.1.sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(24.dp)
+                            .height(2.dp)
+                            .background(
+                                if (selected) selectedInk else Color.Transparent,
+                                RoundedCornerShape(1.dp),
+                            ),
                     )
                 }
             }
