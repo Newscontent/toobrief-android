@@ -8,6 +8,7 @@ import com.prod.contentnews.core.domain.UserPreferencesRepository
 import com.prod.contentnews.core.model.Article
 import com.prod.contentnews.core.model.DiscoverCategory
 import com.prod.contentnews.core.network.NewsRemoteDataSource
+import com.prod.contentnews.util.hasFeedReadyBrief
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,22 +34,27 @@ class SearchViewModel(
     private val query = MutableStateFlow("")
     private val selectedDiscover = MutableStateFlow<DiscoverCategory?>(null)
     private val discoverArticles = MutableStateFlow<List<Article>>(emptyList())
+    private val trendingArticles = MutableStateFlow<List<Article>>(emptyList())
     private val searchResults = MutableStateFlow<List<Article>>(emptyList())
     private val _isDiscoverLoading = MutableStateFlow(false)
     val isDiscoverLoading: StateFlow<Boolean> = _isDiscoverLoading.asStateFlow()
+    private val _isTrendingLoading = MutableStateFlow(false)
+    val isTrendingLoading: StateFlow<Boolean> = _isTrendingLoading.asStateFlow()
 
     private var discoverGeneration = 0
     private var discoverFetchJob: Job? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val results: StateFlow<List<Article>> =
-        combine(query, selectedDiscover, discoverArticles, searchResults) { currentQuery, discover, fetched, search ->
-            Triple(currentQuery, discover, if (discover != null) fetched else search)
+        combine(query, selectedDiscover, discoverArticles, searchResults, trendingArticles) { currentQuery, discover, fetched, search, trending ->
+            Triple(currentQuery, discover, if (discover != null) fetched else if (currentQuery.isBlank()) trending else search)
         }.flatMapLatest { (currentQuery, discover, list) ->
             when {
                 discover != null -> flowOf(list)
                 currentQuery.isNotBlank() -> flowOf(list)
-                else -> searchArticles("")
+                else -> searchArticles("").map { cached ->
+                    list.ifEmpty { cached.filter { article -> article.mediaType != "video" && article.hasFeedReadyBrief() } }
+                }
             }
         }.stateIn(
             scope = viewModelScope,
@@ -60,6 +67,7 @@ class SearchViewModel(
     val preferences = preferencesRepository.preferences
 
     init {
+        loadTrending()
         viewModelScope.launch {
             query
                 .combine(selectedDiscover) { currentQuery, discover -> currentQuery to discover }
@@ -89,6 +97,7 @@ class SearchViewModel(
             selectedDiscover.value = null
             discoverArticles.value = emptyList()
             _isDiscoverLoading.value = false
+            loadTrending()
             return
         }
         query.value = ""
@@ -126,6 +135,29 @@ class SearchViewModel(
         }
     }
 
+    private fun loadTrending() {
+        val remote = remoteDataSource ?: return
+        if (_isTrendingLoading.value) return
+        _isTrendingLoading.value = true
+        viewModelScope.launch {
+            try {
+                val prefs = preferencesRepository.preferences.first()
+                val page = runCatching {
+                    remote.fetchFeedPage(
+                        cursor = null,
+                        preferences = prefs,
+                        contentType = "image",
+                    )
+                }.getOrNull()
+                trendingArticles.value = page?.articles.orEmpty().filter { article ->
+                    article.mediaType != "video" && article.hasFeedReadyBrief()
+                }
+            } finally {
+                _isTrendingLoading.value = false
+            }
+        }
+    }
+
     fun commitRecentSearch(value: String = query.value) {
         val trimmed = value.trim()
         if (trimmed.isNotBlank()) {
@@ -142,6 +174,7 @@ class SearchViewModel(
                 if (article.id == articleId) article.copy(isSaved = saved) else article
             }
             discoverArticles.update { articles -> articles.map(patch) }
+            trendingArticles.update { articles -> articles.map(patch) }
             searchResults.update { articles -> articles.map(patch) }
         }
     }

@@ -112,6 +112,7 @@ fun SearchRoute(
     val query by viewModel.currentQuery.collectAsState()
     val selectedDiscover by viewModel.selectedDiscoverCategory.collectAsState()
     val isDiscoverLoading by viewModel.isDiscoverLoading.collectAsState()
+    val isTrendingLoading by viewModel.isTrendingLoading.collectAsState()
     val results by viewModel.results.collectAsState()
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(UserNewsPreferences())
     val strings = remember(preferences.language) { LocalizedStrings.forLanguage(preferences.language) }
@@ -354,7 +355,16 @@ fun SearchRoute(
                 }
             }
 
-            if (breakingStories.isEmpty() && todayStories.isEmpty() && localStories.isEmpty()) {
+            if (breakingStories.isEmpty() && todayStories.isEmpty() && localStories.isEmpty() && isTrendingLoading) {
+                item {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = accent)
+                    }
+                }
+            } else if (breakingStories.isEmpty() && todayStories.isEmpty() && localStories.isEmpty()) {
                 item {
                     Box(modifier = Modifier.padding(horizontal = Dimens.ScreenHorizontal)) {
                         EmptyDiscoverState(

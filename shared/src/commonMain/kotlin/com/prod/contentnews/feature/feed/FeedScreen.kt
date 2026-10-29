@@ -1476,6 +1476,17 @@ fun LumenBriefCard(
     val muted = Color(0xFFB6B6B6)
     val reward = sparkRewardColor()
     val reduceMotion = LocalSparkReduceMotion.current
+    val isJobCard = article.category == NewsCategory.Jobs ||
+        article.category == NewsCategory.Hiring ||
+        article.category == NewsCategory.Layoffs ||
+        article.category == NewsCategory.RemoteWork ||
+        article.category == NewsCategory.LocalJobs
+    val categoryLabel = when {
+        isJobCard && article.category == NewsCategory.Layoffs -> "LAYOFFS"
+        isJobCard && article.category == NewsCategory.Hiring -> "HIRING"
+        isJobCard -> "JOB ALERT"
+        else -> article.category.displayName.uppercase()
+    }
     val metaSize = if (expandedLayout) 12.sp else 10.sp
     val showViralStack = onViralStackOpen != null &&
         !viralStackTitle.isNullOrBlank()
@@ -1500,8 +1511,8 @@ fun LumenBriefCard(
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (expandedLayout) 18.sp else 17.sp,
-                lineHeight = if (expandedLayout) 23.sp else 21.sp,
+                fontSize = if (expandedLayout) 20.sp else 19.sp,
+                lineHeight = if (expandedLayout) 26.sp else 24.sp,
                 letterSpacing = (-0.15).sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = LineHeightStyle(
@@ -1512,9 +1523,9 @@ fun LumenBriefCard(
             val briefStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Normal,
-                fontSize = if (expandedLayout) 16.sp else 15.sp,
+                fontSize = if (expandedLayout) 19.sp else 18.sp,
                 // ~1.5× leading — readable paragraph rhythm like Inshorts.
-                lineHeight = if (expandedLayout) 22.sp else 20.5.sp,
+                lineHeight = if (expandedLayout) 27.sp else 25.sp,
                 letterSpacing = 0.1.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = LineHeightStyle(
@@ -1549,6 +1560,13 @@ fun LumenBriefCard(
             val maxHeroHeight = minOf(maxWidth * 0.68f, maxHeight * 0.44f)
             val heroHeight = (maxHeight - storyTextHeight - contentChromeHeight)
                 .coerceIn(minHeroHeight, maxHeroHeight.coerceAtLeast(minHeroHeight))
+            val relatedPanelHeight = (maxHeight - heroHeight - storyTextHeight - 130.dp)
+                .coerceIn(0.dp, 180.dp)
+            val showRelatedPanel = showRelated && relatedPanelHeight >= 60.dp
+            val sourcePanelHeight = (maxHeight - heroHeight - storyTextHeight - 105.dp)
+                .coerceIn(0.dp, 160.dp)
+            val showSourcePanel = !showRelatedPanel && !showViralStack &&
+                sourcePanelHeight >= 64.dp && storyTextHeight < maxHeight * 0.4f
             // Longer localized text can still scroll within the card.
             val cardScroll = rememberScrollState()
             Card(
@@ -1618,6 +1636,22 @@ fun LumenBriefCard(
                     }
 
                     Text(
+                        text = categoryLabel,
+                        modifier = Modifier
+                            .padding(horizontal = Dimens.CardPadding)
+                            .padding(top = 12.dp)
+                            .then(if (onTuneTopics != null) Modifier.clickable(onClick = onTuneTopics) else Modifier),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = muted,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.6.sp,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    Text(
                         text = headline,
                         style = headlineStyle,
                         color = feedCardInk,
@@ -1626,7 +1660,7 @@ fun LumenBriefCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = Dimens.CardPadding)
-                            .padding(top = 12.dp, bottom = 4.dp),
+                            .padding(top = 5.dp, bottom = 4.dp),
                     )
 
                     // Compact source and time line beneath the headline.
@@ -1667,6 +1701,18 @@ fun LumenBriefCard(
                             color = muted,
                             maxLines = 1,
                         )
+                        if (onFollowPublisherChange != null) {
+                            TextButton(
+                                onClick = { onFollowPublisherChange(!isFollowingPublisher) },
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                            ) {
+                                Text(
+                                    text = if (isFollowingPublisher) followingLabel else followLabel,
+                                    color = feedCardInk,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
                     }
 
                     // The article view holds the full story beyond this short card brief.
@@ -1698,7 +1744,7 @@ fun LumenBriefCard(
                     }
 
                     // Related only when present — do not reserve empty height that steals brief space.
-                    if (showRelated && onRelatedOpen != null) {
+                    if (showRelatedPanel && onRelatedOpen != null) {
                         RelatedBriefsStrip(
                             preview = relatedPreview,
                             thumbUrls = relatedThumbUrls,
@@ -1707,63 +1753,52 @@ fun LumenBriefCard(
                             accent = accent,
                             title = relatedBriefsLabel,
                             fallbackSubtitle = relatedBriefsSubtitle,
-                            modifier = Modifier.padding(horizontal = Dimens.CardPadding),
+                            showExcerpt = relatedPanelHeight >= 120.dp,
+                            modifier = Modifier
+                                .padding(horizontal = Dimens.CardPadding)
+                                .height(relatedPanelHeight),
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+
+                    if (showSourcePanel) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Dimens.CardPadding)
+                                .height(sourcePanelHeight)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF1A1A1A))
+                                .clickable(onClick = onOpen)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = "CONTINUE READING",
+                                color = muted,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.5.sp,
+                                ),
+                            )
+                            Text(
+                                text = "Read the full story from ${article.publisher.name}",
+                                color = feedCardInk,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                ),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                     }
 
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .padding(horizontal = Dimens.CardPadding)
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val isJobCard = article.category == NewsCategory.Jobs ||
-                        article.category == NewsCategory.Hiring ||
-                        article.category == NewsCategory.Layoffs ||
-                        article.category == NewsCategory.RemoteWork ||
-                        article.category == NewsCategory.LocalJobs
-                    Text(
-                        text = when {
-                            isJobCard && article.category == NewsCategory.Layoffs -> "LAYOFFS"
-                            isJobCard && article.category == NewsCategory.Hiring -> "HIRING"
-                            isJobCard -> "JOB ALERT"
-                            else -> article.category.displayName.uppercase()
-                        },
-                        modifier = Modifier
-                            .then(
-                                if (onTuneTopics != null) {
-                                    Modifier.clickable(onClick = onTuneTopics)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .padding(vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.4.sp,
-                        ),
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (onFollowPublisherChange != null) {
-                        TextButton(
-                            onClick = { onFollowPublisherChange(!isFollowingPublisher) },
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                        ) {
-                            Text(
-                                text = if (isFollowingPublisher) followingLabel else followLabel,
-                                color = feedCardInk,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-                }
             }
         }
     }

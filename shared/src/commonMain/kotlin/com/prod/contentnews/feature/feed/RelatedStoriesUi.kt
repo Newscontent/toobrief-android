@@ -63,6 +63,7 @@ fun RelatedBriefsStrip(
     modifier: Modifier = Modifier,
     title: String = "Related briefs",
     fallbackSubtitle: String = "Same story, other angles",
+    showExcerpt: Boolean = true,
 ) {
     if (preview == null && thumbUrls.isEmpty()) return
     Column(
@@ -70,12 +71,12 @@ fun RelatedBriefsStrip(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .border(1.dp, ink.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onOpen),
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -94,19 +95,24 @@ fun RelatedBriefsStrip(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = preview?.headline?.toFeedHeadlineDisplay() ?: fallbackSubtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = ink, fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp, lineHeight = 16.sp,
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = ink.copy(alpha = 0.62f),
+                        fontSize = 10.sp,
+                        letterSpacing = 0.5.sp,
                     ),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = ink.copy(alpha = 0.65f), fontSize = 10.sp,
+                    text = preview?.headline?.toFeedHeadlineDisplay() ?: fallbackSubtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = ink,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
                     ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Icon(
@@ -114,6 +120,20 @@ fun RelatedBriefsStrip(
                 contentDescription = null,
                 tint = accent,
                 modifier = Modifier.size(22.dp),
+            )
+        }
+        val previewBrief = preview?.postcardBriefText()?.takeIf { showExcerpt && it.isNotBlank() }
+        if (previewBrief != null) {
+            Text(
+                text = previewBrief,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = ink.copy(alpha = 0.76f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                ),
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
