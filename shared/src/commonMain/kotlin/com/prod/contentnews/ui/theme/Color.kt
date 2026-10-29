@@ -23,7 +23,7 @@ val AlertRed40 = DangerRed
 val SparkOcean = Color(0xFF2456A6)
 val SparkOceanDark = Color(0xFFAAC7FF)
 val AccentSoft = Color(0xFFE1EAFF)
-val AccentSoftDark = Color(0xFF263D63)
+val AccentSoftDark = Color(0xFF292929)
 
 /** Launcher / splash TOB tile only — not product chrome. */
 val TobMarkRed = Color(0xFFE30613)
@@ -48,13 +48,13 @@ val BrandPinkChip = AccentSoft
 
 /** Feed outer canvas — mist paper / soft black (not flat pure white). */
 val FeedCanvasLight = Color(0xFFF3F6FC)
-val FeedCanvasDark = Color(0xFF101722)
+val FeedCanvasDark = Color(0xFF090909)
 val FeedCardSurface = Color(0xFFFFFFFF)
-val FeedCardSurfaceDark = Color(0xFF1B2635)
+val FeedCardSurfaceDark = Color(0xFF171717)
 val FeedCardInk = Color(0xFF172438)
-val FeedCardInkDark = Color(0xFFE9F0FB)
+val FeedCardInkDark = Color(0xFFF4F4F4)
 val FeedCardMuted = Color(0xFF526276)
-val FeedCardMutedDark = Color(0xFFB6C4D7)
+val FeedCardMutedDark = Color(0xFFBDBDBD)
 val FeedTopicMuted = FeedCardMuted
 val FeedAccent = SparkOcean
 val FeedTapBar = FeedCardInk

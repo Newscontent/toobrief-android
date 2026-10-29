@@ -47,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +70,9 @@ import com.prod.contentnews.ui.theme.accentSoftColor
 import com.prod.contentnews.ui.theme.feedAccentColor
 import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.rememberContentLayout
+import com.prod.contentnews.platform.rememberCoarseLocationRequester
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 fun App(
@@ -133,7 +136,31 @@ fun ContentApp(
     onOpenMindFuelConsumed: () -> Unit = {},
 ) {
     val preferences by dependencies.preferencesRepository.preferences.collectAsState(initialPreferences)
+    val locationScope = rememberCoroutineScope()
+    val requestStartupLocation = rememberCoarseLocationRequester { city, state ->
+        if (!city.isNullOrBlank() || !state.isNullOrBlank()) {
+            locationScope.launch {
+                city?.trim()?.takeIf { it.isNotEmpty() }?.let { dependencies.preferencesRepository.setCity(it) }
+                state?.trim()?.takeIf { it.isNotEmpty() }?.let { dependencies.preferencesRepository.setState(it) }
+            }
+        }
+    }
     var overlayArticleId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(preferences.hasCompletedOnboarding) {
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val monthMs = 30L * 24 * 60 * 60 * 1000
+        if (preferences.hasCompletedOnboarding &&
+            preferences.city.isNullOrBlank() &&
+            preferences.state.isNullOrBlank() &&
+            !preferences.locationPromptDismissed &&
+            (preferences.locationPromptLastShownEpochMs == 0L ||
+                now - preferences.locationPromptLastShownEpochMs >= monthMs)
+        ) {
+            dependencies.preferencesRepository.setLocationPromptLastShown(now)
+            requestStartupLocation()
+        }
+    }
 
     LaunchedEffect(Unit) {
         dependencies.newsAnalytics.recordSessionStart()

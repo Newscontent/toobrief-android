@@ -5,8 +5,10 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceError
@@ -74,7 +76,9 @@ internal class YouTubeTabPlayer(context: Context) {
         settings.mediaPlaybackRequiresUserGesture = false
         settings.allowFileAccess = false
         settings.allowContentAccess = false
+        setLayerType(View.LAYER_TYPE_HARDWARE, null)
         setBackgroundColor(android.graphics.Color.BLACK)
+        webChromeClient = WebChromeClient()
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { apply() } }
         addJavascriptInterface(object {
             @JavascriptInterface fun ready() { handler.post { if (!closed) { ready = true; lastCommand = ""; apply() } } }
@@ -139,17 +143,20 @@ internal class YouTubeTabPlayer(context: Context) {
     companion object {
         private val HTML = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/>
-        <style>html,body,#player{margin:0;width:100%;height:100%;background:#000}iframe{border:0}</style></head>
+        <style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+        #player{position:fixed;top:0;left:0;border:0}</style></head>
         <body><div id="player"></div><script>
         var player,ready=false,pending=null,current='';
+        function sizePlayer(){var frame=document.getElementById('player');if(frame){frame.style.setProperty('width',innerWidth+'px','important');frame.style.setProperty('height',innerHeight+'px','important');}}
+        addEventListener('resize',sizePlayer);
         function notify(state){TooBriefPlayer.changed(current,state);}
         window.setClip=function(id,sound,play){pending=[id,sound,play];if(!ready)return;
-          if(current!==id){current=id;player.cueVideoById(id);}
           if(sound)player.unMute();else player.mute();
+          if(current!==id){current=id;if(play)player.loadVideoById(id);else player.cueVideoById(id);}
           if(play)player.playVideo();else player.pauseVideo();};
         function onYouTubeIframeAPIReady(){player=new YT.Player('player',{width:'100%',height:'100%',
           playerVars:{playsinline:1,autoplay:0,controls:1,enablejsapi:1,origin:'https://toobrief.com'},events:{
-          onReady:function(){ready=true;TooBriefPlayer.ready();if(pending)window.setClip.apply(null,pending);},
+          onReady:function(){sizePlayer();ready=true;TooBriefPlayer.ready();if(pending)window.setClip.apply(null,pending);},
           onStateChange:function(e){notify(e.data===1?'playing':e.data===3?'loading':'paused');},
           onAutoplayBlocked:function(){notify('blocked');},onError:function(){notify('failed');}}});}
         </script><script src="https://www.youtube.com/iframe_api" onerror="notify('failed')"></script></body></html>

@@ -159,19 +159,22 @@ private fun YouTubeHeroVideo(
     androidx.compose.runtime.LaunchedEffect(id, active, soundEnabled) { session.select(id, soundEnabled, active) }
     DisposableEffect(session, id) { onDispose { session.pause() } }
     androidx.compose.foundation.layout.Column(modifier) {
-        if (!session.ready) {
-            VideoThumbnailFallback(thumbnailUrl, contentDescription, Modifier.fillMaxSize().weight(1f),
-                if (session.state == "failed") "Video unavailable" else "Loading video")
-        } else {
-        AndroidView(
-            modifier = Modifier.fillMaxSize().weight(1f),
-            factory = {
-                (session.webView.parent as? ViewGroup)?.removeView(session.webView)
-                session.webView
-            },
-            update = { session.select(id, soundEnabled, active) },
-            onRelease = { session.pause() },
-        )
+        Box(Modifier.fillMaxSize().weight(1f)) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = {
+                    (session.webView.parent as? ViewGroup)?.removeView(session.webView)
+                    session.webView
+                },
+                update = { session.select(id, soundEnabled, active) },
+                onRelease = { session.pause() },
+            )
+            if (!session.ready) {
+                VideoThumbnailFallback(
+                    thumbnailUrl, contentDescription, Modifier.fillMaxSize(),
+                    if (session.state == "failed") "Video unavailable" else "Loading video",
+                )
+            }
         }
         if (session.state == "blocked" || session.state == "failed") {
             androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth()) {

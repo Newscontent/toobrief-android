@@ -341,8 +341,10 @@ private fun ProfileHeroHeader(
     canvas: Color,
     cardSurface: Color,
 ) {
-    val locationLabel = preferences.city?.takeIf { it.isNotBlank() }
-        ?: preferences.region.displayName
+    val locationLabel = listOfNotNull(
+        preferences.city?.takeIf { it.isNotBlank() },
+        preferences.state?.takeIf { it.isNotBlank() },
+    ).joinToString(", ").ifBlank { preferences.region.displayName }
     val displayName = authUser?.displayName?.takeIf { it.isNotBlank() } ?: "Your reading space"
     val subtitle = authUser?.email ?: "Guest · Mind Fuel for India"
 
@@ -434,7 +436,7 @@ private fun ProfileHeroHeader(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = ink,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
