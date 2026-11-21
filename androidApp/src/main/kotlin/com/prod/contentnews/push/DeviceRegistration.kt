@@ -25,12 +25,15 @@ object DeviceRegistration {
             """{"deviceId":"$deviceId","fcmToken":"${fcmToken.replace("\"", "\\\"")}","platform":"android"}"""
         val client = createNewsHttpClient(apiKey)
         try {
-            client.post("$normalizedBase/api/v1/devices/register") {
+            val response = client.post("$normalizedBase/api/v1/devices/register") {
                 if (apiKey.isNotBlank()) {
                     header("X-API-Key", apiKey)
                 }
                 contentType(ContentType.Application.Json)
                 setBody(payload)
+            }
+            check(response.status.value in 200..299) {
+                "Device registration failed with HTTP ${response.status.value}"
             }
         } finally {
             client.close()

@@ -61,6 +61,7 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
                     this,
                     FirebaseOptions.Builder()
                         .setApplicationId(BuildConfig.FIREBASE_APP_ID)
+                        .setGcmSenderId(BuildConfig.FIREBASE_APP_ID.split(':').getOrNull(1).orEmpty())
                         .setApiKey(BuildConfig.FIREBASE_API_KEY)
                         .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
                         .build(),

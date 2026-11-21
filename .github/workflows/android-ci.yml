@@ -34,6 +34,19 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON" | base64 -d > androidApp/google-services.json
           fi
 
+      - name: Configure news API access
+        env:
+          NEWS_API_KEY: ${{ secrets.NEWS_API_KEY }}
+        run: |
+          python3 - <<'PYCODE'
+          import os
+          from pathlib import Path
+          key = os.environ.get("NEWS_API_KEY", "").strip()
+          with Path("local.properties").open("a") as config:
+              config.write("\nNEWS_API_BASE_URL=https://api.toobrief.com\n")
+              config.write("NEWS_API_KEY=" + key + "\n")
+          PYCODE
+
       - name: Inject Google Web Client ID when provided
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
@@ -83,6 +96,19 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "$GOOGLE_SERVICES_JSON" | base64 -d > androidApp/google-services.json
           fi
+
+      - name: Configure news API access
+        env:
+          NEWS_API_KEY: ${{ secrets.NEWS_API_KEY }}
+        run: |
+          python3 - <<'PYCODE'
+          import os
+          from pathlib import Path
+          key = os.environ.get("NEWS_API_KEY", "").strip()
+          with Path("local.properties").open("a") as config:
+              config.write("\nNEWS_API_BASE_URL=https://api.toobrief.com\n")
+              config.write("NEWS_API_KEY=" + key + "\n")
+          PYCODE
 
       - name: Inject Google Web Client ID when provided
         env:

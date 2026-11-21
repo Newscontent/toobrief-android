@@ -190,3 +190,11 @@ if (hasGoogleServices) {
     apply(plugin = "com.google.gms.google-services")
     apply(plugin = "com.google.firebase.crashlytics")
 }
+
+// A production app must never silently ship with push disabled or registration unauthenticated.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        check(hasFirebase) { "Release requires google-services.json or complete Firebase configuration" }
+        check(newsApiKey.isNotBlank()) { "Release requires NEWS_API_KEY for device registration" }
+    }
+}
