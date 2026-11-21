@@ -116,8 +116,8 @@ android {
         applicationId = "com.prod.contentnews"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 31
-        versionName = "1.6.21"
+        versionCode = 32
+        versionName = "1.6.22"
 
         buildConfigField("String", "NEWS_API_BASE_URL", "\"$newsApiBaseUrl\"")
         buildConfigField("String", "NEWS_API_KEY", "\"$newsApiKey\"")

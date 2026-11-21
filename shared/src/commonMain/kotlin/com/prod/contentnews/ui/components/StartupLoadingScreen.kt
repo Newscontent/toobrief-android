@@ -37,7 +37,6 @@ import com.prod.contentnews.ui.theme.feedCanvasColor
 import com.prod.contentnews.ui.theme.feedCardInkColor
 import com.prod.contentnews.ui.theme.feedCardMutedColor
 import com.prod.contentnews.ui.theme.sparkRewardColor
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -47,13 +46,13 @@ import kotlinx.coroutines.launch
 fun StartupLoadingScreen(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
-    durationMillis: Long = 1_000,
+    durationMillis: Long = 280,
 ) {
     val progress = remember { Animatable(0f) }
     val logoRise = remember { Animatable(18f) }
     val logoAlpha = remember { Animatable(0f) }
     val markScale = remember { Animatable(0.82f) }
-    val cappedDuration = durationMillis.coerceIn(800L, 1_200L)
+    val cappedDuration = durationMillis.coerceIn(200L, 500L)
     val canvas = feedCanvasColor()
     val ink = feedCardInkColor()
     val muted = feedCardMutedColor()
@@ -62,14 +61,14 @@ fun StartupLoadingScreen(
 
     LaunchedEffect(Unit) {
         launch {
-            logoAlpha.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            logoAlpha.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
         }
         launch {
-            logoRise.animateTo(0f, tween(520, easing = FastOutSlowInEasing))
+            logoRise.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
         }
         launch {
-            markScale.animateTo(1.06f, tween(380, easing = FastOutSlowInEasing))
-            markScale.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+            markScale.animateTo(1.04f, tween(180, easing = FastOutSlowInEasing))
+            markScale.animateTo(1f, tween(100, easing = FastOutSlowInEasing))
         }
         progress.animateTo(
             targetValue = 1f,
@@ -78,7 +77,6 @@ fun StartupLoadingScreen(
                 easing = FastOutSlowInEasing,
             ),
         )
-        delay(80)
         onFinished()
     }
 

@@ -33,8 +33,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -513,8 +511,7 @@ class FeedViewModel(
     }
 
     /**
-     * After Videos (or any hub) paints, wait briefly before warming siblings so the
-     * active first clip keeps network priority (Shorts-style).
+     * Give the visible story time to paint before fetching neighboring categories.
      */
     private fun scheduleWarmAdjacentHubs(currentTopic: String) {
         warmJob?.cancel()
@@ -527,17 +524,14 @@ class FeedViewModel(
             ) {
                 VIDEOS_ADJACENT_WARM_DEFER_MS
             } else {
-                0L
+                400L
             }
             if (deferMs > 0L) delay(deferMs)
             warmAdjacentHubsInternal(currentTopic)
         }
     }
 
-    /**
-     * Quietly prefetch high-traffic hubs into Room so Technology / Jobs / Politics /
-     * Entertainment / Videos paint instantly on first tap — for every language.
-     */
+    /** Warm the two neighboring categories without fetching the whole strip. */
     private suspend fun warmAdjacentHubsInternal(currentTopic: String) {
         val language = preferencesRepository.preferences.first().language
         val index = FeedHub.primaryStripLabels.indexOfFirst {
@@ -550,13 +544,7 @@ class FeedViewModel(
             it.equals(currentTopic, ignoreCase = true) ||
                 it == FeedHub.DailyRitual.displayName
         }
-        // Videos first (when enabled) so the Shorts hub stays warm before strip neighbors.
-        val priority = buildList {
-            if (FeedHub.VIDEOS_HUB_ENABLED) add(FeedHub.VIDEOS_LABEL)
-            addAll(PRIORITY_WARM_HUBS)
-            addAll(neighbors)
-            addAll(FeedHub.primaryStripLabels)
-        }.distinct()
+        val priority = neighbors.distinct()
             .filterNot {
                 it.equals(currentTopic, ignoreCase = true) ||
                     it == FeedHub.DailyRitual.displayName ||
@@ -564,15 +552,8 @@ class FeedViewModel(
                         it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true))
             }
             .filter { hub -> warmKey(hub, language) !in warmedHubs }
-            .take(FeedHub.primaryStripLabels.size)
+            .take(2)
         if (priority.isEmpty()) return
-        // Videos alone first (2 pages), then other hubs three-at-a-time.
-        val videosFirst = priority.filter {
-            FeedHub.VIDEOS_HUB_ENABLED && it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true)
-        }
-        val rest = priority.filterNot {
-            it.equals(FeedHub.VIDEOS_LABEL, ignoreCase = true)
-        }
         suspend fun warmOne(topic: String, pages: Int) {
             val ok = runCatching {
                 refreshNews(
@@ -587,14 +568,7 @@ class FeedViewModel(
             }.getOrNull()?.totalSynced?.let { it > 0 } == true
             if (ok) warmedHubs += warmKey(topic, language)
         }
-        rest.chunked(3).forEach { chunk ->
-            coroutineContext.ensureActive()
-            coroutineScope { chunk.map { topic -> async { warmOne(topic, pages = 1) } }.awaitAll() }
-        }
-        for (topic in videosFirst) {
-            coroutineContext.ensureActive()
-            warmOne(topic, pages = 1)
-        }
+        coroutineScope { priority.map { topic -> async { warmOne(topic, pages = 1) } }.awaitAll() }
     }
 
     /**

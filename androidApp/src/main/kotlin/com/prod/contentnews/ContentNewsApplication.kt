@@ -90,7 +90,7 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
         val builder = ImageLoader.Builder(context)
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.25)
+                    .maxSizePercent(context, 0.15)
                     .build()
             }
             .components {
@@ -103,7 +103,7 @@ class ContentNewsApplication : Application(), SingletonImageLoader.Factory {
             builder.diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.toOkioPath())
-                    .maxSizeBytes(256L * 1024L * 1024L)
+                    .maxSizeBytes(96L * 1024L * 1024L)
                     .build()
             }
         }.onFailure { error ->

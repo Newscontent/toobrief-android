@@ -20,16 +20,15 @@ class AppContainer private constructor(
         useFakeRemote = useFakeRemote,
         apiKey = apiKey,
     )
-    private val syncScheduler = WorkManagerNewsSyncScheduler(context.applicationContext)
+    private val syncScheduler by lazy { WorkManagerNewsSyncScheduler(context.applicationContext) }
     private var initialized = false
 
     fun initialize() {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
-            syncScheduler.schedulePeriodicSync()
             applicationScope.launch {
-                runCatching { dependencies.refreshNews() }
+                runCatching { syncScheduler.schedulePeriodicSync() }
             }
             initialized = true
         }
