@@ -16,6 +16,7 @@ import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.FeedHub
 import com.prod.contentnews.core.model.FeedPage
 import com.prod.contentnews.core.model.InterestCard
+import com.prod.contentnews.core.model.PERSONALIZE_FEED_VIEW_INTERVAL
 import com.prod.contentnews.core.model.SharePostcard
 import com.prod.contentnews.core.model.buildFeedPages
 import com.prod.contentnews.core.network.NewsAnalytics
@@ -143,8 +144,6 @@ class FeedViewModel(
 
     private val _showLocationPrompt = MutableStateFlow(false)
     val showLocationPrompt = _showLocationPrompt.asStateFlow()
-
-    private var interestPromptSkipsThisSession = 0
 
     private val _showRatePrompt = MutableStateFlow(false)
     val showRatePrompt = _showRatePrompt.asStateFlow()
@@ -801,16 +800,8 @@ class FeedViewModel(
 
     private fun maybeOfferInterestPrompt() {
         viewModelScope.launch {
-            if (_showPersonalizeFeed.value) return@launch
-            if (interestPromptSkipsThisSession >= 2) return@launch
-            val prefs = preferencesRepository.preferences.first()
-            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-            val dayMs = 24L * 60 * 60 * 1000
-            if (prefs.lastInterestPromptEpochMs > 0 && now - prefs.lastInterestPromptEpochMs < dayMs) {
-                return@launch
-            }
             val count = preferencesRepository.bumpInterestPromptStoryCount()
-            if (count >= prefs.interestPromptNextAt.coerceIn(12, 18)) {
+            if (count >= PERSONALIZE_FEED_VIEW_INTERVAL && !_showPersonalizeFeed.value) {
                 _showPersonalizeFeed.value = true
             }
         }
@@ -837,14 +828,10 @@ class FeedViewModel(
         }
     }
 
-    fun dismissPersonalizeFeed(skip: Boolean = true) {
-        _showPersonalizeFeed.value = false
+    fun dismissPersonalizeFeed() {
         viewModelScope.launch {
-            val next = (12..18).random()
-            preferencesRepository.resetInterestPromptAfterShown(next)
-            if (skip) {
-                interestPromptSkipsThisSession += 1
-            }
+            preferencesRepository.resetInterestPromptAfterShown(PERSONALIZE_FEED_VIEW_INTERVAL)
+            _showPersonalizeFeed.value = false
         }
     }
 
@@ -872,7 +859,7 @@ class FeedViewModel(
                 labels += InterestCard.Trending.label
             }
             preferencesRepository.setFavoriteTopics(InterestCard.expandFavoriteLabels(labels))
-            dismissPersonalizeFeed(skip = false)
+            dismissPersonalizeFeed()
         }
     }
 

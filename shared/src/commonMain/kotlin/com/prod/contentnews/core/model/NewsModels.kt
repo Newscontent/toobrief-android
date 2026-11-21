@@ -210,8 +210,8 @@ data class UserNewsPreferences(
     val ratePromptSnoozeCount: Int = 0,
     /** Stories viewed since the last in-feed interest prompt. */
     val interestPromptStoriesSince: Int = 0,
-    /** Show personalize sheet after this many story views (jittered 12–18). */
-    val interestPromptNextAt: Int = 15,
+    /** Show the personalize sheet after this many viewed stories. */
+    val interestPromptNextAt: Int = PERSONALIZE_FEED_VIEW_INTERVAL,
     val lastInterestPromptEpochMs: Long = 0L,
     val locationPromptDismissed: Boolean = false,
     val locationPromptLastShownEpochMs: Long = 0L,
@@ -219,6 +219,8 @@ data class UserNewsPreferences(
 
 /** Daily Ritual reading goal (learned stories per calendar day). */
 const val DAILY_RITUAL_GOAL = 10
+
+const val PERSONALIZE_FEED_VIEW_INTERVAL = 100
 
 private const val PUBLISHER_LABEL_SEP = "||"
 

@@ -7,6 +7,7 @@ import com.prod.contentnews.core.model.DAILY_RITUAL_GOAL
 import com.prod.contentnews.core.model.IndiaCityCatalog
 import com.prod.contentnews.core.model.NewsCategory
 import com.prod.contentnews.core.model.NewsRegion
+import com.prod.contentnews.core.model.PERSONALIZE_FEED_VIEW_INTERVAL
 import com.prod.contentnews.core.model.TextSizePreference
 import com.prod.contentnews.core.model.UserNewsPreferences
 import com.prod.contentnews.core.model.encodeFavoritePublisherLabel
@@ -293,7 +294,7 @@ class IosUserPreferencesRepository : UserPreferencesRepository {
     }
 
     override suspend fun resetInterestPromptAfterShown(nextThreshold: Int) {
-        val threshold = nextThreshold.coerceIn(12, 18)
+        val threshold = nextThreshold.coerceAtLeast(PERSONALIZE_FEED_VIEW_INTERVAL)
         update { current ->
             current.copy(
                 interestPromptStoriesSince = 0,
@@ -435,7 +436,7 @@ private data class IosPrefsSnapshot(
     val ratePromptSnoozeUntilEpochMs: Long = 0L,
     val ratePromptSnoozeCount: Int = 0,
     val interestPromptStoriesSince: Int = 0,
-    val interestPromptNextAt: Int = 15,
+    val interestPromptNextAt: Int = PERSONALIZE_FEED_VIEW_INTERVAL,
     val lastInterestPromptEpochMs: Long = 0L,
     val locationPromptDismissed: Boolean = false,
     val locationPromptLastShownEpochMs: Long = 0L,
@@ -476,7 +477,7 @@ private fun UserNewsPreferences.toSnapshot(): IosPrefsSnapshot = IosPrefsSnapsho
     ratePromptSnoozeUntilEpochMs = ratePromptSnoozeUntilEpochMs,
     ratePromptSnoozeCount = ratePromptSnoozeCount,
     interestPromptStoriesSince = interestPromptStoriesSince,
-    interestPromptNextAt = interestPromptNextAt,
+    interestPromptNextAt = interestPromptNextAt.coerceAtLeast(PERSONALIZE_FEED_VIEW_INTERVAL),
     lastInterestPromptEpochMs = lastInterestPromptEpochMs,
     locationPromptDismissed = locationPromptDismissed,
     locationPromptLastShownEpochMs = locationPromptLastShownEpochMs,
@@ -516,7 +517,7 @@ private fun IosPrefsSnapshot.toPreferences(sameDay: Boolean): UserNewsPreference
     ratePromptSnoozeUntilEpochMs = ratePromptSnoozeUntilEpochMs,
     ratePromptSnoozeCount = ratePromptSnoozeCount,
     interestPromptStoriesSince = interestPromptStoriesSince,
-    interestPromptNextAt = interestPromptNextAt.coerceIn(12, 18),
+    interestPromptNextAt = interestPromptNextAt.coerceAtLeast(PERSONALIZE_FEED_VIEW_INTERVAL),
     lastInterestPromptEpochMs = lastInterestPromptEpochMs,
     locationPromptDismissed = locationPromptDismissed,
     locationPromptLastShownEpochMs = locationPromptLastShownEpochMs,

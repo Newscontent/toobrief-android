@@ -1077,8 +1077,8 @@ fun FeedRoute(
                     .map { it.label }
                     .toSet()
             },
-            onDismiss = { viewModel.dismissPersonalizeFeed(skip = true) },
-            onSkip = { viewModel.dismissPersonalizeFeed(skip = true) },
+            onDismiss = { viewModel.dismissPersonalizeFeed() },
+            onSkip = { viewModel.dismissPersonalizeFeed() },
             onSave = { interested, notInterested ->
                 viewModel.savePersonalizeFeed(interested, notInterested)
             },
