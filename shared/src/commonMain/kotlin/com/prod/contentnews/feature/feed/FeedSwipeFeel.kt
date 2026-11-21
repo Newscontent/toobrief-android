@@ -1,27 +1,22 @@
 package com.prod.contentnews.feature.feed
 
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.Modifier
 import kotlin.math.absoluteValue
 
 /**
- * Inshorts / Reels-style vertical paging: full-screen pages, continuous snap on release.
+ * Inshorts / Reels-style vertical paging: full-screen pages, immediate snap on release.
  * Keep transforms off the draw path — plain pager translation is the fastest feel.
  *
- * Settle quickly after release and keep each gesture to one full story.
+ * Keep each gesture to one full story without decorative transitions.
  */
 
-/** Brief settle so the next or previous story fills the screen promptly. */
-const val FeedSwipeSnapDurationMs = 90
+/** Follow the drag directly; finish paging without a timed settle animation. */
+const val FeedSwipeSnapDurationMs = 0
 
-/** Fast take-over after release / fling end (no FastOut slow start). */
-val FeedSwipeSnapSpec: AnimationSpec<Float> = tween(
-    durationMillis = FeedSwipeSnapDurationMs,
-    easing = LinearOutSlowInEasing,
-)
+val FeedSwipeSnapSpec: AnimationSpec<Float> = snap()
 
 /**
  * Commit once drag passes this fraction of page size.
