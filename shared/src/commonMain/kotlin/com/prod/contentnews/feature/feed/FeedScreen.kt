@@ -1469,11 +1469,11 @@ fun LumenBriefCard(
     viralStackThumbUrls: List<String> = emptyList(),
     onViralStackOpen: (() -> Unit)? = null,
 ) {
-    // Keep the reading card dark in both app themes.
-    val feedCardSurface = Color.Black
-    val feedCardInk = Color.White
-    val accent = Color.White
-    val muted = Color(0xFFB6B6B6)
+    val isDarkTheme = MaterialTheme.colorScheme.background.relativeLuminance() < 0.5f
+    val feedCardSurface = if (isDarkTheme) Color.Black else Color.White
+    val feedCardInk = if (isDarkTheme) Color.White else Color(0xFF111111)
+    val accent = feedCardInk
+    val muted = if (isDarkTheme) Color(0xFFB6B6B6) else Color(0xFF555555)
     val reward = sparkRewardColor()
     val reduceMotion = LocalSparkReduceMotion.current
     val isJobCard = article.category == NewsCategory.Jobs ||
@@ -1507,7 +1507,7 @@ fun LumenBriefCard(
             val attribution = article.relativePublishedTime()
             val sans = MaterialTheme.typography.bodyLarge.fontFamily
             // Compact type keeps the image, headline, and brief visible together.
-            val titleBodyGap = 10.dp
+            val titleBodyGap = 4.dp
             val headlineStyle = MaterialTheme.typography.titleLarge.copy(
                 fontFamily = sans,
                 fontWeight = FontWeight.Bold,
@@ -1554,15 +1554,15 @@ fun LumenBriefCard(
                 with(density) { (titlePx + briefPx).toDp() }
             }
             val contentChromeHeight = 105.dp +
-                (if (showRelated) 56.dp else 0.dp) +
+                (if (showRelated) 76.dp else 0.dp) +
                 (if (showViralStack) 78.dp else 0.dp)
             val minHeroHeight = minOf(maxWidth * 0.58f, maxHeight * 0.42f)
             val maxHeroHeight = minOf(maxWidth * 0.68f, maxHeight * 0.44f)
             val heroHeight = (maxHeight - storyTextHeight - contentChromeHeight)
                 .coerceIn(minHeroHeight, maxHeroHeight.coerceAtLeast(minHeroHeight))
-            val relatedPanelHeight = (maxHeight - heroHeight - storyTextHeight - 130.dp)
-                .coerceIn(0.dp, 180.dp)
-            val showRelatedPanel = showRelated && relatedPanelHeight >= 60.dp
+            val relatedPanelHeight = 76.dp
+            val showRelatedPanel = showRelated &&
+                maxHeight - heroHeight - storyTextHeight - 130.dp >= 60.dp
             val sourcePanelHeight = (maxHeight - heroHeight - storyTextHeight - 105.dp)
                 .coerceIn(0.dp, 160.dp)
             val showSourcePanel = !showRelatedPanel && !showViralStack &&
@@ -1702,9 +1702,12 @@ fun LumenBriefCard(
                             maxLines = 1,
                         )
                         if (onFollowPublisherChange != null) {
-                            TextButton(
-                                onClick = { onFollowPublisherChange(!isFollowingPublisher) },
-                                contentPadding = PaddingValues(horizontal = 8.dp),
+                            Box(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clickable { onFollowPublisherChange(!isFollowingPublisher) }
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = if (isFollowingPublisher) followingLabel else followLabel,
@@ -1753,7 +1756,7 @@ fun LumenBriefCard(
                             accent = accent,
                             title = relatedBriefsLabel,
                             fallbackSubtitle = relatedBriefsSubtitle,
-                            showExcerpt = relatedPanelHeight >= 120.dp,
+                            showExcerpt = false,
                             modifier = Modifier
                                 .padding(horizontal = Dimens.CardPadding)
                                 .height(relatedPanelHeight),
@@ -1768,7 +1771,7 @@ fun LumenBriefCard(
                                 .padding(horizontal = Dimens.CardPadding)
                                 .height(sourcePanelHeight)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF1A1A1A))
+                                .background(if (isDarkTheme) Color(0xFF1A1A1A) else Color(0xFFF3F6FC))
                                 .clickable(onClick = onOpen)
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.Center,

@@ -116,8 +116,8 @@ android {
         applicationId = "com.prod.contentnews"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 32
-        versionName = "1.6.22"
+        versionCode = 33
+        versionName = "1.6.23"
 
         buildConfigField("String", "NEWS_API_BASE_URL", "\"$newsApiBaseUrl\"")
         buildConfigField("String", "NEWS_API_KEY", "\"$newsApiKey\"")
@@ -193,8 +193,6 @@ if (hasGoogleServices) {
 
 // A production app must never silently ship with push disabled or registration unauthenticated.
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
-    doFirst {
-        check(hasFirebase) { "Release requires google-services.json or complete Firebase configuration" }
-        check(newsApiKey.isNotBlank()) { "Release requires NEWS_API_KEY for device registration" }
-    }
+    check(hasFirebase) { "Release requires google-services.json or complete Firebase configuration" }
+    check(newsApiKey.isNotBlank()) { "Release requires NEWS_API_KEY for device registration" }
 }
