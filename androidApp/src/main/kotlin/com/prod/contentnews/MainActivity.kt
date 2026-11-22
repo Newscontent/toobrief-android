@@ -163,6 +163,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         com.prod.contentnews.platform.AndroidAppContext.setCurrentActivity(this)
         flexibleUpdate?.onResume()
+        // Retry when returning from system settings or a previously offline session.
+        runCatching { PushTokenRegistrar.registerIfAvailable(this) }
+            .onFailure { android.util.Log.w("TooBriefFCM", "Unable to schedule registration", it) }
     }
 
     override fun onPause() {

@@ -13,7 +13,6 @@ import com.prod.contentnews.BuildConfig
 import com.prod.contentnews.core.datastore.DataStoreUserPreferencesRepository
 import com.prod.contentnews.core.model.DAILY_SPARK_FCM_TOPIC
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
@@ -31,27 +30,28 @@ object PushTokenRegistrar {
 
     internal suspend fun registerNow(context: Context) {
         val messaging = FirebaseMessaging.getInstance()
-        // Attempt topic enrollment independently of our API registration.
-        val topicResult = runCatching {
-            val prefs = DataStoreUserPreferencesRepository(context).preferences.first()
-            val topics = prefs.notificationTopics.map(FcmTopicManager::sanitizeTopic).toSet() +
-                setOf("breaking", DAILY_SPARK_FCM_TOPIC)
-            topics.forEach { topic ->
-                if (prefs.notificationsEnabled) messaging.subscribeToTopic(topic).await()
-                else messaging.unsubscribeFromTopic(topic).await()
-            }
-        }
-        topicResult.exceptionOrNull()?.let { error ->
-            if (error is CancellationException) throw error
-            Log.w("TooBriefFCM", "Notification topic synchronization failed", error)
-        }
-        val token = messaging.token.await()
-        DeviceRegistration.register(
-            context = context,
-            apiBaseUrl = BuildConfig.NEWS_API_BASE_URL,
-            apiKey = BuildConfig.NEWS_API_KEY,
-            fcmToken = token,
+        // A pending Firebase topic task must not prevent API registration (or vice versa).
+        synchronizePushRegistration(
+            registerDevice = {
+                val token = messaging.token.await()
+                DeviceRegistration.register(
+                    context = context,
+                    apiBaseUrl = BuildConfig.NEWS_API_BASE_URL,
+                    apiKey = BuildConfig.NEWS_API_KEY,
+                    fcmToken = token,
+                )
+                Log.i("TooBriefFCM", "Device registration completed")
+            },
+            synchronizeTopics = {
+                val prefs = DataStoreUserPreferencesRepository(context).preferences.first()
+                val topics = prefs.notificationTopics.map(FcmTopicManager::sanitizeTopic).toSet() +
+                    setOf("breaking", DAILY_SPARK_FCM_TOPIC)
+                topics.forEach { topic ->
+                    if (prefs.notificationsEnabled) messaging.subscribeToTopic(topic).await()
+                    else messaging.unsubscribeFromTopic(topic).await()
+                }
+                Log.i("TooBriefFCM", "Notification topics synchronized")
+            },
         )
-        topicResult.getOrThrow()
     }
 }

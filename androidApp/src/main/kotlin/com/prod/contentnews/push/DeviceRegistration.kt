@@ -17,9 +17,8 @@ object DeviceRegistration {
         fcmToken: String,
     ) {
         val normalizedBase = apiBaseUrl.trimEnd('/')
-        if (normalizedBase.isBlank() || fcmToken.isBlank()) {
-            return
-        }
+        check(normalizedBase.isNotBlank()) { "Notification API URL is missing" }
+        check(fcmToken.isNotBlank()) { "Firebase returned an empty registration token" }
         val deviceId = DeviceIdProvider(context).deviceId()
         val payload =
             """{"deviceId":"$deviceId","fcmToken":"${fcmToken.replace("\"", "\\\"")}","platform":"android"}"""
