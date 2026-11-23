@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -23,7 +25,17 @@ object PushTokenRegistrar {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+        val manager = WorkManager.getInstance(context.applicationContext)
+        manager.enqueueUniquePeriodicWork(
+            "toobrief-push-registration-daily",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<PushRegistrationWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(24, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build(),
+        )
+        manager.enqueueUniqueWork(
             "toobrief-push-registration", ExistingWorkPolicy.KEEP, work,
         )
     }
